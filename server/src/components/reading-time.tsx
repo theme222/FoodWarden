@@ -30,7 +30,9 @@ export function ReadingTime({
   return (
     <time dateTime={new Date(timeS * 1000).toISOString()}>
       {relative}{" "}
-      <span className="small">· {localTimestamp(timeS, language)}</span>
+      <span className="whitespace-nowrap text-muted-foreground">
+        · {localTimestamp(timeS, language)}
+      </span>
     </time>
   );
 }

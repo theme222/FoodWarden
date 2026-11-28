@@ -4,7 +4,7 @@ export function FridgeLogo() {
       viewBox="0 0 28 28"
       fill="none"
       aria-hidden="true"
-      className="brand-mark"
+      className="size-8 shrink-0 rounded-lg bg-primary p-1.5 text-lime sm:size-9"
     >
       <rect
         x="6"

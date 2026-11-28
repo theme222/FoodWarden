@@ -1,8 +1,17 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
+import { buttonVariants } from "@/components/ui/button-variants";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { SocketConnectionState } from "@/features/fridges/useFridgeRoom";
 import { words } from "@/i18n/words";
 import type { Fridge, Language } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { connectionLabel, type WorkspaceNavItem } from "./nav-items";
 
 export function FridgeNavBar({
@@ -25,35 +34,60 @@ export function FridgeNavBar({
   const navigate = useNavigate();
 
   return (
-    <div className="fridge-bar">
-      <div className="fridge-bar-left">
-        <Link to="/fridges" className="fridge-back">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3 sm:flex-nowrap">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <Link
+          to="/fridges"
+          className={cn(
+            buttonVariants({ variant: "ghost", size: "sm" }),
+            "shrink-0 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground",
+          )}
+        >
           <ArrowLeft size={16} aria-hidden="true" />
           {th ? "ทุกตู้" : "All fridges"}
         </Link>
         {fridges.length > 1 && (
-          <select
-            className="fridge-select"
-            aria-label={t.fridgeName}
+          <Select
             value={fridge.id}
-            onChange={(event) =>
-              void navigate(
-                `/fridges/${encodeURIComponent(event.target.value)}`,
-              )
-            }
+            onValueChange={(next) => {
+              if (next) void navigate(`/fridges/${encodeURIComponent(next)}`);
+            }}
           >
-            {fridges.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              aria-label={t.fridgeName}
+              className="max-w-[13rem] min-w-0 flex-1 font-medium sm:max-w-[15rem] sm:flex-initial"
+            >
+              <SelectValue>{fridge.name}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {fridges.map((entry) => (
+                <SelectItem key={entry.id} value={entry.id}>
+                  {entry.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         )}
-        <nav className="tabs" aria-label={fridge.name}>
+        <nav
+          className="hidden items-center gap-1 md:flex"
+          aria-label={fridge.name}
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
-              <NavLink key={item.to} to={item.to} end={item.end}>
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  cn(
+                    "inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold whitespace-nowrap no-underline transition-colors",
+                    isActive
+                      ? "bg-accent text-accent-foreground"
+                      : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                  )
+                }
+              >
                 <Icon size={18} aria-hidden="true" />
                 {item.fullLabel}
               </NavLink>
@@ -62,8 +96,28 @@ export function FridgeNavBar({
         </nav>
       </div>
       {showConnectionPill && (
-        <span className={`ws-pill ws-${connectionState}`} aria-live="polite">
-          <span aria-hidden="true" />
+        <span
+          aria-live="polite"
+          className={cn(
+            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap",
+            connectionState === "live"
+              ? "border-fresh-border bg-fresh-surface text-fresh-ink"
+              : "border-border bg-secondary text-muted-foreground",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "size-2 rounded-full",
+              connectionState === "live"
+                ? "bg-fresh"
+                : connectionState === "reconnecting"
+                  ? "bg-soon"
+                  : connectionState === "closed"
+                    ? "bg-destructive"
+                    : "bg-muted-foreground",
+            )}
+          />
           {connectionLabel(connectionState, language)}
         </span>
       )}

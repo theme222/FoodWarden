@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
+import { cn } from "@/lib/utils";
 import type { WorkspaceNavItem } from "./nav-items";
 
 export function FridgeBottomNav({
@@ -77,7 +78,8 @@ export function FridgeBottomNav({
 
   return (
     <nav
-      className="bnav"
+      data-slot="bottom-nav"
+      className="fixed inset-x-0 bottom-0 z-40 flex min-h-16 touch-pan-y items-stretch border-t border-border/90 bg-card/95 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom,0px))] backdrop-blur-sm select-none md:hidden"
       aria-label={fridgeName}
       data-previewing={preview !== null ? "" : undefined}
       onPointerDown={startGesture}
@@ -101,11 +103,35 @@ export function FridgeBottomNav({
             data-nav-target={item.to}
             data-preview={preview === item.to ? "" : undefined}
             draggable={false}
+            className={({ isActive }) => {
+              const highlighted =
+                preview !== null ? preview === item.to : isActive;
+              return cn(
+                "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 no-underline transition-colors",
+                highlighted ? "text-foreground" : "text-muted-foreground",
+              );
+            }}
           >
-            <span className="bnav-ic" aria-hidden="true">
-              <Icon size={20} />
-            </span>
-            <span className="bnav-label">{item.label}</span>
+            {({ isActive }) => {
+              const highlighted =
+                preview !== null ? preview === item.to : isActive;
+              return (
+                <>
+                  <span
+                    className={cn(
+                      "grid h-7 w-11 place-items-center rounded-full transition-colors motion-reduce:transition-none",
+                      highlighted && "bg-lime text-lime-foreground",
+                    )}
+                    aria-hidden="true"
+                  >
+                    <Icon size={20} />
+                  </span>
+                  <span className="block max-w-full truncate text-xs leading-snug font-semibold">
+                    {item.label}
+                  </span>
+                </>
+              );
+            }}
           </NavLink>
         );
       })}

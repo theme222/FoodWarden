@@ -18,12 +18,10 @@ function ToolbarHint({
     <Tooltip.Root>
       <Tooltip.Trigger render={control} aria-label={label} />
       <Tooltip.Portal>
-        <Tooltip.Positioner
-          side="bottom"
-          sideOffset={5}
-          className="toolbar-hint-position"
-        >
-          <Tooltip.Popup className="toolbar-hint">{label}</Tooltip.Popup>
+        <Tooltip.Positioner side="bottom" sideOffset={6} className="z-50">
+          <Tooltip.Popup className="max-w-[min(16rem,calc(100vw-1.5rem))] rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground shadow-md">
+            {label}
+          </Tooltip.Popup>
         </Tooltip.Positioner>
       </Tooltip.Portal>
     </Tooltip.Root>
@@ -44,20 +42,27 @@ export function AppHeader({
   const t = words[language];
   const th = language === "th";
   const initial = (user?.name || user?.email || "F").slice(0, 1).toUpperCase();
+  const iconButtonClass =
+    "inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-foreground transition-colors hover:bg-secondary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring";
+
   return (
-    <header className="top">
-      <div className="top-in">
-        <Link to="/fridges" className="brand" aria-label="FoodWarden">
+    <header className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-sm">
+      <div className="mx-auto flex min-h-14 w-full max-w-5xl items-center justify-between gap-2 px-4 py-2 sm:min-h-16 sm:px-6">
+        <Link
+          to="/fridges"
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg text-base font-bold tracking-tight whitespace-nowrap text-foreground no-underline sm:gap-2.5 sm:text-lg"
+          aria-label="FoodWarden"
+        >
           <FridgeLogo />
-          <span className="brand-name">FoodWarden</span>
+          <span>FoodWarden</span>
         </Link>
-        <div className="header-actions">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           <Tooltip.Provider>
             <ToolbarHint
               label={th ? "เปลี่ยนเป็นภาษาอังกฤษ" : "Switch to Thai"}
               control={
                 <button
-                  className="toolbar-icon"
+                  className={iconButtonClass}
                   type="button"
                   onClick={onLanguageChange}
                 >
@@ -74,8 +79,14 @@ export function AppHeader({
                       : "My account and notifications"
                   }
                   control={
-                    <Link className="toolbar-icon toolbar-account" to="/me">
-                      <span className="user-avatar" aria-hidden="true">
+                    <Link
+                      className="group/account inline-grid size-11 shrink-0 place-items-center rounded-full no-underline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      to="/me"
+                    >
+                      <span
+                        className="grid size-9 place-items-center rounded-full bg-lime text-sm font-bold text-lime-foreground transition-all group-hover/account:brightness-95"
+                        aria-hidden="true"
+                      >
                         {initial}
                       </span>
                     </Link>
@@ -85,7 +96,7 @@ export function AppHeader({
                   label={t.signOut}
                   control={
                     <button
-                      className="toolbar-icon"
+                      className={iconButtonClass}
                       type="button"
                       onClick={() => void onSignOut()}
                     >

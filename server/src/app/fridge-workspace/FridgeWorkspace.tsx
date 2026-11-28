@@ -8,6 +8,8 @@ import {
   useParams,
 } from "react-router-dom";
 import { StatusAlert } from "@/components/status-alert";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { useFridgeRoom } from "@/features/fridges/useFridgeRoom";
 import { words } from "@/i18n/words";
 import type { Fridge, Language } from "@/lib/types";
@@ -67,7 +69,12 @@ function FridgeWorkspace({
         <StatusAlert
           variant={isInitialLoadFailure ? "destructive" : "warning"}
           action={
-            <button type="button" className="btn sm" onClick={room.reloadAll}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={room.reloadAll}
+            >
               <RotateCcw size={15} aria-hidden="true" />
               {isInitialLoadFailure
                 ? th
@@ -76,7 +83,7 @@ function FridgeWorkspace({
                 : th
                   ? "เชื่อมต่อใหม่"
                   : "Refresh"}
-            </button>
+            </Button>
           }
         >
           {isInitialLoadFailure ? t.failed : t.wsReconnectingNote}
@@ -129,7 +136,10 @@ export function FridgePage({
     return (
       <StatusAlert
         action={
-          <Link className="btn sm" to="/fridges">
+          <Link
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+            to="/fridges"
+          >
             {language === "th" ? "กลับหน้าตู้เย็นทั้งหมด" : "All fridges"}
           </Link>
         }

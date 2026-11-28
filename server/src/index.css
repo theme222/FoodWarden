@@ -41,6 +41,7 @@
   --color-lime: var(--lime);
   --color-lime-foreground: var(--lime-ink);
   --color-lime-soft: var(--lime-soft);
+  --color-hero: var(--hero-bg);
   --color-leaf: var(--leaf);
   --color-group: var(--group);
   --color-on-dark-accent: var(--on-dark-2);

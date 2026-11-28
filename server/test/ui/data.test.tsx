@@ -219,7 +219,7 @@ test("the four-item fridge navigation groups charts and history while keeping ol
 
   const bottomNav = screen
     .getAllByRole("navigation", { name: "Test fridge" })
-    .find((nav) => nav.classList.contains("bnav"))!;
+    .find((nav) => nav.dataset.slot === "bottom-nav")!;
   const monitor = within(bottomNav).getByRole("link", { name: "Monitor" });
   const devices = within(bottomNav).getByRole("link", { name: "Devices" });
   const hitTest = spyOn(document, "elementFromPoint").mockReturnValue(devices);

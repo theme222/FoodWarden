@@ -6,6 +6,7 @@ import { ConfirmationProvider } from "@/components/confirmation";
 import { PageErrorBoundary } from "@/components/page-error-boundary";
 import { SessionCache } from "@/components/session-cache";
 import { StatusAlert } from "@/components/status-alert";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
 import {
@@ -57,10 +58,10 @@ function SignedIn({
   const warning = live.error ? (
     <StatusAlert
       action={
-        <button type="button" className="btn sm" onClick={live.reload}>
+        <Button type="button" size="sm" variant="outline" onClick={live.reload}>
           <RotateCcw size={15} aria-hidden="true" />
           {language === "th" ? "ลองใหม่" : "Retry"}
-        </button>
+        </Button>
       }
     >
       {live.data
@@ -216,21 +217,26 @@ export function App() {
         onLanguageChange={() => setLanguage(language === "th" ? "en" : "th")}
         onSignOut={handleSignOut}
       />
-      <main id="main-content" tabIndex={-1} className="wrap">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 px-4 pt-5 pb-24 outline-none sm:px-6 md:pb-10"
+      >
         <PageErrorBoundary key={location.pathname} language={language}>
           {(failed || auth.error) && (
             <StatusAlert
               action={
-                <button
+                <Button
                   type="button"
-                  className="btn sm"
+                  size="sm"
+                  variant="outline"
                   onClick={() =>
                     void refreshAuth().catch(() => setFailed(true))
                   }
                 >
                   <RotateCcw size={15} aria-hidden="true" />
                   {th ? "ลองใหม่" : "Retry"}
-                </button>
+                </Button>
               }
             >
               {t.failed}
