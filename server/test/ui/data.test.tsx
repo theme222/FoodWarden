@@ -12,7 +12,7 @@ import {
 import { useFridgeRoom } from "@/features/fridges/useFridgeRoom";
 import { useFridges } from "@/features/fridges/useFridges";
 import { SessionCache } from "@/components/session-cache";
-import { signInDestination } from "@/features/auth/auth-client";
+import { safeNextPath, signInDestination } from "@/features/auth/auth-client";
 import { FridgePage } from "@/app/fridge-workspace/FridgeWorkspace";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
@@ -33,7 +33,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   <SessionCache>{children}</SessionCache>
 );
 
-test("LINE links preserve the internal destination after sign-in", () => {
+test("LINE and /api/reference links preserve safe internal destinations and block open redirects", () => {
   expect(
     signInDestination({
       pathname: "/fridges/demo_fridge/monitoring/history",
@@ -43,6 +43,38 @@ test("LINE links preserve the internal destination after sign-in", () => {
   ).toBe(
     "/fridges/demo_fridge/monitoring/history?kind=door&date=2026-11-25#event",
   );
+  expect(
+    signInDestination({
+      pathname: "/",
+      search: "?next=%2Fapi%2Freference",
+      hash: "",
+    }),
+  ).toBe("/api/reference");
+  expect(
+    signInDestination({
+      pathname: "/",
+      search: "?next=%2Fme",
+      hash: "",
+    }),
+  ).toBe("/me");
+  for (const evil of [
+    "https://evil.example/steal",
+    "//evil.example",
+    "/\\evil.example",
+    "javascript:alert(1)",
+    "/%2f%2fevil.example",
+    "/api/overview",
+    "/fridges\u0000evil",
+  ]) {
+    expect(safeNextPath(evil)).toBeNull();
+    expect(
+      signInDestination({
+        pathname: "/",
+        search: `?next=${encodeURIComponent(evil)}`,
+        hash: "",
+      }),
+    ).toBe("/fridges");
+  }
   expect(
     signInDestination({ pathname: "//other.example", search: "", hash: "" }),
   ).toBe("/fridges");

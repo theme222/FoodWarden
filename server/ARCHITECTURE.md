@@ -57,19 +57,19 @@ This document specifies the cloud infrastructure, runtime environment, third-par
 
 ## 2. Software & Tech Stack Architecture
 
-| Component / Layer                       | Specific Technology / Package                                    | Role in FoodWarden                                                                                                                                                                                                 |
-| --------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Package Manager & Test Runner**       | **Bun (`bun`)** + **Vitest**                                     | Fast dependency management, frontend unit testing (`bun test src`), formatting, builds, and Miniflare Worker testing (`@cloudflare/vitest-plugin`).                                                                |
-| **Language**                            | **TypeScript (`strict: true`)**                                  | Strict static typing across [`workers/`](workers/index.ts), D1 query models, and [`src/`](src/main.tsx) with zero `any`.                                                                                           |
-| **Frontend Framework & Build Tool**     | **Vite 7 + React 19 + React Router 7**                           | Compiles the mobile-first SPA bundle to `dist/`, served directly by Cloudflare Workers Static Assets (`run_worker_first: ["/api/*"]`).                                                                             |
-| **Edge API Runtime & Router**           | **Cloudflare Workers + Hono (`hono`)**                           | Handles gateway ingestion, AI check-in/out orchestration, member-scoped REST APIs, photo streaming, WebSocket upgrades, and Cron triggers.                                                                         |
-| **Relational Database**                 | **Cloudflare D1 (SQLite)**                                       | Stores Better Auth sessions, fridge RBAC, FEFO inventory, UUID v4 idempotency receipts, AI quotas, LINE pairing/outboxes, personal preferences, and deduplicated telemetry/door events (`migrations/0001`–`0004`). |
-| **Private Object Storage**              | **Cloudflare R2 (`PHOTOS`)**                                     | Stores cropped grocery JPEGs under `food_crops/{fridgeId}/...` with no public bucket access; Worker enforces membership before streaming bytes.                                                                    |
-| **Realtime Push**                       | **Durable Objects (`FridgeRoom` with WebSocket Hibernation)**    | One SQLite-backed DO instance per fridge accepts hibernatable WebSockets, auto-responds `ping` → `pong`, and broadcasts updates immediately after D1 commits.                                                      |
-| **Authentication & Sessions**           | **Better Auth (`better-auth`) on D1 + Google OAuth 2.0**         | Authenticates users with Google OAuth (plus `APP_ENV=development` local dev bypass) using signed `HttpOnly` SameSite cookies (`session`).                                                                          |
-| **Multimodal AI (Entity `'G'`)**        | **Gemini 3.5 Flash Lite REST API**                               | Structured `application/json` vision classification and context-enriched check-out matching (`gemini-2.5-flash-lite` fallback + 429/503 retries per [`SBG.md`](../interface/SBG.md)).                              |
-| **Notification Service (Entity `'L'`)** | **LINE Messaging API v2 (`POST /v2/bot/message/push`)**          | Dispatches bilingual family and personalized LINE push alerts, signed webhook pairing, and scheduled FEFO digests backed by durable outboxes and D1 cooldowns ([`SUL.md`](../interface/SUL.md)).                   |
-| **Scheduled Jobs**                      | **Cloudflare Workers Cron Triggers (`0 1 * * *` & `* * * * *`)** | Runs daily at 08:00 Asia/Bangkok (`01:00 UTC`) for family expiry digests + >24h orphan R2 cleanup, and every minute (`* * * * *`) for durable LINE outbox retries and personal morning digests.                    |
+| Component / Layer                       | Specific Technology / Package                                               | Role in FoodWarden                                                                                                                                                                                                                                   |
+| --------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Package Manager & Test Runner**       | **Bun (`bun`)** + **Vitest**                                                | Fast dependency management, frontend unit testing (`bun test src`), formatting, builds, and Miniflare Worker testing (`@cloudflare/vitest-plugin`).                                                                                                  |
+| **Language**                            | **TypeScript (`strict: true`)**                                             | Strict static typing across [`workers/`](workers/index.ts), D1 query models, and [`src/`](src/main.tsx) with zero `any`.                                                                                                                             |
+| **Frontend Framework & Styling**        | **Vite 7 + React 19 + React Router 7 + Tailwind CSS v4 + `@base-ui/react`** | Compiles the mobile-first SPA bundle to `dist/` using `src/index.css`, CVA-styled primitives in `src/components/ui/`, and feature-sliced modules under `src/features/`, served by Cloudflare Workers Static Assets (`run_worker_first: ["/api/*"]`). |
+| **Edge API Runtime & Router**           | **Cloudflare Workers + Hono (`hono`)**                                      | Modular route groups under `workers/routes/` handle gateway ingestion, AI check-in/out orchestration, member-scoped REST APIs, photo streaming, WebSocket upgrades, Scalar API reference (`/api/reference`), and Cron triggers.                      |
+| **Relational Database**                 | **Cloudflare D1 (SQLite)**                                                  | Stores Better Auth sessions, fridge RBAC, FEFO inventory, UUID v4 idempotency receipts, AI quotas, LINE pairing/outboxes, personal preferences, and deduplicated telemetry/door events (`migrations/0001`–`0004`).                                   |
+| **Private Object Storage**              | **Cloudflare R2 (`PHOTOS`)**                                                | Stores cropped grocery JPEGs under `food_crops/{fridgeId}/...` with no public bucket access; Worker enforces membership before streaming bytes.                                                                                                      |
+| **Realtime Push**                       | **Durable Objects (`FridgeRoom` with WebSocket Hibernation)**               | One SQLite-backed DO instance per fridge accepts hibernatable WebSockets, auto-responds `ping` → `pong`, and broadcasts updates immediately after D1 commits.                                                                                        |
+| **Authentication & Sessions**           | **Better Auth (`better-auth`) on D1 + Google OAuth 2.0**                    | Authenticates users with Google OAuth (plus `APP_ENV=development` local dev bypass) using signed `HttpOnly` SameSite cookies (`session`).                                                                                                            |
+| **Multimodal AI (Entity `'G'`)**        | **Gemini 3.5 Flash Lite REST API**                                          | Structured `application/json` vision classification and context-enriched check-out matching (`gemini-2.5-flash-lite` fallback + 429/503 retries per [`SBG.md`](../interface/SBG.md)).                                                                |
+| **Notification Service (Entity `'L'`)** | **LINE Messaging API v2 (`POST /v2/bot/message/push`)**                     | Dispatches bilingual family and personalized LINE push alerts, signed webhook pairing, and scheduled FEFO digests backed by durable outboxes and D1 cooldowns ([`SUL.md`](../interface/SUL.md)).                                                     |
+| **Scheduled Jobs**                      | **Cloudflare Workers Cron Triggers (`0 1 * * *` & `* * * * *`)**            | Runs daily at 08:00 Asia/Bangkok (`01:00 UTC`) for family expiry digests + >24h orphan R2 cleanup, and every minute (`* * * * *`) for durable LINE outbox retries and personal morning digests.                                                      |
 
 ---
 
@@ -95,9 +95,9 @@ The web dashboard is a responsive Single Page Application designed for mobile an
         ├── /fridges/:fridgeId ................ Food Dashboard & Live Metrics (optional `?sim=1` redirects owner to `/sim`)
         │                                       - Live readings, FEFO-sorted inventory, and private favorites below inventory
         │
-        ├── /fridges/:fridgeId/charts ......... Multi-sensor charts with a 1h / 24h / 7d / 30d period slider and reading cursor
+        ├── /fridges/:fridgeId/monitoring ..... Multi-sensor charts with a 1h / 24h / 7d / 30d period slider (`/charts` redirects here)
         │
-        ├── /fridges/:fridgeId/history ........ Paginated inventory, door, and sensor history with a Bangkok date filter
+        ├── /fridges/:fridgeId/monitoring/history  Paginated inventory, door, and sensor history (`/history` redirects here)
         │
         ├── /fridges/:fridgeId/food/add ....... Manual food check-in with bilingual mapping & optional JPEG crop upload
         │
@@ -118,13 +118,45 @@ The web dashboard is a responsive Single Page Application designed for mobile an
                                                 - Sends real Bearer-authenticated test payloads with optional dev-only `?bypass_cooldown=1` (requires authenticated owner session)
 ```
 
+Also `/api/reference` serves an authenticated Scalar OpenAPI reference UI (`/?next=%2Fapi%2Freference` redirect for unauthenticated browser HTML requests).
+
 ### 3.2 Internationalization (i18n) Architecture
 
-Users switch cleanly between **Thai (`th`)** and **English (`en`)** without reloading (`src/words.ts` + `src/model.ts`):
+Users switch cleanly between **Thai (`th`)** and **English (`en`)** without reloading (`src/i18n/words.ts` + `src/lib/format.ts`):
 
-1. **Dynamic Language Toggle:** Switches all headings, tabs, sensor labels, door event badges, and relative expiry alerts immediately (`th` / `en`), persisted in `localStorage`.
+1. **Dynamic Language Toggle:** Switches all headings, tabs, sensor labels, door event badges, safe API error messages, and relative expiry alerts immediately (`th` / `en`), persisted in `localStorage`.
 2. **Bilingual Food Storage & Category Bridge:** Canonical categories (`Dairy`, `Produce`, `Meat`, `Seafood`, `Beverage`, `Condiments`, `Leftovers`, `Bakery`, `Snacks`, `Other`) map dynamically between English keys and Thai display names.
 3. **Calendar Formatting:** Formats dates using Buddhist Era (`พ.ศ.`) in Thai mode and Gregorian calendar in English mode.
+
+### 3.3 Directory Structure (`src/` & `workers/`)
+
+```text
+server/
+├── public/                 # favicon.svg, manifest.webmanifest, _headers, robots.txt
+├── src/
+│   ├── index.css           # Single Tailwind CSS v4 entrypoint + @theme inline tokens
+│   ├── app/                # App shell, header/nav, fridge workspace router
+│   ├── components/
+│   │   ├── ui/             # @base-ui/react + CVA design-system primitives
+│   │   └── ...             # Shared layout helpers (FridgeLogo, StatusAlert, etc.)
+│   ├── features/           # Feature-sliced UI modules:
+│   │   ├── account/        # Profile, theme/language picker, personal LINE prefs
+│   │   ├── auth/           # Google/dev sign-in & safeNextPath validation
+│   │   ├── devices/        # Gateway node tree & door safety events
+│   │   ├── fridges/        # Fridge hub cards, WebSocket hook, dashboard KPIs
+│   │   ├── inventory/      # FEFO sorting, list/bulk edit, add/detail forms
+│   │   ├── line/           # LINE pairing steps & status widgets
+│   │   ├── monitoring/     # Charts, KPI selectors, paginated activity log
+│   │   ├── settings/       # Owner fridge configuration, members, gateway token
+│   │   └── simulator/      # Owner-only dev gateway simulator
+│   ├── i18n/words.ts       # TH/EN dictionary & allowlisted API error strings
+│   └── lib/                # API client, parsers, formatters, node-contact, theme
+└── workers/
+    ├── index.ts            # Thin Hono entrypoint + cron scheduler + FridgeRoom export
+    ├── routes/             # auth.ts, docs.ts, fridges.ts, gateway.ts, inventory.ts,
+    │                       # line.ts, middleware.ts, monitoring.ts
+    └── lib/                # Auth, D1/R2 storage, Gemini, LINE, DO room helpers
+```
 
 ---
 

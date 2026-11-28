@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { foodGroups } from "@/features/inventory/fefo";
+import { words } from "@/i18n/words";
+import { apiErrorMessage, ApiRequestError, readApiError } from "./api";
 import { expiryLabel } from "./format";
 import { contactState } from "./node-contact";
 import {
@@ -214,4 +216,41 @@ test("mergeTelemetrySamples uses first-write-wins deduplication matching backend
     { nodeId: "F0", timeS: 1000, temperature: 3.1, voc: 90, light: 10 },
     { nodeId: "F0", timeS: 1010, temperature: 4.0, voc: 100, light: 15 },
   ]);
+});
+
+test("readApiError and apiErrorMessage map allowlisted error codes safely without leaking raw messages", async () => {
+  const response = new Response(
+    JSON.stringify({
+      error: "CONFLICT",
+      message: "INTERNAL DB ROW DETAIL SHOULD NOT LEAK",
+    }),
+    { status: 409, headers: { "Content-Type": "application/json" } },
+  );
+  const parsed = await readApiError(response);
+  expect(parsed).toBeInstanceOf(ApiRequestError);
+  expect(parsed.status).toBe(409);
+  expect(parsed.code).toBe("CONFLICT");
+  expect(apiErrorMessage(parsed, "th")).toBe(words.th.errConflict);
+  expect(apiErrorMessage(parsed, "en")).toBe(words.en.errConflict);
+
+  const serverErr = await readApiError(
+    new Response(
+      JSON.stringify({
+        error: "CONFLICT",
+        message: "secret stack trace",
+      }),
+      { status: 500, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  expect(apiErrorMessage(serverErr, "th")).toBe(words.th.errServer);
+  expect(apiErrorMessage(serverErr, "en")).toBe(words.en.errServer);
+
+  const unknownCode = await readApiError(
+    new Response(
+      JSON.stringify({ error: "WEIRD_NEW_CODE", message: "raw backend text" }),
+      { status: 400, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+  expect(apiErrorMessage(unknownCode, "en")).toBe(words.en.actionFailed);
+  expect(apiErrorMessage(unknownCode, "en")).not.toContain("raw backend text");
 });

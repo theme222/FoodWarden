@@ -68,6 +68,39 @@ export function doorLineMessage(
     `${fridgePath(fridgeId)}/monitoring/history?kind=door&date=${bangkokDay(timestamp)}`,
   );
 }
+const THAI_MONTHS = [
+  "ม.ค.",
+  "ก.พ.",
+  "มี.ค.",
+  "เม.ย.",
+  "พ.ค.",
+  "มิ.ย.",
+  "ก.ค.",
+  "ส.ค.",
+  "ก.ย.",
+  "ต.ค.",
+  "พ.ย.",
+  "ธ.ค.",
+] as const;
+
+function formatThaiExpiryDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return isoDate;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return isoDate;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return isoDate;
+  }
+  return `${day} ${THAI_MONTHS[month - 1]} ${year + 543}`;
+}
+
 export function sensorLineMessage(
   env: AppBindings,
   fridgeId: string,
@@ -80,12 +113,12 @@ export function sensorLineMessage(
   const warm = metric === "temperature";
   return lineMessage(
     env,
-    warm ? "อุณหภูมิตู้เย็นสูง" : "ดัชนี VOC สูง",
+    warm ? "อุณหภูมิตู้เย็นสูง" : "มีกลิ่นผิดปกติในตู้เย็น",
     [
       `${shortLineLabel(name)} · ${lineClock(timestamp)}`,
       warm
         ? `${value.toFixed(1)}°C · ตรวจว่าประตูปิดสนิท`
-        : `${Math.round(value)} · ตรวจอาหารในตู้`,
+        : `มีกลิ่นผิดปกติ (VOC สูง: ${Math.round(value)}) ควรตรวจอาหารในตู้`,
     ],
     "ดูกราฟ",
     `${fridgePath(fridgeId)}/monitoring?${new URLSearchParams({ metric, node: nodeId })}`,
@@ -100,6 +133,6 @@ export function lineFoodLabel(
       ? "หมดอายุแล้ว"
       : item.estimated_expiry_date === today
         ? "หมดอายุวันนี้"
-        : `หมดอายุ ${item.estimated_expiry_date}`;
+        : `หมดอายุ ${formatThaiExpiryDate(item.estimated_expiry_date)}`;
   return `${shortLineLabel(item.name_th || item.name_en, 48)} · ${expiry}`;
 }

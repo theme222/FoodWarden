@@ -30,7 +30,12 @@ import {
   tryAcquireAlertCooldown,
 } from "./lib/line";
 import { processAlertJobs } from "./lib/alert-jobs";
-import { doorLineMessage, doorNotices } from "./lib/line-messages";
+import {
+  doorLineMessage,
+  doorNotices,
+  lineFoodLabel,
+  sensorLineMessage,
+} from "./lib/line-messages";
 import type { AppBindings } from "./types";
 
 interface TestEnv extends AppBindings {
@@ -1257,5 +1262,52 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
     );
     await waitOnExecutionContext(ctx);
     expect(digests.length).toBe(1);
+  });
+
+  it("formats LINE VOC alerts in plain Thai and upcoming expiry dates in Buddhist Era", () => {
+    const envStub = getTestEnv();
+    const vocText = sensorLineMessage(
+      envStub,
+      "fridge-1",
+      "ตู้เย็นบ้าน",
+      1790000000,
+      "voc",
+      310,
+      "F0",
+    );
+    expect(vocText).toContain("มีกลิ่นผิดปกติในตู้เย็น");
+    expect(vocText).toContain("มีกลิ่นผิดปกติ (VOC สูง: 310) ควรตรวจอาหารในตู้");
+    expect(vocText).not.toContain("ดัชนี VOC สูง");
+
+    expect(
+      lineFoodLabel(
+        {
+          name_th: "นมสด",
+          name_en: "Milk",
+          estimated_expiry_date: "2027-02-23",
+        },
+        "2027-02-20",
+      ),
+    ).toBe("นมสด · หมดอายุ 23 ก.พ. 2570");
+    expect(
+      lineFoodLabel(
+        {
+          name_th: "นมสด",
+          name_en: "Milk",
+          estimated_expiry_date: "2027-02-20",
+        },
+        "2027-02-20",
+      ),
+    ).toBe("นมสด · หมดอายุวันนี้");
+    expect(
+      lineFoodLabel(
+        {
+          name_th: "นมสด",
+          name_en: "Milk",
+          estimated_expiry_date: "2027-02-19",
+        },
+        "2027-02-20",
+      ),
+    ).toBe("นมสด · หมดอายุแล้ว");
   });
 });

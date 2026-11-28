@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TEMP_DANGER_C, VOC_DANGER } from "@/features/monitoring/kpi-selectors";
 import { words } from "@/i18n/words";
+import { apiErrorMessage, readApiError } from "@/lib/api";
 import { FRIDGE_SENSOR_STALE_S } from "@/lib/node-contact";
 import type { Fridge, Language } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
@@ -38,14 +39,14 @@ export function FridgeHub({
   const [openCreate, setOpenCreate] = useState(false);
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed || creating) return;
     setCreating(true);
-    setError(false);
+    setError(null);
     try {
       const res = await fetch("/api/fridges", {
         method: "POST",
@@ -53,14 +54,14 @@ export function FridgeHub({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: trimmed }),
       });
-      if (!res.ok) throw new Error("Create failed");
+      if (!res.ok) throw await readApiError(res);
       const created = (await res.json()) as { id: string };
       setName("");
       setOpenCreate(false);
       onCreated();
       void navigate("/fridges/" + encodeURIComponent(created.id));
-    } catch {
-      setError(true);
+    } catch (err) {
+      setError(apiErrorMessage(err, language));
     } finally {
       setCreating(false);
     }
@@ -74,7 +75,7 @@ export function FridgeHub({
           type="button"
           variant="primary"
           onClick={() => {
-            setError(false);
+            setError(null);
             setOpenCreate(true);
           }}
         >
@@ -233,7 +234,7 @@ export function FridgeHub({
             className="grid gap-4"
             onSubmit={(event) => void handleCreate(event)}
           >
-            {error && <StatusAlert>{t.actionFailed}</StatusAlert>}
+            {error && <StatusAlert>{error}</StatusAlert>}
             <fieldset disabled={creating} className="grid gap-2">
               <Label htmlFor="hub-fridge-name">{t.fridgeName}</Label>
               <Input

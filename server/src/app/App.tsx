@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Toaster } from "@/components/ui/sonner";
 import {
   fetchAuthState,
+  safeNextPath,
   signInDestination,
   signInDevBypass,
   signInWithGoogle,
@@ -44,12 +45,14 @@ function SignedIn({
   user,
   language,
   colorTheme,
+  nextPath,
   onLanguageChange,
   onColorThemeChange,
 }: {
   user: SessionUser;
   language: Language;
   colorTheme: ColorTheme;
+  nextPath: string | null;
   onLanguageChange: (next: Language) => void;
   onColorThemeChange: (next: ColorTheme) => void;
 }) {
@@ -81,6 +84,8 @@ function SignedIn({
         </div>
       )
     );
+  const rootDestination =
+    nextPath && nextPath !== "/api/reference" ? nextPath : "/fridges";
   return (
     <>
       {warning}
@@ -93,6 +98,7 @@ function SignedIn({
         }
       >
         <Routes>
+          <Route path="/" element={<Navigate to={rootDestination} replace />} />
           <Route
             path="/fridges"
             element={
@@ -153,6 +159,11 @@ export function App() {
   const [signingIn, setSigningIn] = useState(false);
   const t = words[language];
   const th = language === "th";
+  const nextPath =
+    location.pathname === "/"
+      ? safeNextPath(new URLSearchParams(location.search).get("next"))
+      : null;
+  const redirectingToWorkerDoc = Boolean(user && nextPath === "/api/reference");
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -162,6 +173,12 @@ export function App() {
   useEffect(() => {
     applyColorTheme(colorTheme);
   }, [colorTheme]);
+
+  useEffect(() => {
+    if (redirectingToWorkerDoc) {
+      window.location.assign("/api/reference");
+    }
+  }, [redirectingToWorkerDoc]);
 
   const refreshAuth = async () => {
     await auth.mutate();
@@ -242,7 +259,8 @@ export function App() {
               {t.failed}
             </StatusAlert>
           )}
-          {auth.error && !auth.data ? null : user === undefined ? (
+          {auth.error && !auth.data ? null : user === undefined ||
+            redirectingToWorkerDoc ? (
             <div className="grid gap-3">
               <output className="sr-only">{t.loading}</output>
               <Skeleton className="h-10 w-48" />
@@ -254,6 +272,7 @@ export function App() {
                 user={user}
                 language={language}
                 colorTheme={colorTheme}
+                nextPath={nextPath}
                 onLanguageChange={setLanguage}
                 onColorThemeChange={setColorTheme}
               />

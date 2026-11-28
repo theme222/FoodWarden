@@ -7,10 +7,10 @@
 ## 1. Documentation & File Index
 
 - **[`FAMILY-WORKFLOW.md`](FAMILY-WORKFLOW.md):** Thai family setup guide, private favorites, personal/group LINE pairing and rollout requirements.
-- **[`API-REFERENCE.md`](API-REFERENCE.md):** authenticated Scalar UI, OpenAPI coverage, test requests, and CDN/runtime costs.
-- **[`ARCHITECTURE.md`](ARCHITECTURE.md):** Cloudflare topology, D1 schema, R2 private photo flow, `FridgeRoom` Durable Object WebSockets, React routes, Gemini/LINE pipelines, and security model.
+- **[`API-REFERENCE.md`](API-REFERENCE.md):** authenticated Scalar UI (`/api/reference`), OpenAPI coverage, test requests, and CDN/runtime costs.
+- **[`ARCHITECTURE.md`](ARCHITECTURE.md):** Cloudflare topology, modular `workers/routes/*` layout, feature-sliced `src/features/*` + Tailwind CSS v4 / `@base-ui/react` frontend stack, `FridgeRoom` Durable Object WebSockets, React routes, and security model.
 - **[`GOAL.md`](GOAL.md):** Feature, integration, edge-case, and test verification checklist.
-- **[`wrangler.jsonc`](wrangler.jsonc) & [`migrations/0001_init.sql`](migrations/0001_init.sql):** Cloudflare Worker bindings (`DB`, `PHOTOS`, `FRIDGE_ROOM`, `ASSETS`), Cron Trigger (`0 1 * * *`), and D1 SQLite schema.
+- **[`wrangler.jsonc`](wrangler.jsonc) & [`migrations/0001_init.sql`](migrations/0001_init.sql):** Cloudflare Worker bindings (`DB`, `PHOTOS`, `FRIDGE_ROOM`, `ASSETS`), Cron Trigger (`0 23 * * *` and `* * * * *`), and D1 SQLite schema.
 - **[`.dev.vars.example`](.dev.vars.example):** Local Wrangler secrets template for Worker development.
 - **Interfaces ([`interface/`](../interface/README.md)):**
   - [`CBS.md`](../interface/CBS.md) — Camera (`'C'`) ↔ Server (`'S'`) HTTPS Telemetry, Check-In/Out & Door Logs

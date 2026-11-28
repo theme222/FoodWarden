@@ -6,7 +6,13 @@ import useSWR from "swr";
 import { useConfirm } from "@/components/confirmation";
 import { useLineStatus } from "@/features/line/line-data";
 import { words } from "@/i18n/words";
-import { getJson, isAccessError, swrOptions } from "@/lib/api";
+import {
+  apiErrorMessage,
+  getJson,
+  isAccessError,
+  readApiError,
+  swrOptions,
+} from "@/lib/api";
 import { readFridgeSettings } from "@/lib/parsers";
 import type { FridgeSettings, Language, MemberRole } from "@/lib/types";
 
@@ -72,7 +78,7 @@ export function useSettings({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error("Save failed");
+      if (!res.ok) throw await readApiError(res);
       const updated = readFridgeSettings(await res.json());
       setSettings(updated);
       setName(updated.name);
@@ -80,9 +86,10 @@ export function useSettings({
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
       onFridgesChanged();
-    } catch {
-      setError(t.actionFailed);
-      toast.error(t.actionFailed);
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -100,14 +107,15 @@ export function useSettings({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ gemini_api_key: null }),
       });
-      if (!res.ok) throw new Error("Clear key failed");
+      if (!res.ok) throw await readApiError(res);
       const updated = readFridgeSettings(await res.json());
       setSettings(updated);
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
-    } catch {
-      setError(t.actionFailed);
-      toast.error(t.actionFailed);
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -124,15 +132,16 @@ export function useSettings({
         method: "POST",
         credentials: "same-origin",
       });
-      if (!res.ok) throw new Error("Rotate failed");
+      if (!res.ok) throw await readApiError(res);
       const data = (await res.json()) as { gateway_token: string };
       setSettings({ ...settings, gatewayToken: data.gateway_token });
       setShowToken(true);
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
-    } catch {
-      setError(t.actionFailed);
-      toast.error(t.actionFailed);
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -167,14 +176,15 @@ export function useSettings({
           role: inviteRole,
         }),
       });
-      if (!res.ok) throw new Error("Invite failed");
+      if (!res.ok) throw await readApiError(res);
       setInviteEmail("");
       await loadSettings();
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
-    } catch {
-      setError(t.actionFailed);
-      toast.error(t.actionFailed);
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -194,13 +204,14 @@ export function useSettings({
           credentials: "same-origin",
         },
       );
-      if (!res.ok) throw new Error("Remove failed");
+      if (!res.ok) throw await readApiError(res);
       await loadSettings();
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
-    } catch {
-      setError(t.actionFailed);
-      toast.error(t.actionFailed);
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -216,12 +227,13 @@ export function useSettings({
         method: "DELETE",
         credentials: "same-origin",
       });
-      if (!res.ok) throw new Error("Delete fridge failed");
+      if (!res.ok) throw await readApiError(res);
       onFridgesChanged();
       void navigate("/fridges", { replace: true });
-    } catch {
-      setError(t.actionFailed);
-      toast.error(t.actionFailed);
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }

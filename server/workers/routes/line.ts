@@ -1,27 +1,26 @@
 import { Hono } from "hono";
-import { getAuthenticatedUser, type AuthenticatedUser } from "./lib/auth";
-import { getMemberRole, isValidFridgeId } from "./lib/fridges";
+import { getAuthenticatedUser, type AuthenticatedUser } from "../lib/auth";
+import { getMemberRole, isValidFridgeId } from "../lib/fridges";
+import { enqueueFridgeLineTest } from "../lib/line";
 import {
-  LinePairingError,
   createPairingCode,
-  lineReady,
   lineFriendUrl,
+  LinePairingError,
+  lineReady,
+  processLineWebhook,
   readLimitedBody,
   verifyLineSignature,
-  processLineWebhook,
-} from "./lib/line-pairing";
+} from "../lib/line-pairing";
 import {
-  readLineProfile,
   readFavorites,
+  readLineProfile,
   setFavorite,
-  validCategories,
   updateLinePreferences,
-} from "./lib/personal";
-import type { AppBindings } from "./types";
-// Delivery helpers use the existing durable outboxes and recheck the recipient at dispatch.
-import { enqueuePersonalTest } from "./lib/personal-notifications";
-import { enqueueFridgeLineTest } from "./lib/line";
-import { notifyFridgeRoom } from "./lib/room";
+  validCategories,
+} from "../lib/personal";
+import { enqueuePersonalTest } from "../lib/personal-notifications";
+import { notifyFridgeRoom } from "../lib/room";
+import type { AppBindings } from "../types";
 
 export const lineRoutes = new Hono<{
   Bindings: AppBindings;

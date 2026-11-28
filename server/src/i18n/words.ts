@@ -125,6 +125,17 @@ export const words = {
       "Delete this fridge and all telemetry, inventory, and photos permanently?",
     settingsSaved: "Settings saved",
     actionFailed: "Request failed. Please check your input and try again.",
+    errUnauthorized: "Your session expired. Please sign in again.",
+    errForbidden: "You don’t have permission for this action.",
+    errNotFound: "The requested item could not be found.",
+    errConflict: "This item changed recently. Refresh and try again.",
+    errPayloadTooLarge: "The uploaded photo or data is too large.",
+    errUnidentifiable: "Couldn’t identify this item. Try a clearer photo.",
+    errRateLimited:
+      "Too many requests right now. Please wait a moment and try again.",
+    errInvalidInput: "Please check your input and try again.",
+    errServer:
+      "The service is temporarily unavailable. Please try again shortly.",
   },
   th: {
     home: "ตู้เย็นของฉัน",
@@ -245,6 +256,15 @@ export const words = {
     confirmDeleteFridge: "ต้องการลบตู้เย็น ข้อมูลเซนเซอร์ และรูปภาพทั้งหมดอย่างถาวรหรือไม่?",
     settingsSaved: "บันทึกการตั้งค่าแล้ว",
     actionFailed: "ดำเนินการไม่สำเร็จ กรุณาตรวจสอบข้อมูลแล้วลองใหม่",
+    errUnauthorized: "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง",
+    errForbidden: "คุณไม่มีสิทธิ์ดำเนินการนี้",
+    errNotFound: "ไม่พบข้อมูลที่ต้องการ",
+    errConflict: "ข้อมูลมีการอัปเดตแล้ว กรุณารีเฟรชแล้วลองใหม่",
+    errPayloadTooLarge: "ไฟล์รูปหรือข้อมูลมีขนาดใหญ่เกินกำหนด",
+    errUnidentifiable: "ไม่สามารถระบุรายการอาหารได้ ลองถ่ายรูปให้ชัดขึ้น",
+    errRateLimited: "ทำรายการถี่เกินไป กรุณารอสักครู่แล้วลองใหม่",
+    errInvalidInput: "กรุณาตรวจสอบข้อมูลที่กรอกแล้วลองใหม่",
+    errServer: "ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้งในอีกสักครู่",
   },
 } satisfies Record<Language, Record<string, string>>;
 

@@ -67,18 +67,49 @@ export async function fetchAuthState(): Promise<AuthState> {
   };
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function safeNextPath(raw: string | null): string | null {
+  if (!raw || raw.length > 512) return null;
+  if (hasControlChar(raw) || raw.includes("\\")) return null;
+  if (!raw.startsWith("/") || raw.startsWith("//")) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw, "https://foodwarden.invalid");
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== "https://foodwarden.invalid") return null;
+
+  const { pathname, search, hash } = parsed;
+  if (pathname === "/api/reference") return "/api/reference";
+  if (
+    pathname === "/me" ||
+    /^\/fridges(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)?\/?$/i.test(pathname)
+  ) {
+    return pathname + search + hash;
+  }
+  return null;
+}
+
 export function signInDestination(location: {
   pathname: string;
   search: string;
   hash: string;
 }): string {
   const { pathname, search, hash } = location;
-  if (
-    pathname === "/me" ||
-    /^\/fridges(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)?\/?$/i.test(pathname)
-  )
-    return pathname + search + hash;
-  return "/fridges";
+  if (pathname === "/") {
+    const fromQuery = safeNextPath(new URLSearchParams(search).get("next"));
+    if (fromQuery) return fromQuery;
+  }
+  return safeNextPath(pathname + search + hash) ?? "/fridges";
 }
 
 export async function signInWithGoogle(

@@ -1,5 +1,5 @@
 import useSWR from "swr";
-import { ApiRequestError, getJson, isAccessError, swrOptions } from "@/lib/api";
+import { getJson, isAccessError, readApiError, swrOptions } from "@/lib/api";
 
 export interface LineStatus {
   linked: boolean;
@@ -124,7 +124,7 @@ export async function lineAction(
     headers: { "Content-Type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  if (!response.ok) throw new ApiRequestError(response.status);
+  if (!response.ok) throw await readApiError(response);
   return response.json();
 }
 

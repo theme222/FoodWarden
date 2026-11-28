@@ -6,6 +6,7 @@ import { useConfirm } from "@/components/confirmation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { foodName, words } from "@/i18n/words";
+import { apiErrorMessage, readApiError } from "@/lib/api";
 import type { Food, Language } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
 import { foodGroups } from "./fefo";
@@ -90,14 +91,15 @@ function FoodDetailEditor({
           category,
         }),
       });
-      if (!res.ok) throw new Error("Update failed");
+      if (!res.ok) throw await readApiError(res);
       onChanged();
       setEditing(false);
       setNotice(t.itemUpdated);
       toast.success(t.itemUpdated);
-    } catch {
-      setError(t.saveError);
-      toast.error(t.saveError);
+    } catch (err) {
+      const message = apiErrorMessage(err, language, t.saveError);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -113,7 +115,7 @@ function FoodDetailEditor({
         method: "DELETE",
         credentials: "same-origin",
       });
-      if (!res.ok) throw new Error("Delete failed");
+      if (!res.ok) throw await readApiError(res);
       onChanged();
       const removedLabel = foodName(targetFood, language);
       toast.success(t.deleteFood, {
@@ -133,9 +135,10 @@ function FoodDetailEditor({
       void navigate("/fridges/" + encodeURIComponent(fridgeId), {
         replace: true,
       });
-    } catch {
-      setError(t.actionFailed);
-      toast.error(t.actionFailed);
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
