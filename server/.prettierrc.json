@@ -1,6 +1,6 @@
 {
   "endOfLine": "auto",
   "plugins": ["prettier-plugin-tailwindcss"],
-  "tailwindStylesheet": "./src/style.css",
+  "tailwindStylesheet": "./src/index.css",
   "tailwindFunctions": ["cn", "cva"]
 }

@@ -69,7 +69,7 @@ function getVar(vars: VarMap, name: string): string {
 
 test("Design Tokens: AA text contrast and 7:1 body text across all palettes", () => {
   const uiThemeCss = readFileSync(
-    resolve(import.meta.dirname, "../../src/ui-theme.css"),
+    resolve(import.meta.dirname, "../../src/index.css"),
     "utf8",
   );
 

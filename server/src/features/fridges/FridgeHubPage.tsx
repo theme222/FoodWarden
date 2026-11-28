@@ -2,7 +2,12 @@ import { ChevronRight, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ReadingTime } from "@/components/reading-time";
-import { Sheet } from "@/components/Sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { StatusAlert } from "@/components/status-alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -170,46 +175,47 @@ export function FridgeHub({
         </div>
       )}
 
-      <Sheet
-        open={openCreate}
-        onOpenChange={setOpenCreate}
-        title={t.createFridge}
-      >
-        <form
-          className="add-form"
-          onSubmit={(event) => void handleCreate(event)}
-        >
-          {error && <StatusAlert>{t.actionFailed}</StatusAlert>}
-          <fieldset disabled={creating} className="grid gap-2">
-            <Label htmlFor="hub-fridge-name">{t.fridgeName}</Label>
-            <Input
-              id="hub-fridge-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder={t.fridgeNamePlaceholder}
-              maxLength={80}
-              required
-            />
-          </fieldset>
-          <div className="form-actions">
-            <Button
-              variant="primary"
-              size="big"
-              disabled={creating}
-              type="submit"
-            >
-              {creating ? t.creating : t.createFridge}
-            </Button>
-            <Button
-              type="button"
-              size="big"
-              onClick={() => setOpenCreate(false)}
-            >
-              {t.cancel}
-            </Button>
-          </div>
-        </form>
-      </Sheet>
+      <Dialog open={openCreate} onOpenChange={setOpenCreate}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t.createFridge}</DialogTitle>
+          </DialogHeader>
+          <form
+            className="add-form"
+            onSubmit={(event) => void handleCreate(event)}
+          >
+            {error && <StatusAlert>{t.actionFailed}</StatusAlert>}
+            <fieldset disabled={creating} className="grid gap-2">
+              <Label htmlFor="hub-fridge-name">{t.fridgeName}</Label>
+              <Input
+                id="hub-fridge-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={t.fridgeNamePlaceholder}
+                maxLength={80}
+                required
+              />
+            </fieldset>
+            <div className="form-actions">
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={creating}
+                type="submit"
+              >
+                {creating ? t.creating : t.createFridge}
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                onClick={() => setOpenCreate(false)}
+              >
+                {t.cancel}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

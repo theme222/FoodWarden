@@ -28,7 +28,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-[var(--scrim)] duration-150 data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0",
+        "fixed inset-0 isolate z-50 bg-scrim duration-150 data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0",
         className,
       )}
       {...props}
@@ -50,7 +50,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "app-sheet fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-[540px] gap-[18px] rounded-lg border-0 bg-card p-6 text-base text-card-foreground shadow-none ring-0 duration-150 outline-none data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0",
+          "fixed inset-x-0 bottom-0 z-50 grid max-h-[92dvh] w-full gap-4 overflow-y-auto rounded-t-2xl border border-border bg-card p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] text-base text-card-foreground shadow-lg duration-150 outline-none data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)] sm:max-w-[540px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:p-6",
           className,
         )}
         {...props}
@@ -61,9 +61,9 @@ function DialogContent({
             data-slot="dialog-close"
             render={
               <Button
-                variant="secondary"
-                className="sheet-x absolute top-[14px] right-[14px]"
-                size="close"
+                variant="ghost"
+                size="icon"
+                className="absolute top-3 right-3 size-9 max-md:size-11"
               />
             }
           >
@@ -80,7 +80,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-1.5 pr-[52px]", className)}
+      className={cn("flex flex-col gap-1.5 pr-12", className)}
       {...props}
     />
   );
@@ -118,7 +118,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "text-[1.45rem] leading-[1.2] font-bold text-foreground",
+        "text-xl leading-snug font-bold text-foreground",
         className,
       )}
       {...props}

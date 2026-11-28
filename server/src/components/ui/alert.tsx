@@ -3,18 +3,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative flex w-full flex-col items-stretch justify-between gap-3 rounded-lg border px-4 py-3 text-base shadow-none sm:flex-row sm:items-center [&_svg]:size-5 [&_svg]:shrink-0",
+  "relative flex w-full flex-col items-stretch justify-between gap-3 rounded-xl border px-4 py-3 text-base shadow-xs sm:flex-row sm:items-center [&_svg]:size-5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "border-[var(--border)] bg-card text-card-foreground",
+        default: "border-border bg-card text-card-foreground",
         destructive:
-          "border-[var(--bad-border)] bg-[var(--bad-surface)] text-[var(--bad-ink)] [&_svg]:text-[var(--bad)]",
+          "border-bad-border bg-bad-surface text-bad-ink [&_svg]:text-destructive",
         warning:
-          "border-[var(--soon-border)] bg-[var(--soon-surface)] text-[var(--soon-ink)] [&_svg]:text-[var(--soon)]",
+          "border-soon-border bg-soon-surface text-soon-ink [&_svg]:text-soon",
         success:
-          "border-[var(--fresh-border)] bg-[var(--fresh-surface)] font-semibold text-[var(--fresh-ink)] [&_svg]:text-[var(--fresh)]",
-        soft: "border-[var(--rule)] bg-[var(--lime-soft)] text-[var(--lime-ink)]",
+          "border-fresh-border bg-fresh-surface font-semibold text-fresh-ink [&_svg]:text-fresh",
+        soft: "border-border bg-lime-soft text-lime-foreground",
       },
     },
     defaultVariants: {

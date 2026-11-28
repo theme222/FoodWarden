@@ -1,7 +1,12 @@
 import { Suspense } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import {
+  segmentedControlClass,
+  segmentedItemClass,
+} from "@/components/ui/segmented-control";
 import { words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function MonitoringLayout({
   base,
@@ -16,20 +21,20 @@ export function MonitoringLayout({
   return (
     <div className="grid gap-3">
       <nav
-        className="seg-control w-fit"
+        className={cn(segmentedControlClass, "w-fit")}
         aria-label={th ? "หน้าติดตามตู้เย็น" : "Monitoring views"}
       >
         <NavLink
           to={{ pathname: monitoring, search }}
           end
-          className="seg-btn min-w-20"
+          className={cn(segmentedItemClass, "min-w-20")}
         >
           {th ? "กราฟ" : "Charts"}
         </NavLink>
         <NavLink
           to={{ pathname: monitoring + "/history", search }}
           end
-          className="seg-btn min-w-20"
+          className={cn(segmentedItemClass, "min-w-20")}
         >
           {th ? "ประวัติ" : "History"}
         </NavLink>

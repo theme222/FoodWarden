@@ -38,7 +38,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "group/select flex w-fit max-w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-1.5 font-semibold whitespace-nowrap text-foreground shadow-xs transition-colors outline-none select-none hover:bg-secondary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:bg-[var(--bad-soft)] data-placeholder:text-muted-foreground data-popup-open:bg-secondary data-[size=default]:min-h-9 data-[size=default]:text-base data-[size=sm]:min-h-8 data-[size=sm]:text-sm *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden max-md:data-[size=default]:min-h-11 max-md:data-[size=sm]:min-h-11 pointer-coarse:data-[size=default]:min-h-11 pointer-coarse:data-[size=sm]:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/select flex w-fit max-w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 font-normal whitespace-nowrap text-foreground shadow-xs transition-colors outline-none select-none hover:bg-secondary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:bg-bad-soft data-placeholder:text-muted-foreground data-popup-open:bg-secondary data-[size=default]:h-10 data-[size=default]:text-base data-[size=sm]:h-9 data-[size=sm]:text-sm *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden max-md:data-[size=default]:h-11 max-md:data-[size=sm]:h-11 pointer-coarse:data-[size=default]:h-11 pointer-coarse:data-[size=sm]:h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -81,7 +81,7 @@ function SelectContent({
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "relative max-h-(--available-height) w-max max-w-(--available-width) min-w-[min(max(10rem,var(--anchor-width)),var(--available-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none motion-reduce:transition-none",
+            "relative max-h-(--available-height) w-max max-w-(--available-width) min-w-[min(max(10rem,var(--anchor-width)),var(--available-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none motion-reduce:transition-none",
             className,
           )}
           {...props}
@@ -122,7 +122,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-sm py-1.5 ps-2.5 pe-8 text-sm font-medium outline-hidden select-none data-disabled:pointer-events-none data-disabled:text-muted-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:bg-secondary pointer-coarse:min-h-11 pointer-coarse:text-base [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md py-1.5 ps-2.5 pe-8 text-sm font-medium outline-hidden select-none data-disabled:pointer-events-none data-disabled:text-muted-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:bg-secondary pointer-coarse:min-h-11 pointer-coarse:text-base [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -132,7 +132,7 @@ function SelectItem({
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator
         render={
-          <span className="pointer-events-none absolute end-2.5 flex size-4 items-center justify-center text-[var(--leaf)]" />
+          <span className="pointer-events-none absolute end-2.5 flex size-4 items-center justify-center text-leaf" />
         }
       >
         <CheckIcon className="pointer-events-none" />

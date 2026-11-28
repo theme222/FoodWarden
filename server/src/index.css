@@ -1,3 +1,17 @@
+@layer theme, base, legacy, components, utilities;
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource/lexend/400.css";
+@import "@fontsource/lexend/500.css";
+@import "@fontsource/lexend/600.css";
+@import "@fontsource/lexend/700.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/400.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/500.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/600.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/700.css";
+@import "./dashboard-theme.css" layer(legacy);
+
 @theme inline {
   --font-sans:
     "Lexend", "IBM Plex Sans Thai Looped", system-ui, -apple-system, "Segoe UI",
@@ -32,17 +46,30 @@
   --color-on-dark-accent: var(--on-dark-2);
   --color-fresh: var(--fresh);
   --color-fresh-foreground: var(--on-fresh);
+  --color-fresh-surface: var(--fresh-surface);
+  --color-fresh-border: var(--fresh-border);
+  --color-fresh-ink: var(--fresh-ink);
   --color-soon: var(--soon);
   --color-soon-foreground: var(--on-soon);
+  --color-soon-pill: var(--soon-pill-bg);
+  --color-soon-surface: var(--soon-surface);
+  --color-soon-border: var(--soon-border);
+  --color-soon-ink: var(--soon-ink);
   --color-soon-soft: var(--soon-soft);
+  --color-bad-surface: var(--bad-surface);
+  --color-bad-border: var(--bad-border);
+  --color-bad-ink: var(--bad-ink);
   --color-bad-soft: var(--bad-soft);
   --color-take: var(--take);
   --color-take-hover: var(--take-hover);
+  --color-take-soft: var(--take-soft);
+  --color-take-ink: var(--take-ink);
   --color-edit-soft: var(--edit-soft);
   --color-edit-ink: var(--edit-ink);
   --color-star-on: #f5d96b;
   --color-star-ink: #5a3d00;
   --color-line-brand: #06c755;
+  --color-scrim: var(--scrim);
 
   --color-chart-1: #d9531e;
   --color-chart-2: #1971c2;
@@ -60,7 +87,7 @@
 :root {
   color-scheme: light;
 
-  /* FoodWarden v2 Calm Organic Bento (Green default — 60-30-10 WCAG AA/AAA) */
+  /* FoodWarden Calm Organic Bento (Green default — WCAG AA/AAA) */
   --bg: #f3f6ee;
   --surface: #ffffff;
   --surface-2: #eef2e6;
@@ -78,32 +105,7 @@
   --group: #e6ece0;
   --scrim: rgba(24, 32, 21, 0.52);
 
-  /* Calm Bento KPI tiles (clean neutral cards + tinted icon badges) */
-  --mini-dark-bg: #ffffff;
-  --mini-dark-fg: #182015;
-  --mini-dark-sub: #4e5b47;
-  --mini-dark-ic-bg: #1b2318;
-  --mini-dark-ic-fg: #cbe086;
-
-  --mini-limey-bg: #ffffff;
-  --mini-limey-fg: #182015;
-  --mini-limey-sub: #4e5b47;
-  --mini-limey-ic-bg: #e5eed0;
-  --mini-limey-ic-fg: #26601c;
-
-  --mini-soft-bg: #ffffff;
-  --mini-soft-fg: #182015;
-  --mini-soft-sub: #4e5b47;
-  --mini-soft-ic-bg: #eef2e6;
-  --mini-soft-ic-fg: #386214;
-
-  --mini-mint-bg: #ffffff;
-  --mini-mint-fg: #182015;
-  --mini-mint-sub: #4e5b47;
-  --mini-mint-ic-bg: #e5eed0;
-  --mini-mint-ic-fg: #1a260a;
-
-  /* Invariant semantic status tokens (soft blush/amber/herb surfaces + crisp AA/AAA ink) */
+  /* Invariant semantic status tokens */
   --fresh: #26601c;
   --on-fresh: #ffffff;
   --fresh-surface: #eff7ea;
@@ -132,7 +134,7 @@
   --edit-soft: #f9eecc;
   --edit-ink: #694600;
 
-  /* shadcn/ui semantic mapping */
+  /* Semantic surface/control mapping */
   --background: var(--bg);
   --foreground: var(--ink);
   --card: var(--surface);
@@ -153,19 +155,6 @@
   --input: var(--surface-2);
   --ring: var(--leaf);
 
-  --ui-background: var(--background);
-  --ui-foreground: var(--foreground);
-  --ui-muted: var(--muted);
-  --ui-muted-foreground: var(--muted-foreground);
-  --ui-border: var(--border);
-  --ui-input: var(--rule);
-  --ui-primary: var(--primary);
-  --ui-primary-foreground: var(--primary-foreground);
-  --ui-destructive: var(--destructive);
-  --ui-ring: var(--ring);
-  --ui-ring-border: var(--ring);
-  --ui-radius: var(--radius);
-  --ui-font-sans: var(--font-sans);
   --radius: 0.625rem;
   --r: 22px;
   --r-sm: 14px;
@@ -186,30 +175,6 @@
   --on-dark-2: #a9d0f2;
   --rule: #cddce9;
   --group: #e1ebf4;
-
-  --mini-dark-bg: #ffffff;
-  --mini-dark-fg: #101d29;
-  --mini-dark-sub: #45596b;
-  --mini-dark-ic-bg: #13212e;
-  --mini-dark-ic-fg: #a9d0f2;
-
-  --mini-limey-bg: #ffffff;
-  --mini-limey-fg: #101d29;
-  --mini-limey-sub: #45596b;
-  --mini-limey-ic-bg: #dcebf7;
-  --mini-limey-ic-fg: #1b5888;
-
-  --mini-soft-bg: #ffffff;
-  --mini-soft-fg: #101d29;
-  --mini-soft-sub: #45596b;
-  --mini-soft-ic-bg: #e6eff6;
-  --mini-soft-ic-fg: #1b5888;
-
-  --mini-mint-bg: #ffffff;
-  --mini-mint-fg: #101d29;
-  --mini-mint-sub: #45596b;
-  --mini-mint-ic-bg: #dcebf7;
-  --mini-mint-ic-fg: #0b2942;
 }
 
 :root[data-color="pink"] {
@@ -227,28 +192,88 @@
   --on-dark-2: #f4bfd0;
   --rule: #e7d1d8;
   --group: #efe0e5;
-
-  --mini-dark-bg: #ffffff;
-  --mini-dark-fg: #25151c;
-  --mini-dark-sub: #634a54;
-  --mini-dark-ic-bg: #28161e;
-  --mini-dark-ic-fg: #f4bfd0;
-
-  --mini-limey-bg: #ffffff;
-  --mini-limey-fg: #25151c;
-  --mini-limey-sub: #634a54;
-  --mini-limey-ic-bg: #f7dce5;
-  --mini-limey-ic-fg: #942e52;
-
-  --mini-soft-bg: #ffffff;
-  --mini-soft-fg: #25151c;
-  --mini-soft-sub: #634a54;
-  --mini-soft-ic-bg: #f2e6ea;
-  --mini-soft-ic-fg: #942e52;
-
-  --mini-mint-bg: #ffffff;
-  --mini-mint-fg: #25151c;
-  --mini-mint-sub: #634a54;
-  --mini-mint-ic-bg: #f7dce5;
-  --mini-mint-ic-fg: #471024;
 }
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    min-width: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  h1 {
+    font-size: 2rem;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    font-weight: 700;
+    text-wrap: wrap;
+  }
+  h2 {
+    font-size: 1.2rem;
+    line-height: 1.38;
+    font-weight: 600;
+    text-wrap: wrap;
+  }
+  h3 {
+    font-size: 1rem;
+    line-height: 1.38;
+    font-weight: 600;
+    text-wrap: wrap;
+  }
+  a {
+    color: inherit;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  button,
+  a,
+  input,
+  select {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  @media (pointer: coarse) {
+    button[type="submit"]:is([data-slot="button"], .primary, .secondary) {
+      min-height: 44px;
+    }
+  }
+}
+
+@layer components {
+  .skip-to-content {
+    position: fixed;
+    z-index: 100;
+    inset-block-start: 8px;
+    inset-inline-start: 8px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    transform: translateY(calc(-100% - 12px));
+  }
+  .skip-to-content:focus {
+    transform: none;
+  }
+}
+
+/* Light-only application theme; dark utilities require an explicit .dark ancestor. */
+@custom-variant dark (&:where(.dark, .dark *));

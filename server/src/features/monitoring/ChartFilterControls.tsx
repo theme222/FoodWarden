@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { SegmentedControl } from "@/components/segmented-control";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { Language } from "@/lib/types";
 import { CHART_PERIODS, readoutMetricName } from "./chart-helpers";
 import { CHART_SERIES, type ChartRange, type SeriesKey } from "./kpi-selectors";
