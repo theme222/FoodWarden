@@ -355,7 +355,9 @@ test("private account preferences save selected values and favorite changes stay
   const warm = await screen.findByRole("checkbox", {
     name: "The fridge gets too warm",
   });
-  await waitFor(() => expect((warm as HTMLInputElement).disabled).toBe(false));
+  await waitFor(() =>
+    expect(warm.getAttribute("aria-disabled")).not.toBe("true"),
+  );
   await user.click(warm);
   fireEvent.change(screen.getByLabelText("Time (Asia/Bangkok)"), {
     target: { value: "08:15" },

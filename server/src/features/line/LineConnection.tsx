@@ -1,8 +1,9 @@
+import { Check, MessageCircle, RotateCcw, Send, Unplug } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { Check, MessageCircle, RotateCcw, Send, Unplug } from "lucide-react";
 import { StatusAlert } from "@/components/status-alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LinePairingSteps } from "./LinePairingSteps";
 import { useLineConnection } from "./useLineConnection";
@@ -50,12 +51,17 @@ function LineConnectionHeading({ view }: { view: LineView }) {
   const text = lineConnectionText(th, fridgeId, fridgeName);
   return (
     <div className="flex flex-col gap-2">
-      <div className="page-head">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-3">
-          <span className="conn-ic line" aria-hidden="true">
+          <span
+            className="grid size-10 shrink-0 place-items-center rounded-xl bg-line-brand text-white"
+            aria-hidden="true"
+          >
             <MessageCircle size={20} />
           </span>
-          <h2>{text.title}</h2>
+          <h2 className="m-0 text-base font-bold text-foreground">
+            {text.title}
+          </h2>
         </div>
         <Badge variant={data?.linked ? "fresh" : "neutral"}>
           {data?.linked ? (
@@ -70,7 +76,9 @@ function LineConnectionHeading({ view }: { view: LineView }) {
           )}
         </Badge>
       </div>
-      <p className="sub">{text.description}</p>
+      <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+        {text.description}
+      </p>
     </div>
   );
 }
@@ -79,25 +87,26 @@ function LinkedLineActions({ view }: { view: LineView }) {
   const { th, manage, busy, action } = view;
   if (!manage) return null;
   return (
-    <div className="form-actions">
-      <button
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
         type="button"
-        className="primary"
+        variant="secondary"
         disabled={busy}
         onClick={() => void action("test")}
       >
-        <Send size={17} aria-hidden="true" />
+        <Send size={16} aria-hidden="true" />
         {th ? "ส่งข้อความทดสอบ" : "Send test"}
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
-        className="btn danger-ghost"
+        variant="ghost"
+        className="text-bad-ink hover:bg-bad-soft hover:text-bad-ink"
         disabled={busy}
         onClick={() => void action("disconnect")}
       >
-        <Unplug size={17} aria-hidden="true" />
+        <Unplug size={16} aria-hidden="true" />
         {th ? "ตัดการเชื่อมต่อ" : "Disconnect"}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -113,8 +122,8 @@ function LineConnectionBody({ view }: { view: LineView }) {
     );
   if (!data.ready) {
     return (
-      <div className="subblock">
-        <p className="sub">
+      <div className="rounded-xl border border-border/80 bg-muted/35 p-4">
+        <p className="m-0 text-sm leading-relaxed text-muted-foreground">
           {th
             ? "ผู้ดูแลยังไม่ได้เปิดใช้งาน LINE สำหรับระบบนี้ คุณสามารถตั้งค่าการแจ้งเตือนรอไว้ได้"
             : "LINE has not been enabled by the administrator yet. You can still save your preferences."}
@@ -142,7 +151,7 @@ function LineConnectionSection(props: Parameters<typeof useLineConnection>[0]) {
       ref={section}
       id="line-connection"
       tabIndex={-1}
-      className="panel flex scroll-mt-20 flex-col gap-3"
+      className="flex scroll-mt-20 flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-xs outline-none sm:p-5"
       aria-label={lineConnectionText(th, fridgeId, fridgeName).label}
     >
       <LineConnectionHeading view={view} />
@@ -150,14 +159,15 @@ function LineConnectionSection(props: Parameters<typeof useLineConnection>[0]) {
       {status.error && (
         <StatusAlert
           action={
-            <button
+            <Button
               type="button"
-              className="btn sm"
+              variant="outline"
+              size="sm"
               onClick={() => void status.mutate()}
             >
               <RotateCcw size={15} aria-hidden="true" />
               {th ? "ลองใหม่" : "Retry"}
-            </button>
+            </Button>
           }
         >
           {th ? "โหลดสถานะไม่สำเร็จ" : "Could not load connection status"}

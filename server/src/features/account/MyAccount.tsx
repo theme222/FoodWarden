@@ -32,12 +32,14 @@ export function MyAccount({
 }) {
   const t = copy[language];
   return (
-    <div className="settings">
-      <div className="page-head">
-        <div className="page-head-copy">
-          <h1>{t.title}</h1>
-          <p className="sub">{t.description}</p>
-        </div>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {t.title}
+        </h1>
+        <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+          {t.description}
+        </p>
       </div>
       <ThemeLanguagePicker
         language={language}
@@ -47,10 +49,12 @@ export function MyAccount({
       />
       <LineConnection language={language} />
       <NotificationPreferences language={language} />
-      <Card className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2>{words[language].apiReference}</h2>
-          <p className="sub">
+      <Card className="flex-row flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+        <div className="min-w-0 flex-1">
+          <h2 className="m-0 text-base font-bold text-foreground">
+            {words[language].apiReference}
+          </h2>
+          <p className="m-0 mt-0.5 text-sm text-muted-foreground">
             {language === "th"
               ? "เอกสารสำหรับนักพัฒนาและเชื่อมต่ออุปกรณ์ IoT"
               : "Developer documentation and OpenAPI endpoints."}
@@ -58,7 +62,7 @@ export function MyAccount({
         </div>
         <a
           href="/api/reference"
-          className={buttonVariants({ variant: "secondary", size: "sm" })}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
         >
           <BookOpen size={16} aria-hidden="true" />
           {words[language].apiReference}

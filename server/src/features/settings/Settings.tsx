@@ -1,6 +1,7 @@
 import { RotateCcw } from "lucide-react";
 import { StatusAlert } from "@/components/status-alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LineConnection } from "@/features/line/LineConnection";
 import type { Language } from "@/lib/types";
@@ -26,7 +27,7 @@ export function Settings(props: {
 
   if (loading)
     return (
-      <div className="settings">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <output className="sr-only">{t.loading}</output>
         <Skeleton className="h-9 w-40" />
         <Skeleton className="h-36 w-full" />
@@ -37,14 +38,15 @@ export function Settings(props: {
     return (
       <StatusAlert
         action={
-          <button
+          <Button
             type="button"
-            className="btn sm"
+            variant="outline"
+            size="sm"
             onClick={() => void loadSettings()}
           >
             <RotateCcw size={15} aria-hidden="true" />
             {th ? "ลองใหม่" : "Retry"}
-          </button>
+          </Button>
         }
       >
         {error ?? t.failed}
@@ -61,8 +63,10 @@ export function Settings(props: {
   };
 
   return (
-    <div className="settings">
-      <h1>{t.settings}</h1>
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+      <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+        {t.settings}
+      </h1>
       {notice && (
         <output>
           <Badge variant="lime">{notice}</Badge>

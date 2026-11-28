@@ -1,13 +1,16 @@
-import { useState } from "react";
 import { FlaskConical } from "lucide-react";
+import { useState } from "react";
 import useSWR from "swr";
 import { StatusAlert } from "@/components/status-alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { words } from "@/i18n/words";
 import { getJson, isAccessError, swrOptions } from "@/lib/api";
 import { readFridgeSettings } from "@/lib/parsers";
 import type { Language } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { DoorSimulatorSection } from "./DoorSimulatorSection";
 import { InventorySimulatorSection } from "./InventorySimulatorSection";
 import { RawJsonSimulatorSection } from "./RawJsonSimulatorSection";
@@ -66,29 +69,40 @@ export function GatewaySimulator({
   }
 
   return (
-    <section
-      className="surface settings-card gateway-simulator"
+    <Card
+      className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4 p-4 sm:p-5"
       aria-labelledby="sim-title"
     >
-      <div className="page-head">
-        <h2 id="sim-title" className="flex items-center gap-2">
-          <FlaskConical aria-hidden="true" /> {copy.title}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <h2
+          id="sim-title"
+          className="m-0 flex min-w-0 items-center gap-2 text-base font-bold text-foreground sm:text-lg"
+        >
+          <FlaskConical
+            size={20}
+            className="shrink-0 text-leaf"
+            aria-hidden="true"
+          />{" "}
+          <span className="min-w-0 wrap-break-word">{copy.title}</span>
         </h2>
         <Badge variant={enabled ? "fresh" : "neutral"}>{copy.badge}</Badge>
       </div>
-      <p className="small">{copy.description}</p>
-      <div className="form-actions">
-        <button
+      <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+        {copy.description}
+      </p>
+      <div>
+        <Button
           type="button"
-          className="secondary"
+          variant="secondary"
+          className="h-auto min-h-10 max-w-full shrink py-2 whitespace-normal"
           aria-expanded={enabled}
           onClick={toggleFlag}
         >
           {copy.toggle}
-        </button>
+        </Button>
       </div>
       {enabled && (
-        <>
+        <div className="flex min-w-0 flex-col gap-4">
           <TelemetrySimulatorSection sender={sender} th={th} />
           <DoorSimulatorSection sender={sender} th={th} />
           <StatusSimulatorSection sender={sender} th={th} />
@@ -105,14 +119,21 @@ export function GatewaySimulator({
           />
           {sender.lastResult && (
             <output
-              className={`sim-output block max-w-full overflow-x-auto font-mono break-words whitespace-pre-wrap ${sender.lastResult.ok ? "ok" : "err"}`}
+              className={cn(
+                "block max-w-full rounded-xl border p-3.5",
+                sender.lastResult.ok
+                  ? "border-fresh-border bg-fresh-surface text-fresh-ink"
+                  : "border-bad-border bg-bad-surface text-bad-ink",
+              )}
             >
-              {sender.lastResult.text}
+              <pre className="m-0 max-w-full overflow-x-auto font-mono text-xs break-words whitespace-pre-wrap">
+                {sender.lastResult.text}
+              </pre>
             </output>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -131,7 +152,7 @@ export function GatewaySimulatorPage({
   );
   if (state.isLoading)
     return (
-      <div className="gateway-simulator">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <output className="sr-only">{t.loading}</output>
         <Skeleton className="h-32 w-full" />
       </div>

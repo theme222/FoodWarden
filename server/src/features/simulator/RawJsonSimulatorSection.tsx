@@ -1,7 +1,11 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { RAW_ENDPOINTS, sampleRawPayload } from "./simulator-helpers";
-import type { RawEndpoint } from "./simulator-helpers";
+import { useId, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  RAW_ENDPOINTS,
+  sampleRawPayload,
+  type RawEndpoint,
+} from "./simulator-helpers";
 import type { SimulatorSender } from "./useSimulatorSender";
 
 export function RawJsonSimulatorSection({
@@ -13,6 +17,7 @@ export function RawJsonSimulatorSection({
   sender: SimulatorSender;
   th: boolean;
 }) {
+  const formId = useId();
   const [endpoint, setEndpoint] = useState<RawEndpoint>(RAW_ENDPOINTS[0]);
   const [rawJson, setRawJson] = useState(() =>
     sampleRawPayload(RAW_ENDPOINTS[0], fridgeId),
@@ -33,49 +38,57 @@ export function RawJsonSimulatorSection({
   }
 
   return (
-    <section className="sim-panel" aria-labelledby="sim-raw-title">
-      <h3 id="sim-raw-title">
+    <section
+      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/80 bg-muted/35 p-4"
+      aria-labelledby="sim-raw-title"
+    >
+      <h3 id="sim-raw-title" className="m-0 text-sm font-bold text-foreground">
         {th
           ? "5. ส่ง Raw JSON กำหนดเอง (Custom Raw Gateway Request)"
           : "5. Custom Raw Gateway JSON"}
       </h3>
-      <form onSubmit={(event) => void submit(event)}>
-        <div className="sim-grid">
-          <label>
-            Endpoint
-            <select
-              value={endpoint}
-              onChange={(e) => setEndpoint(e.target.value as RawEndpoint)}
-            >
-              {RAW_ENDPOINTS.map((candidate) => (
-                <option key={candidate} value={candidate}>
-                  {candidate}
-                </option>
-              ))}
-            </select>
-          </label>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => void submit(event)}
+      >
+        <div className="flex flex-col gap-1.5 sm:max-w-xs">
+          <Label htmlFor={`${formId}-endpoint`}>Endpoint</Label>
+          <select
+            id={`${formId}-endpoint`}
+            className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11"
+            value={endpoint}
+            onChange={(e) => setEndpoint(e.target.value as RawEndpoint)}
+          >
+            {RAW_ENDPOINTS.map((candidate) => (
+              <option key={candidate} value={candidate}>
+                {candidate}
+              </option>
+            ))}
+          </select>
         </div>
-        <label>
-          JSON Body
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${formId}-json`}>JSON Body</Label>
           <textarea
+            id={`${formId}-json`}
             rows={7}
+            className="min-h-36 w-full rounded-lg border border-border bg-card p-3 font-mono text-xs text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring"
             value={rawJson}
             onChange={(e) => setRawJson(e.target.value)}
             spellCheck={false}
           />
-        </label>
-        <div className="form-actions">
-          <button
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
             type="button"
-            className="secondary"
+            variant="outline"
             disabled={sender.busy}
             onClick={() => setRawJson(sampleRawPayload(endpoint, fridgeId))}
           >
             {th ? "โหลดตัวอย่าง JSON" : "Load sample JSON"}
-          </button>
-          <button type="submit" className="primary" disabled={sender.busy}>
+          </Button>
+          <Button type="submit" variant="primary" disabled={sender.busy}>
             {th ? "ส่ง Raw JSON" : "Send Raw JSON"}
-          </button>
+          </Button>
         </div>
       </form>
     </section>

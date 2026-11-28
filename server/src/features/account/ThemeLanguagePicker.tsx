@@ -25,9 +25,17 @@ export function ThemeLanguagePicker({
   if (!onLanguageChange && !onColorThemeChange) return null;
 
   return (
-    <Card aria-labelledby="display-settings-title">
-      <h2 id="display-settings-title">{th ? "การแสดงผล" : "Appearance"}</h2>
-      <div className="preference-fields">
+    <Card
+      className="flex flex-col gap-3 p-4 sm:p-5"
+      aria-labelledby="display-settings-title"
+    >
+      <h2
+        id="display-settings-title"
+        className="m-0 text-base font-bold text-foreground"
+      >
+        {th ? "การแสดงผล" : "Appearance"}
+      </h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {onLanguageChange && (
           <div className="grid gap-1.5">
             <Label htmlFor="pref-language">{th ? "ภาษา" : "Language"}</Label>

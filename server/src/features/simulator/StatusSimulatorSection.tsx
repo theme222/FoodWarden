@@ -1,10 +1,16 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { parseOptionalNumber, resolveNodeLastSeen } from "./simulator-helpers";
-import type { NodeStatusMode } from "./simulator-helpers";
+import { useId, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  parseOptionalNumber,
+  resolveNodeLastSeen,
+  type NodeStatusMode,
+} from "./simulator-helpers";
 import type { SimulatorSender } from "./useSimulatorSender";
 
 function NodeHeartbeatFields({
+  idPrefix,
   idLabel,
   modeLabel,
   fallbackId,
@@ -18,6 +24,7 @@ function NodeHeartbeatFields({
   onModeChange,
   onOffsetChange,
 }: {
+  idPrefix: string;
   idLabel: string;
   modeLabel: string;
   fallbackId: string;
@@ -33,18 +40,21 @@ function NodeHeartbeatFields({
 }) {
   return (
     <>
-      <label>
-        {idLabel}
-        <input
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-id`}>{idLabel}</Label>
+        <Input
+          id={`${idPrefix}-id`}
           value={id}
           onChange={(e) => onIdChange(e.target.value)}
           required
           maxLength={128}
         />
-      </label>
-      <label>
-        {modeLabel}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${idPrefix}-mode`}>{modeLabel}</Label>
         <select
+          id={`${idPrefix}-mode`}
+          className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11"
           value={mode}
           onChange={(e) => onModeChange(e.target.value as NodeStatusMode)}
         >
@@ -58,17 +68,20 @@ function NodeHeartbeatFields({
             {th ? "กำหนด offset (วินาที)" : "Custom offset (sec)"}
           </option>
         </select>
-      </label>
+      </div>
       {mode === "custom" && (
-        <label>
-          {id || fallbackId} offset (sec)
-          <input
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${idPrefix}-offset`}>
+            {id || fallbackId} offset (sec)
+          </Label>
+          <Input
+            id={`${idPrefix}-offset`}
             type="number"
             step="1"
             value={offset}
             onChange={(e) => onOffsetChange(e.target.value)}
           />
-        </label>
+        </div>
       )}
     </>
   );
@@ -81,6 +94,7 @@ export function StatusSimulatorSection({
   sender: SimulatorSender;
   th: boolean;
 }) {
+  const formId = useId();
   const [c0Offset, setC0Offset] = useState("0");
   const [f0Id, setF0Id] = useState("F0");
   const [f0Mode, setF0Mode] = useState<NodeStatusMode>("now");
@@ -138,24 +152,35 @@ export function StatusSimulatorSection({
   }
 
   return (
-    <section className="sim-panel" aria-labelledby="sim-status-title">
-      <h3 id="sim-status-title">
+    <section
+      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/80 bg-muted/35 p-4"
+      aria-labelledby="sim-status-title"
+    >
+      <h3
+        id="sim-status-title"
+        className="m-0 text-sm font-bold text-foreground"
+      >
         {th
           ? "3. สถานะออนไลน์อุปกรณ์ (Node Heartbeat Status)"
           : "3. Node Online Heartbeat Status"}
       </h3>
-      <form onSubmit={(event) => void submit(event)}>
-        <div className="sim-grid">
-          <label>
-            Gateway C0 offset (sec)
-            <input
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => void submit(event)}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-c0`}>Gateway C0 offset (sec)</Label>
+            <Input
+              id={`${formId}-c0`}
               type="number"
               step="1"
               value={c0Offset}
               onChange={(e) => setC0Offset(e.target.value)}
             />
-          </label>
+          </div>
           <NodeHeartbeatFields
+            idPrefix={`${formId}-f0`}
             idLabel={th ? "รหัสโหนดเซนเซอร์ตู้เย็น" : "Sensor node ID"}
             modeLabel={th ? "สถานะโหนดเซนเซอร์" : "Sensor last seen"}
             fallbackId="F0"
@@ -170,6 +195,7 @@ export function StatusSimulatorSection({
             onOffsetChange={setF0Offset}
           />
           <NodeHeartbeatFields
+            idPrefix={`${formId}-d0`}
             idLabel={th ? "รหัสโหนดประตูปิดเอง" : "Door closer node ID"}
             modeLabel={th ? "สถานะโหนดประตู" : "Door closer last seen"}
             fallbackId="D0"
@@ -183,31 +209,37 @@ export function StatusSimulatorSection({
             onModeChange={setD0Mode}
             onOffsetChange={setD0Offset}
           />
-          <label>
-            {th ? "โหนดเสริม (ไม่บังคับ)" : "Extra node ID (optional)"}
-            <input
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-extra-id`}>
+              {th ? "โหนดเสริม (ไม่บังคับ)" : "Extra node ID (optional)"}
+            </Label>
+            <Input
+              id={`${formId}-extra-id`}
               value={extraId}
               onChange={(e) => setExtraId(e.target.value)}
               placeholder="e.g. F1"
               maxLength={128}
             />
-          </label>
+          </div>
           {extraId.trim() && (
-            <label>
-              {extraId.trim()} offset (sec)
-              <input
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${formId}-extra-offset`}>
+                {extraId.trim()} offset (sec)
+              </Label>
+              <Input
+                id={`${formId}-extra-offset`}
                 type="number"
                 step="1"
                 value={extraOffset}
                 onChange={(e) => setExtraOffset(e.target.value)}
               />
-            </label>
+            </div>
           )}
         </div>
-        <div className="form-actions">
-          <button type="submit" className="primary" disabled={sender.busy}>
+        <div>
+          <Button type="submit" variant="primary" disabled={sender.busy}>
             {th ? "ส่งสถานะอุปกรณ์ (Status)" : "Send Device Status"}
-          </button>
+          </Button>
         </div>
       </form>
     </section>
