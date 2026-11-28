@@ -2,9 +2,12 @@ import { useState } from "react";
 import useSWR from "swr";
 import { StatusAlert } from "@/components/status-alert";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, isAccessError, swrOptions } from "@/lib/api";
 import type { Language } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 type Bucket = { online: number; offline: number; unknown: number };
 type Uptime = {
@@ -13,10 +16,16 @@ type Uptime = {
   bucketS: number;
   nodes: { id: string; buckets: Bucket[] }[];
 };
-const colors = {
+const barColors = {
   online: "bg-fresh",
   offline: "bg-destructive",
-  unknown: "bg-muted",
+  unknown: "bg-border/80",
+} as const;
+
+const swatchClasses = {
+  online: "border-transparent bg-fresh",
+  offline: "border-transparent bg-destructive",
+  unknown: "border-muted-foreground/45 bg-border",
 } as const;
 
 function readUptime(value: unknown): Uptime {
@@ -37,7 +46,7 @@ function readUptime(value: unknown): Uptime {
         node.buckets.some(
           (bucket) =>
             !bucket ||
-            Object.keys(colors).some((key) => {
+            Object.keys(barColors).some((key) => {
               const duration = bucket[key as keyof Bucket];
               return !Number.isSafeInteger(duration) || duration < 0;
             }),
@@ -57,6 +66,9 @@ export function DeviceUptime({
 }) {
   const th = language === "th";
   const [range, setRange] = useState<"24h" | "72h">("24h");
+  const [showAllByNode, setShowAllByNode] = useState<Record<string, boolean>>(
+    {},
+  );
   const state = useSWR(
     `/api/fridges/${encodeURIComponent(fridgeId)}/uptime?range=${range}`,
     (url: string) => getJson(url, readUptime),
@@ -83,28 +95,26 @@ export function DeviceUptime({
     }).format(value);
 
   return (
-    <section
-      className="grid gap-3 rounded-lg border border-border bg-card p-3 sm:p-4"
+    <Card
+      className="grid gap-3 p-4 sm:p-5"
       aria-labelledby="device-uptime-title"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="device-uptime-title">{title}</h2>
-        <fieldset className="flex gap-1">
-          <legend className="sr-only">{th ? "ช่วงเวลา" : "Time range"}</legend>
-          {(["24h", "72h"] as const).map((option) => (
-            <Button
-              key={option}
-              type="button"
-              size="sm"
-              variant={range === option ? "secondary" : "ghost"}
-              className="min-h-11 sm:min-h-8"
-              aria-pressed={range === option}
-              onClick={() => setRange(option)}
-            >
-              {th ? `${option.slice(0, -1)} ชม.` : option}
-            </Button>
-          ))}
-        </fieldset>
+        <h2
+          id="device-uptime-title"
+          className="m-0 text-base font-bold tracking-tight text-foreground"
+        >
+          {title}
+        </h2>
+        <SegmentedControl
+          ariaLabel={th ? "ช่วงเวลา" : "Time range"}
+          options={[
+            { value: "24h", label: th ? "24 ชม." : "24h" },
+            { value: "72h", label: th ? "72 ชม." : "72h" },
+          ]}
+          value={range}
+          onChange={setRange}
+        />
       </div>
       {state.error && (
         <StatusAlert
@@ -113,7 +123,7 @@ export function DeviceUptime({
               <Button
                 type="button"
                 size="sm"
-                variant="secondary"
+                variant="outline"
                 onClick={() => void state.mutate().catch(() => {})}
               >
                 {th ? "ลองใหม่" : "Retry"}
@@ -143,7 +153,7 @@ export function DeviceUptime({
       )}
       {report && (
         <>
-          <p className="text-sm text-muted-foreground">
+          <p className="m-0 text-sm text-muted-foreground">
             {th
               ? "เปอร์เซ็นต์คำนวณจากช่วงที่ทราบสถานะเท่านั้น ประวัติเริ่มเมื่อระบบได้รับรายงานหลังเปิดใช้การเก็บข้อมูล"
               : "Uptime uses only time with a known status. History starts with reports received after collection was enabled."}
@@ -152,14 +162,17 @@ export function DeviceUptime({
             {Object.entries(labels).map(([key, label]) => (
               <span key={key} className="flex items-center gap-1.5">
                 <span
-                  className={`size-3 rounded-sm border border-border ${colors[key as keyof Bucket]}`}
+                  className={cn(
+                    "size-3 rounded-sm border",
+                    swatchClasses[key as keyof Bucket],
+                  )}
                   aria-hidden="true"
                 />
                 {label}
               </span>
             ))}
           </div>
-          <ul className="grid gap-3">
+          <ul className="m-0 grid list-none gap-3 p-0">
             {report.nodes.map(({ id, buckets }) => {
               const total = buckets.reduce(
                 (sum, bucket) => sum + bucket.online + bucket.offline,
@@ -169,26 +182,46 @@ export function DeviceUptime({
                 (sum, bucket) => sum + bucket.online,
                 0,
               );
+              const indexed = buckets.map((bucket, index) => ({
+                bucket,
+                index,
+                hasKnown: bucket.online > 0 || bucket.offline > 0,
+              }));
+              const knownIntervals = indexed.filter((item) => item.hasKnown);
+              const hiddenCount = indexed.length - knownIntervals.length;
+              const showAll = Boolean(showAllByNode[id]);
+              const visibleIntervals = showAll ? indexed : knownIntervals;
+
               return (
                 <li key={id} className="grid gap-1.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                    <strong>{id}</strong>
+                    <strong className="font-semibold text-foreground">
+                      {id}
+                    </strong>
                     <span className="text-sm tabular-nums">
-                      {total
-                        ? percent(online / total)
-                        : th
-                          ? "ยังไม่มีข้อมูล"
-                          : "No measurements"}
-                      {total > 0 && (
-                        <span className="ml-2 text-muted-foreground">
-                          {th ? "มีข้อมูล" : "Coverage"}{" "}
-                          {percent(total / (report.endS - report.startS))}
-                          {" · "}
-                          {Math.floor(total / 3600)}
-                          {th ? " ชม. " : "h "}
-                          {Math.floor((total % 3600) / 60)}
-                          {th ? " นาที" : "m"}
+                      {total === 0 ? (
+                        <span className="text-muted-foreground">
+                          {th ? "ยังไม่มีข้อมูล" : "No measurements"}
                         </span>
+                      ) : total < 60 ? (
+                        <span className="text-muted-foreground">
+                          {th
+                            ? "เพิ่งเริ่มเก็บข้อมูล (< 1 นาที)"
+                            : "Just started (< 1 min)"}
+                        </span>
+                      ) : (
+                        <>
+                          {percent(online / total)}
+                          <span className="ml-2 text-muted-foreground">
+                            {th ? "มีข้อมูล" : "Coverage"}{" "}
+                            {percent(total / (report.endS - report.startS))}
+                            {" · "}
+                            {Math.floor(total / 3600)}
+                            {th ? " ชม. " : "h "}
+                            {Math.floor((total % 3600) / 60)}
+                            {th ? " นาที" : "m"}
+                          </span>
+                        </>
                       )}
                     </span>
                   </div>
@@ -204,11 +237,11 @@ export function DeviceUptime({
                           (report.startS + index * report.bucketS) * 1000,
                         )}
                       >
-                        {(Object.keys(colors) as (keyof Bucket)[]).map(
+                        {(Object.keys(barColors) as (keyof Bucket)[]).map(
                           (key) => (
                             <span
                               key={key}
-                              className={colors[key]}
+                              className={barColors[key]}
                               style={{
                                 width: `${(100 * bucket[key]) / report.bucketS}%`,
                               }}
@@ -220,25 +253,53 @@ export function DeviceUptime({
                   </div>
                   {total > 0 && (
                     <details className="text-sm text-muted-foreground">
-                      <summary className="w-fit cursor-pointer rounded-sm">
+                      <summary className="w-fit cursor-pointer rounded-sm font-medium text-foreground select-none">
                         {th ? "ดูรายละเอียดรายช่วง" : "View interval details"}
                       </summary>
-                      <ul className="mt-2 grid min-w-0 gap-1 sm:grid-cols-2">
-                        {buckets.map((bucket, index) => (
-                          <li key={index} className="min-w-0 break-words">
-                            {formatTime.format(
-                              (report.startS + index * report.bucketS) * 1000,
-                            )}{" "}
-                            ·{" "}
-                            {(Object.keys(labels) as (keyof Bucket)[])
-                              .map(
-                                (key) =>
-                                  `${labels[key]} ${percent(bucket[key] / report.bucketS)}`,
-                              )
-                              .join(" · ")}
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="mt-2 grid gap-2">
+                        <ul className="m-0 grid min-w-0 list-none gap-1 p-0 sm:grid-cols-2">
+                          {visibleIntervals.map(({ bucket, index }) => (
+                            <li
+                              key={index}
+                              className="min-w-0 wrap-break-word tabular-nums"
+                            >
+                              {formatTime.format(
+                                (report.startS + index * report.bucketS) * 1000,
+                              )}{" "}
+                              ·{" "}
+                              {(Object.keys(labels) as (keyof Bucket)[])
+                                .map(
+                                  (key) =>
+                                    `${labels[key]} ${percent(bucket[key] / report.bucketS)}`,
+                                )
+                                .join(" · ")}
+                            </li>
+                          ))}
+                        </ul>
+                        {hiddenCount > 0 && (
+                          <div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setShowAllByNode((prev) => ({
+                                  ...prev,
+                                  [id]: !prev[id],
+                                }))
+                              }
+                            >
+                              {showAll
+                                ? th
+                                  ? "ซ่อนช่วงที่ยังไม่มีข้อมูล"
+                                  : "Hide empty intervals"
+                                : th
+                                  ? `แสดงอีก ${hiddenCount} ช่วงที่ไม่มีข้อมูล`
+                                  : `Show ${hiddenCount} empty intervals`}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     </details>
                   )}
                 </li>
@@ -255,6 +316,6 @@ export function DeviceUptime({
           </div>
         </>
       )}
-    </section>
+    </Card>
   );
 }

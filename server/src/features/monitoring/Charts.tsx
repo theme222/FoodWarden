@@ -3,11 +3,15 @@ import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import useSWR from "swr";
 import { StatusAlert } from "@/components/status-alert";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, swrOptions } from "@/lib/api";
 import { readBucket } from "@/lib/parsers";
 import type { Language, Sample } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
+import { cn } from "@/lib/utils";
 import {
   CHART_PERIODS,
   CHART_RANGES,
@@ -76,40 +80,47 @@ function ChartResultsView({
   const th = language === "th";
   if (!series.length) {
     return (
-      <div className="empty-state">
-        <span className="empty-state-icon" aria-hidden="true">
+      <Card className="flex flex-col items-center gap-3 border-dashed bg-card/70 py-10 text-center">
+        <span
+          className="grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"
+          aria-hidden="true"
+        >
           <BarChart3 size={20} />
         </span>
-        <p>
+        <p className="m-0 text-sm text-muted-foreground">
           {th
             ? "เลือกค่าที่ต้องการแสดงบนกราฟ"
             : "Select metrics to show on the chart."}
         </p>
-      </div>
+      </Card>
     );
   }
   if (!selected) {
     if (hasError || isLoading) return null;
     return (
-      <div className="empty-state">
-        <span className="empty-state-icon" aria-hidden="true">
+      <Card className="flex flex-col items-center gap-3 border-dashed bg-card/70 py-10 text-center">
+        <span
+          className="grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"
+          aria-hidden="true"
+        >
           <BarChart3 size={20} />
         </span>
-        <p>
+        <p className="m-0 text-sm text-muted-foreground">
           {th
             ? "ยังไม่มีข้อมูลจากเซนเซอร์ในช่วงเวลานี้"
             : "No sensor readings in this period."}
         </p>
         {range !== "30d" && (
-          <button
+          <Button
             type="button"
-            className="btn sm"
+            variant="outline"
+            size="sm"
             onClick={() => onChangeRange("30d")}
           >
             {th ? "ดูข้อมูลย้อนหลัง 30 วัน" : "View last 30 days"}
-          </button>
+          </Button>
         )}
-      </div>
+      </Card>
     );
   }
   return (
@@ -198,11 +209,16 @@ function ChartContents({
   const axisTime = selectAxisTimeFormatter(language, plottedSeconds);
 
   return (
-    <section className="chart-page">
-      <div className="page-head">
-        <h1>{th ? "กราฟเซนเซอร์" : "Sensor charts"}</h1>
+    <section className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {th ? "กราฟเซนเซอร์" : "Sensor charts"}
+        </h1>
         <Link
-          className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-muted-foreground hover:text-foreground sm:min-h-9"
+          className={cn(
+            buttonVariants({ variant: "ghost", size: "sm" }),
+            "min-h-11 text-muted-foreground hover:text-foreground sm:min-h-9",
+          )}
           to={{
             pathname:
               "/fridges/" +
@@ -237,13 +253,14 @@ function ChartContents({
       {state.error && (
         <StatusAlert
           action={
-            <button
+            <Button
               type="button"
-              className="btn sm"
+              variant="outline"
+              size="sm"
               onClick={() => void state.mutate()}
             >
               {th ? "ลองใหม่" : "Retry"}
-            </button>
+            </Button>
           }
         >
           {th ? "โหลดค่าจากเซนเซอร์ไม่ได้" : "Could not load sensor readings"}

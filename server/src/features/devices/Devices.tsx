@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ReadingTime } from "@/components/reading-time";
 import { StatusAlert } from "@/components/status-alert";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { words } from "@/i18n/words";
 import type { DoorEvent, Heartbeat, Language } from "@/lib/types";
@@ -75,20 +76,30 @@ export function Devices({
       : expandedId;
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="device-title">
-      <div className="page-head">
-        <div className="page-head-copy">
-          <Heading id="device-title">{t.devices}</Heading>
-          <p className="sub">{t.deviceIntro}</p>
+    <section
+      className="flex min-w-0 flex-col gap-4"
+      aria-labelledby="device-title"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex min-w-0 flex-col gap-1">
+          <Heading
+            id="device-title"
+            className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl"
+          >
+            {t.devices}
+          </Heading>
+          <p className="m-0 text-sm text-muted-foreground">{t.deviceIntro}</p>
         </div>
         {resolvedHeartbeat && (
-          <p className="gateway-report small num">
+          <p className="m-0 flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground tabular-nums">
             <span>{t.lastReport}</span>
-            <ReadingTime
-              timeS={resolvedHeartbeat.receivedS}
-              now={now}
-              language={language}
-            />
+            <span className="font-semibold text-foreground">
+              <ReadingTime
+                timeS={resolvedHeartbeat.receivedS}
+                now={now}
+                language={language}
+              />
+            </span>
           </p>
         )}
       </div>
@@ -97,9 +108,14 @@ export function Devices({
         <StatusAlert
           action={
             onRetryStatus && (
-              <button type="button" className="btn sm" onClick={onRetryStatus}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRetryStatus}
+              >
                 {language === "th" ? "ลองใหม่" : "Retry"}
-              </button>
+              </Button>
             )
           }
         >
@@ -120,7 +136,7 @@ export function Devices({
         <>
           <DevicesStatusBanner summary={summary} language={language} />
 
-          <div className="@container divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+          <div className="@container divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
             {summary.nodes.map((entry) => (
               <DeviceRow
                 key={entry.node.id}
@@ -135,18 +151,20 @@ export function Devices({
               />
             ))}
           </div>
-          <details className="rounded-lg border border-border bg-card p-3">
-            <summary className="w-fit cursor-pointer">
+          <details className="rounded-xl border border-border bg-card p-4 shadow-xs">
+            <summary className="w-fit cursor-pointer text-sm font-semibold text-foreground select-none">
               {language === "th" ? "ดูผังตำแหน่งอุปกรณ์" : "View device placement"}
             </summary>
-            <FridgeSchematic
-              summary={summary}
-              selectedId={activeExpanded}
-              onSelect={(id) =>
-                setExpandedId((prev) => (prev === id ? null : id))
-              }
-              language={language}
-            />
+            <div className="pt-3">
+              <FridgeSchematic
+                summary={summary}
+                selectedId={activeExpanded}
+                onSelect={(id) =>
+                  setExpandedId((prev) => (prev === id ? null : id))
+                }
+                language={language}
+              />
+            </div>
           </details>
         </>
       )}

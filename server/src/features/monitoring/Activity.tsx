@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import useSWR from "swr";
 import { StatusAlert } from "@/components/status-alert";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, swrOptions } from "@/lib/api";
 import type { Language } from "@/lib/types";
@@ -46,7 +49,12 @@ function ActivityResults({
       {state.error && (
         <StatusAlert
           action={
-            <Button size="sm" type="button" onClick={() => void state.mutate()}>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={() => void state.mutate()}
+            >
               {th ? "ลองใหม่" : "Retry"}
             </Button>
           }
@@ -87,6 +95,7 @@ export function Activity({
   language: Language;
 }) {
   const th = language === "th";
+  const filterId = useId();
   const [params, setParams] = useSearchParams();
   const rawDate = params.get("date") ?? "";
   const parsedDate = Date.parse(rawDate);
@@ -114,12 +123,14 @@ export function Activity({
     : { inventory: "Food", door: "Door", sensor: "Sensors" };
 
   return (
-    <section className="chart-page">
-      <div className="page-head">
-        <h1>{th ? "ประวัติ" : "Activity history"}</h1>
+    <section className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {th ? "ประวัติ" : "Activity history"}
+        </h1>
         {kind === "sensor" && (
           <Link
-            className="btn sm"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
             to={{
               pathname:
                 "/fridges/" + encodeURIComponent(fridgeId) + "/monitoring",
@@ -130,10 +141,17 @@ export function Activity({
           </Link>
         )}
       </div>
-      <div className="chart-filters">
-        <label>
-          {th ? "ประเภท" : "Type"}
+      <Card className="flex-row flex-wrap items-end gap-3 p-4">
+        <div className="flex min-w-[9rem] flex-1 flex-col gap-1.5 sm:flex-none">
+          <Label
+            htmlFor={`${filterId}-kind`}
+            className="text-xs font-semibold text-muted-foreground"
+          >
+            {th ? "ประเภท" : "Type"}
+          </Label>
           <select
+            id={`${filterId}-kind`}
+            className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11 sm:w-40"
             value={kind}
             onChange={(event) => updateFilter("kind", event.target.value)}
           >
@@ -143,18 +161,25 @@ export function Activity({
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          {th ? "วันที่ (ไม่ระบุ = ทุกวัน)" : "Date (blank for all days)"}
+        </div>
+        <div className="flex min-w-[11rem] flex-1 flex-col gap-1.5 sm:flex-none">
+          <Label
+            htmlFor={`${filterId}-date`}
+            className="text-xs font-semibold text-muted-foreground"
+          >
+            {th ? "วันที่ (ไม่ระบุ = ทุกวัน)" : "Date (blank for all days)"}
+          </Label>
           <Input
+            id={`${filterId}-date`}
             type="date"
+            className="sm:w-48"
             value={date}
             onChange={(event) => updateFilter("date", event.target.value)}
           />
-        </label>
-      </div>
+        </div>
+      </Card>
       {kind === "inventory" && (
-        <p className="small">
+        <p className="m-0 text-xs text-muted-foreground">
           {th
             ? "แสดงการเปลี่ยนแปลงหลังเปิดใช้การบันทึกประวัติ"
             : "Shows changes recorded after activity logging was enabled."}

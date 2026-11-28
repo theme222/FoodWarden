@@ -33,9 +33,9 @@ export function SensorPlot({
   const gradId = `chart-grad-${metric}`;
   const valueCount = points.filter((point) => point[metric] !== null).length;
   return (
-    <div className="sensor-series">
+    <div className="flex min-w-0 flex-col gap-1.5 [&_.recharts-cartesian-axis-tick]:text-xs">
       <div className="flex items-center justify-between gap-2">
-        <h2>
+        <h2 className="m-0 text-sm font-bold text-foreground">
           {metric === "voc" ? `${label} (VOC)` : `${label} (${series.unit})`}
         </h2>
       </div>
@@ -73,11 +73,11 @@ export function SensorPlot({
             />
             <ReferenceLine
               y={series.limit}
-              stroke="var(--muted-ink)"
+              stroke="var(--muted-foreground)"
               strokeDasharray="4 4"
             />
             {readingTime !== null && (
-              <ReferenceLine x={readingTime} stroke="var(--control-border)" />
+              <ReferenceLine x={readingTime} stroke="var(--muted-foreground)" />
             )}
             <Tooltip
               labelFormatter={(time) => localTimestamp(Number(time), language)}
@@ -96,7 +96,7 @@ export function SensorPlot({
                       r: 3.5,
                       strokeWidth: 2,
                       stroke: series.textColor,
-                      fill: "var(--surface)",
+                      fill: "var(--card)",
                     }
                   : false
               }
@@ -106,14 +106,14 @@ export function SensorPlot({
           </AreaChart>
         </ResponsiveContainer>
       ) : (
-        <p className="small">
+        <p className="m-0 text-xs text-muted-foreground">
           {th
             ? "เซนเซอร์ไม่ได้ส่งค่านี้ในช่วงที่เลือก"
             : "No values for this metric in the selected period."}
         </p>
       )}
       {valueCount > 0 && (
-        <p className="small">
+        <p className="m-0 text-xs text-muted-foreground">
           {th ? "เส้นประแสดงเกณฑ์" : "Dashed line shows the threshold"} (
           {series.limit} {series.unit})
         </p>

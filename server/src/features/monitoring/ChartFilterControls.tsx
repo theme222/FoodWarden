@@ -1,6 +1,8 @@
-import type { CSSProperties } from "react";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { Language } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { CHART_PERIODS, readoutMetricName } from "./chart-helpers";
 import { CHART_SERIES, type ChartRange, type SeriesKey } from "./kpi-selectors";
 
@@ -26,19 +28,18 @@ export function ChartFilterControls({
   const th = language === "th";
 
   return (
-    <div className="chart-toolbar">
-      <fieldset className="chart-filter-group">
-        <legend className="chart-filter-label">
+    <Card className="grid grid-cols-1 gap-3.5 p-4 lg:grid-cols-[auto_auto_minmax(140px,auto)] lg:items-end lg:justify-between lg:gap-x-6">
+      <fieldset className="m-0 flex min-w-0 flex-col items-start gap-1.5 border-0 p-0">
+        <legend className="text-xs font-semibold text-muted-foreground">
           {th ? "ค่าที่แสดง" : "Metrics"}
         </legend>
-        <div className="metric-pills">
+        <div className="flex flex-wrap items-center gap-2">
           {CHART_SERIES.map((entry) => {
             const active = metrics.includes(entry.key);
             const lastActive = active && metrics.length <= 1;
             return (
               <label
                 key={entry.key}
-                className="metric-pill"
                 data-active={active ? "true" : "false"}
                 data-locked={lastActive ? "true" : "false"}
                 title={
@@ -49,11 +50,20 @@ export function ChartFilterControls({
                     : undefined
                 }
                 style={
-                  {
-                    "--series-color": entry.color,
-                    "--series-text": entry.textColor,
-                  } as CSSProperties
+                  active
+                    ? {
+                        borderColor: entry.color,
+                        boxShadow: `0 0 0 1px ${entry.color}`,
+                      }
+                    : undefined
                 }
+                className={cn(
+                  "inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors select-none focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring max-md:h-11",
+                  lastActive ? "cursor-default" : "cursor-pointer",
+                  active
+                    ? "bg-card text-foreground"
+                    : "border-border bg-muted/40 text-muted-foreground hover:border-border/80 hover:text-foreground",
+                )}
               >
                 <input
                   type="checkbox"
@@ -62,15 +72,22 @@ export function ChartFilterControls({
                   disabled={lastActive}
                   onChange={() => onToggleMetric(entry.key)}
                 />
-                <span className="metric-dot" aria-hidden="true" />
+                <span
+                  className="size-2.5 shrink-0 rounded-full bg-muted-foreground/45"
+                  style={active ? { background: entry.color } : undefined}
+                  aria-hidden="true"
+                />
                 <span>{readoutMetricName(entry, language)}</span>
               </label>
             );
           })}
         </div>
       </fieldset>
-      <div className="chart-filter-group">
-        <span className="chart-filter-label" id="chart-period-label">
+      <div className="flex min-w-0 flex-col items-start gap-1.5">
+        <span
+          className="text-xs font-semibold text-muted-foreground"
+          id="chart-period-label"
+        >
           {th ? "ช่วงเวลา" : "Time range"}
         </span>
         <SegmentedControl
@@ -88,13 +105,16 @@ export function ChartFilterControls({
         />
       </div>
       {nodes.length > 0 && (
-        <div className="chart-filter-group">
-          <label className="chart-filter-label" htmlFor="chart-sensor-select">
+        <div className="flex min-w-0 flex-col items-start gap-1.5">
+          <Label
+            className="text-xs font-semibold text-muted-foreground"
+            htmlFor="chart-sensor-select"
+          >
             {th ? "เซนเซอร์" : "Sensor"}
-          </label>
+          </Label>
           <select
             id="chart-sensor-select"
-            className="chart-sensor-select"
+            className="h-10 min-w-[7.5rem] rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11"
             value={activeNode ?? ""}
             onChange={(event) => onChangeNode(event.target.value)}
           >
@@ -107,6 +127,6 @@ export function ChartFilterControls({
           </select>
         </div>
       )}
-    </div>
+    </Card>
   );
 }

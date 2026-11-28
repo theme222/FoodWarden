@@ -1,5 +1,6 @@
 import { DoorClosed, Package, Thermometer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -55,7 +56,9 @@ function ActivityDetail({
   return (
     <>
       {INVENTORY_ACTIONS[language][row.action]} <strong>{name}</strong>
-      {source && <span className="small"> · {source}</span>}
+      {source && (
+        <span className="text-xs text-muted-foreground"> · {source}</span>
+      )}
     </>
   );
 }
@@ -78,23 +81,23 @@ export function ActivityPagination({
   const th = language === "th";
   if (!hasPrev && !hasNext) return null;
   return (
-    <div className="history-pagination">
+    <div className="flex items-center justify-between gap-2">
       <Button
         type="button"
+        variant="outline"
         size="sm"
-        className="min-h-11 sm:min-h-8"
         disabled={!hasPrev}
         onClick={onPrev}
       >
         {th ? "ใหม่กว่า" : "Newer"}
       </Button>
-      <output>
+      <output className="text-xs font-medium text-muted-foreground tabular-nums">
         {th ? "หน้า" : "Page"} {pageNumber}
       </output>
       <Button
         type="button"
+        variant="outline"
         size="sm"
-        className="min-h-11 sm:min-h-8"
         disabled={!hasNext}
         onClick={onNext}
       >
@@ -116,48 +119,58 @@ export function ActivityTable({
   const th = language === "th";
   if (rows.length === 0) {
     return (
-      <p className="empty-state">
+      <Card className="border-dashed bg-card/70 py-10 text-center text-sm text-muted-foreground">
         {th ? "ไม่มีรายการในช่วงนี้" : "No activity for this selection."}
-      </p>
+      </Card>
     );
   }
   const Icon = icons[kind];
   return (
-    <Table
-      className="history-table activity-table"
-      scrollLabel={th ? "ตารางประวัติ" : "Activity table"}
-    >
-      <TableHeader>
-        <TableRow>
-          <TableHead scope="col">{th ? "เหตุการณ์" : "Activity"}</TableHead>
-          <TableHead scope="col">
-            {th ? "เวลา (ไทย)" : "Time (Bangkok)"}
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.id}>
-            <TableCell>
-              <span className="flex items-start gap-2">
-                <Icon
-                  aria-hidden="true"
-                  size={17}
-                  className="mt-0.5 shrink-0 text-leaf"
-                />
-                <span className="min-w-0">
-                  <ActivityDetail row={row} language={language} />
-                </span>
-              </span>
-            </TableCell>
-            <TableCell>
-              <time dateTime={new Date(row.time * 1000).toISOString()}>
-                {localTimestamp(row.time, language)}
-              </time>
-            </TableCell>
+    <Card className="overflow-hidden p-0">
+      <Table
+        className="[&_th:last-child]:min-w-[9rem]"
+        scrollLabel={th ? "ตารางประวัติ" : "Activity table"}
+      >
+        <TableHeader>
+          <TableRow>
+            <TableHead
+              scope="col"
+              className="px-4 text-xs font-semibold text-muted-foreground"
+            >
+              {th ? "เหตุการณ์" : "Activity"}
+            </TableHead>
+            <TableHead
+              scope="col"
+              className="px-4 text-xs font-semibold text-muted-foreground"
+            >
+              {th ? "เวลา (ไทย)" : "Time (Bangkok)"}
+            </TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.id}>
+              <TableCell className="px-4 py-3 whitespace-normal">
+                <span className="flex items-start gap-2">
+                  <Icon
+                    aria-hidden="true"
+                    size={17}
+                    className="mt-0.5 shrink-0 text-leaf"
+                  />
+                  <span className="min-w-0 wrap-break-word">
+                    <ActivityDetail row={row} language={language} />
+                  </span>
+                </span>
+              </TableCell>
+              <TableCell className="px-4 py-3 whitespace-nowrap tabular-nums">
+                <time dateTime={new Date(row.time * 1000).toISOString()}>
+                  {localTimestamp(row.time, language)}
+                </time>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
   );
 }

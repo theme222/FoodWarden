@@ -45,9 +45,9 @@ export function DeviceRow({
       open={expanded}
       onOpenChange={onToggle}
     >
-      <Collapsible.Trigger className="group/device grid min-h-14 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-md px-3 py-2 text-start text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring aria-[expanded=false]:hover:bg-secondary sm:gap-x-3 @sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+      <Collapsible.Trigger className="group/device grid min-h-14 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 text-start text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring aria-[expanded=false]:hover:bg-secondary sm:gap-x-3 @sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
         <span
-          className="row-span-2 grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-muted-foreground @sm:row-span-1"
+          className="row-span-2 grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground @sm:row-span-1"
           aria-hidden="true"
         >
           {tier === "ok" ? (

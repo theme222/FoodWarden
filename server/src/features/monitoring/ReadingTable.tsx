@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -30,22 +31,29 @@ export function ReadingTable({
   const rows = points.slice(Math.max(0, end - PAGE_SIZE), end).reverse();
 
   return (
-    <details className="history-readings">
-      <summary>
+    <details className="rounded-xl border border-border bg-card px-4 py-2 shadow-xs">
+      <summary className="cursor-pointer py-2 text-sm font-semibold text-foreground select-none">
         {th ? "ตารางค่าที่วัดได้" : "Readings table"} ({points.length})
       </summary>
-      <div className="chart-table-scroll">
+      <div className="pt-1 pb-2">
         <Table
-          className="history-table chart-reading-table"
+          className="min-w-[440px] [&_th:first-child]:min-w-[11rem]"
           scrollLabel={th ? "ตารางค่าที่วัดได้" : "Readings table"}
         >
           <TableHeader>
             <TableRow>
-              <TableHead scope="col">
+              <TableHead
+                scope="col"
+                className="text-xs font-semibold text-muted-foreground"
+              >
                 {th ? "เวลา (ไทย)" : "Time (Bangkok)"}
               </TableHead>
               {series.map((entry) => (
-                <TableHead key={entry.key} scope="col">
+                <TableHead
+                  key={entry.key}
+                  scope="col"
+                  className="text-xs font-semibold text-muted-foreground"
+                >
                   {entry.key === "voc"
                     ? "VOC"
                     : `${readoutMetricName(entry, language)} (${entry.unit})`}
@@ -56,9 +64,13 @@ export function ReadingTable({
           <TableBody>
             {rows.map((row) => (
               <TableRow key={row.timeS}>
-                <TableCell>{localTimestamp(row.timeS, language)}</TableCell>
+                <TableCell className="tabular-nums">
+                  {localTimestamp(row.timeS, language)}
+                </TableCell>
                 {series.map(({ key }) => (
-                  <TableCell key={key}>{row[key] ?? "—"}</TableCell>
+                  <TableCell key={key} className="tabular-nums">
+                    {row[key] ?? "—"}
+                  </TableCell>
                 ))}
               </TableRow>
             ))}
@@ -66,26 +78,28 @@ export function ReadingTable({
         </Table>
       </div>
       {pages > 1 && (
-        <div className="history-pagination">
-          <button
+        <div className="flex items-center justify-between gap-2 border-t border-border py-2.5">
+          <Button
             type="button"
-            className="btn sm min-h-11 sm:min-h-9"
+            variant="outline"
+            size="sm"
             disabled={current === 0}
             onClick={() => setPage(current - 1)}
           >
             {th ? "ใหม่กว่า" : "Newer"}
-          </button>
-          <output>
+          </Button>
+          <output className="text-xs font-medium text-muted-foreground tabular-nums">
             {current + 1} / {pages}
           </output>
-          <button
+          <Button
             type="button"
-            className="btn sm min-h-11 sm:min-h-9"
+            variant="outline"
+            size="sm"
             disabled={current + 1 >= pages}
             onClick={() => setPage(current + 1)}
           >
             {th ? "เก่ากว่า" : "Older"}
-          </button>
+          </Button>
         </div>
       )}
     </details>

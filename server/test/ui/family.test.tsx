@@ -251,33 +251,33 @@ test("charts keep sensor histories separate, support scrubbing and show the sele
   );
   const user = userEvent.setup({ document });
   const sensor = await screen.findByRole("combobox", { name: "Sensor" });
-  expect(container.querySelector(".reading-selected")?.textContent).toContain(
-    "Temperature: 20",
-  );
+  expect(
+    container.querySelector('[data-slot="reading-selected"]')?.textContent,
+  ).toContain("Temperature: 20");
   await user.selectOptions(sensor, "F0");
-  expect(container.querySelector(".reading-selected")?.textContent).toContain(
-    "Temperature: 6",
-  );
+  expect(
+    container.querySelector('[data-slot="reading-selected"]')?.textContent,
+  ).toContain("Temperature: 6");
   fireEvent.change(screen.getByRole("slider", { name: "Choose a reading" }), {
     target: { value: "0" },
   });
-  expect(container.querySelector(".reading-selected")?.textContent).toContain(
-    "Temperature: 4",
-  );
+  expect(
+    container.querySelector('[data-slot="reading-selected"]')?.textContent,
+  ).toContain("Temperature: 4");
   await user.click(screen.getByRole("checkbox", { name: "Light" }));
   expect(
     (screen.getByRole("checkbox", { name: "Temperature" }) as HTMLInputElement)
       .checked,
   ).toBe(true);
-  expect(container.querySelector(".reading-selected")?.textContent).toContain(
-    "Light: 10",
-  );
   expect(
-    container.querySelector(".history-table th:last-child")?.textContent,
+    container.querySelector('[data-slot="reading-selected"]')?.textContent,
+  ).toContain("Light: 10");
+  expect(
+    container.querySelector('[data-slot="table"] th:last-child')?.textContent,
   ).toBe("Light (LDR)");
   await user.click(screen.getByRole("checkbox", { name: "Temperature" }));
   expect(
-    container.querySelector(".reading-selected")?.textContent,
+    container.querySelector('[data-slot="reading-selected"]')?.textContent,
   ).not.toContain("Temperature:");
   await user.click(screen.getByRole("button", { name: "7d" }));
   await waitFor(() =>
