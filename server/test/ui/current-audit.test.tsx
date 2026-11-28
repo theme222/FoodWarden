@@ -89,6 +89,7 @@ import { MemoryRouter, Routes, Route, useParams } from "react-router-dom";
 import { FoodDetail } from "../../src/features/inventory/FoodDetail";
 import type { Food } from "../../src/lib/types";
 import { ConfirmationProvider } from "../../src/components/confirmation";
+import { Toaster } from "../../src/components/ui/sonner";
 test("regression: switching matching items while editing clears the previous draft", async () => {
   globalThis.FormData = window.FormData;
   const patches: { url: string; body: Record<string, unknown> }[] = [];
@@ -158,4 +159,89 @@ test("regression: switching matching items while editing clears the previous dra
   await waitFor(() => expect(patches).toHaveLength(1));
   expect(patches[0]!.url).toBe("/api/fridges/audit-fridge/inventory/b");
   expect(patches[0]!.body.name_en).toBe("New change for B");
+});
+
+test("regression: deleting from FoodDetail shows visible Undo action that restores the item and refreshes inventory", async () => {
+  const calls: {
+    url: string;
+    method: string;
+    body: Record<string, unknown> | null;
+  }[] = [];
+  let changedCalls = 0;
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body =
+        typeof init?.body === "string"
+          ? (JSON.parse(init.body) as Record<string, unknown>)
+          : null;
+      calls.push({ url: String(input), method, body });
+      return new Response(
+        JSON.stringify({ item_id: body?.item_id ?? "restored-1" }),
+        { status: method === "POST" ? 201 : 200 },
+      );
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const sample: Food = {
+    id: "item-del-1",
+    nameEn: "Greek Yogurt",
+    nameTh: "โยเกิร์ตกรีก",
+    expiry: "2027-02-23",
+    category: "Dairy",
+    adviceEn: "",
+    adviceTh: "",
+    hasPhoto: false,
+  };
+  render(
+    <MemoryRouter initialEntries={["/fridges/audit-fridge/food/item-del-1"]}>
+      <ConfirmationProvider language="th">
+        <Routes>
+          <Route
+            path="/fridges/:fridgeId/food/:itemId"
+            element={
+              <FoodDetail
+                itemId="item-del-1"
+                items={[sample]}
+                fridgeId="audit-fridge"
+                language="th"
+                onChanged={() => {
+                  changedCalls++;
+                }}
+              />
+            }
+          />
+          <Route path="/fridges/:fridgeId" element={<p>Inventory Home</p>} />
+        </Routes>
+        <Toaster />
+      </ConfirmationProvider>
+    </MemoryRouter>,
+  );
+
+  const user = userEvent.setup({ document });
+  await user.click(screen.getByRole("button", { name: "นำออก / ลบ" }));
+  const confirmDialog = await screen.findByRole("alertdialog");
+  await user.click(
+    [...confirmDialog.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("นำออก / ลบ"),
+    )!,
+  );
+
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]!.method).toBe("DELETE");
+  expect(calls[0]!.url).toBe("/api/fridges/audit-fridge/inventory/item-del-1");
+  expect(changedCalls).toBe(1);
+
+  const undoBtn = await screen.findByRole("button", { name: "เลิกทำ" });
+  expect(await screen.findByText(/นำ "โยเกิร์ตกรีก" ออกแล้ว/)).toBeTruthy();
+
+  await user.click(undoBtn);
+  await waitFor(() =>
+    expect(calls.some((call) => call.method === "POST")).toBe(true),
+  );
+  const postCall = calls.find((call) => call.method === "POST")!;
+  expect(postCall.url).toBe("/api/fridges/audit-fridge/inventory");
+  expect(postCall.body?.name).toBe("โยเกิร์ตกรีก");
+  expect(postCall.body?.estimated_expiry_date).toBe("2027-02-23");
+  await waitFor(() => expect(changedCalls).toBe(2));
 });

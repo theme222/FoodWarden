@@ -1,27 +1,23 @@
 export function FridgeLogo() {
   return (
     <svg
-      viewBox="0 0 28 28"
+      viewBox="0 0 32 32"
       fill="none"
       aria-hidden="true"
-      className="size-8 shrink-0 rounded-lg bg-primary p-1.5 text-lime sm:size-9"
+      className="size-7 shrink-0 text-primary sm:size-8"
     >
+      <rect x="5" y="1.5" width="22" height="29" rx="5.5" fill="currentColor" />
+      <rect x="5" y="11" width="22" height="2" fill="var(--lime)" />
+      <rect x="9" y="5" width="2.4" height="3.8" rx="1.2" fill="var(--lime)" />
       <rect
-        x="6"
-        y="2.5"
-        width="16"
-        height="23"
-        rx="3.5"
-        stroke="currentColor"
-        strokeWidth="2"
+        x="9"
+        y="15.8"
+        width="2.4"
+        height="6.8"
+        rx="1.2"
+        fill="var(--lime)"
       />
-      <path
-        d="M6 11h16M10 6v2.5M10 14.5v4"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <circle cx="17" cy="18.5" r="2.2" fill="currentColor" />
+      <circle cx="21" cy="23.2" r="2.4" fill="var(--lime)" />
     </svg>
   );
 }

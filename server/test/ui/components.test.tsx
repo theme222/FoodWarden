@@ -191,6 +191,8 @@ test("tabs root carries horizontal orientation stack class and FavoriteStar togg
 
   const user = userEvent.setup({ document });
   const favorite = screen.getByRole("button", { name: "รายการโปรด: นมสด" });
+  expect(favorite.className).toContain("inline-grid");
+  expect(favorite.className).toContain("place-items-center");
   expect(favorite.getAttribute("aria-pressed")).toBe("false");
   await user.click(favorite);
   expect(favorite.getAttribute("aria-pressed")).toBe("true");

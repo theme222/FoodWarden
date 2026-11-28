@@ -213,7 +213,7 @@ export function Metrics({
                     {t.emptyDoorEvents}
                   </span>
                 )
-              ) : tile.id === "temperature" ? (
+              ) : tile.id === "temperature" || tile.reading === "—" ? (
                 <>
                   <strong className="text-base font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums sm:text-lg">
                     {rawValue}

@@ -49,6 +49,7 @@ export function FridgeSchematic({
   onSelect: (id: string) => void;
   language: Language;
 }) {
+  const t = words[language];
   const byId = new Map(summary.nodes.map((entry) => [entry.node.id, entry]));
   const c0 = byId.get("C0");
   const f0 = byId.get("F0");
@@ -126,7 +127,7 @@ export function FridgeSchematic({
             fontWeight="700"
             fill="var(--foreground)"
           >
-            C0 Camera
+            {t.schematicCamera}
           </text>
           <text
             x="6"
@@ -174,7 +175,7 @@ export function FridgeSchematic({
             fontWeight="700"
             fill="var(--foreground)"
           >
-            F0 Sensor
+            {t.schematicSensor}
           </text>
           <text
             x="6"
@@ -222,7 +223,7 @@ export function FridgeSchematic({
             fontWeight="700"
             fill="var(--foreground)"
           >
-            D0 Door
+            {t.schematicDoor}
           </text>
           <text
             x="262"

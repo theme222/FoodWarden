@@ -58,6 +58,8 @@ docsRoutes.get(
       persistAuth: false,
       telemetry: false,
       withDefaultFonts: false,
+      customCss:
+        ':root{--scalar-font:"Lexend","Noto Sans Thai","Sarabun","Tahoma",system-ui,-apple-system,"Segoe UI",sans-serif;}',
     };
   }),
 );

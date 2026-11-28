@@ -1025,7 +1025,7 @@ export const openApiDocument: OpenAPIV3_1.Document = {
     title: "FoodWarden API",
     version: "1.0.0",
     description:
-      "[กลับไปหน้าเว็บ / Back to dashboard](/fridges)\n\nเอกสาร API สำหรับนักพัฒนา / Developer API reference. Test requests execute real operations; use a development fridge.\n\nBrowser routes use your existing HttpOnly Better Auth session and fridge membership. Owner-only operations are labelled. Gateway routes require your own Bearer token; no credentials are embedded here.\n\nBetter Auth's delegated OAuth/session routes are managed by Better Auth and are outside this application reference. Sign in through the dashboard. WebSocket event payloads are not fully described by OpenAPI. This document mirrors current handlers; it is not generated from Zod validators.",
+      "[Back to dashboard](/fridges)\n\nDeveloper API reference. Test requests execute real operations; use a development fridge.\n\nBrowser routes use your existing HttpOnly Better Auth session and fridge membership. Owner-only operations are labelled. Gateway routes require your own Bearer token; no credentials are embedded here.\n\nBetter Auth's delegated OAuth/session routes are managed by Better Auth and are outside this application reference. Sign in through the dashboard. WebSocket event payloads are not fully described by OpenAPI. This document mirrors current handlers; it is not generated from Zod validators.",
   },
   servers: [{ url: "/", description: "Current FoodWarden origin" }],
   tags: [

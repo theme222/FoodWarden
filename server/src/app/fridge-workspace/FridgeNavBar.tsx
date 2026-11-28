@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, RotateCcw } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { buttonVariants } from "@/components/ui/button-variants";
 import {
@@ -19,19 +19,46 @@ export function FridgeNavBar({
   fridges,
   navItems,
   connectionState,
-  showConnectionPill,
+  onReconnect,
   language,
 }: {
   fridge: Fridge;
   fridges: Fridge[];
   navItems: WorkspaceNavItem[];
   connectionState: SocketConnectionState;
-  showConnectionPill: boolean;
+  onReconnect: () => void;
   language: Language;
 }) {
   const th = language === "th";
   const t = words[language];
   const navigate = useNavigate();
+  const disconnected =
+    connectionState === "reconnecting" || connectionState === "closed";
+  const pillClass = cn(
+    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors",
+    connectionState === "live"
+      ? "border-fresh-border bg-fresh-surface text-fresh-ink"
+      : connectionState === "reconnecting"
+        ? "cursor-pointer border-soon-border bg-soon-surface text-soon-ink hover:bg-soon-soft"
+        : connectionState === "closed"
+          ? "cursor-pointer border-bad-border bg-bad-surface text-bad-ink hover:bg-bad-soft"
+          : "border-border bg-secondary text-muted-foreground",
+  );
+  const pillDot = (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "size-2 shrink-0 rounded-full",
+        connectionState === "live"
+          ? "bg-fresh"
+          : connectionState === "reconnecting"
+            ? "bg-soon"
+            : connectionState === "closed"
+              ? "bg-destructive"
+              : "bg-muted-foreground",
+      )}
+    />
+  );
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3 sm:flex-nowrap">
@@ -97,30 +124,21 @@ export function FridgeNavBar({
           })}
         </nav>
       </div>
-      {showConnectionPill && (
-        <span
+      {disconnected ? (
+        <button
+          type="button"
           aria-live="polite"
-          className={cn(
-            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap",
-            connectionState === "live"
-              ? "border-fresh-border bg-fresh-surface text-fresh-ink"
-              : "border-border bg-secondary text-muted-foreground",
-          )}
+          onClick={onReconnect}
+          className={pillClass}
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              "size-2 rounded-full",
-              connectionState === "live"
-                ? "bg-fresh"
-                : connectionState === "reconnecting"
-                  ? "bg-soon"
-                  : connectionState === "closed"
-                    ? "bg-destructive"
-                    : "bg-muted-foreground",
-            )}
-          />
-          {connectionLabel(connectionState, language)}
+          {pillDot}
+          <span>{connectionLabel(connectionState, language)}</span>
+          <RotateCcw size={13} aria-hidden="true" />
+        </button>
+      ) : (
+        <span aria-live="polite" className={pillClass}>
+          {pillDot}
+          <span>{connectionLabel(connectionState, language)}</span>
         </span>
       )}
     </div>

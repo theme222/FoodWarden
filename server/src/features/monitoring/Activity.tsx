@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, swrOptions } from "@/lib/api";
+import { expiryLabel } from "@/lib/format";
 import type { Language } from "@/lib/types";
 import {
   ACTIVITY_KINDS,
@@ -176,6 +177,13 @@ export function Activity({
             value={date}
             onChange={(event) => updateFilter("date", event.target.value)}
           />
+          {date && (
+            <p className="m-0 text-xs text-muted-foreground">
+              {th
+                ? `ตรงกับ ${expiryLabel(date, "th")}`
+                : expiryLabel(date, "en")}
+            </p>
+          )}
         </div>
       </Card>
       {kind === "inventory" && (

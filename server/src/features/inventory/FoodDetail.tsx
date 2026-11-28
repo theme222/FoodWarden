@@ -118,20 +118,23 @@ function FoodDetailEditor({
       if (!res.ok) throw await readApiError(res);
       onChanged();
       const removedLabel = foodName(targetFood, language);
-      toast.success(t.deleteFood, {
-        duration: 6000,
-        action: {
-          label: th ? "เลิกทำ" : "Undo",
-          onClick: () =>
-            restoreRemovedFood(
-              fridgeId,
-              targetFood,
-              removedLabel,
-              th,
-              onChanged,
-            ),
+      toast.success(
+        th ? `นำ "${removedLabel}" ออกแล้ว` : `Took out "${removedLabel}"`,
+        {
+          duration: 6000,
+          action: {
+            label: th ? "เลิกทำ" : "Undo",
+            onClick: () =>
+              void restoreRemovedFood(
+                fridgeId,
+                targetFood,
+                removedLabel,
+                th,
+                onChanged,
+              ),
+          },
         },
-      });
+      );
       void navigate("/fridges/" + encodeURIComponent(fridgeId), {
         replace: true,
       });

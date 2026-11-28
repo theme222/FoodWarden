@@ -34,7 +34,7 @@ export function FavoriteStar({
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       onPressedChange={onToggle}
-      className="size-11 min-w-0 rounded-lg border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-none hover:bg-secondary disabled:opacity-50 data-pressed:bg-transparent data-pressed:text-leaf data-pressed:hover:bg-secondary"
+      className="inline-grid size-11 min-w-0 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-colors hover:bg-secondary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 data-pressed:bg-transparent data-pressed:text-leaf data-pressed:hover:bg-secondary"
     >
       <Star
         size={18}

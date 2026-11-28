@@ -186,7 +186,7 @@ export function useInventory({
         action: {
           label: th ? "เลิกทำ" : "Undo",
           onClick: () =>
-            restoreRemovedFood(fridgeId, food, label, th, onChanged),
+            void restoreRemovedFood(fridgeId, food, label, th, onChanged),
         },
       });
     } catch {

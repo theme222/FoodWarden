@@ -49,9 +49,6 @@ function FridgeWorkspace({
   }
 
   const navItems = buildNavItems(fridge, base, language);
-  const needsReconnect =
-    room.connectionState === "reconnecting" ||
-    room.connectionState === "closed";
   const hasLoadedData =
     room.inventory !== null ||
     room.latest !== null ||
@@ -66,9 +63,9 @@ function FridgeWorkspace({
   return (
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-5 pb-4 md:pb-0">
-        {needsReconnect && (
+        {isInitialLoadFailure && (
           <StatusAlert
-            variant={isInitialLoadFailure ? "destructive" : "warning"}
+            variant="destructive"
             action={
               <Button
                 type="button"
@@ -77,17 +74,11 @@ function FridgeWorkspace({
                 onClick={room.reloadAll}
               >
                 <RotateCcw size={15} aria-hidden="true" />
-                {isInitialLoadFailure
-                  ? th
-                    ? "ลองใหม่"
-                    : "Retry"
-                  : th
-                    ? "เชื่อมต่อใหม่"
-                    : "Refresh"}
+                {th ? "ลองใหม่" : "Retry"}
               </Button>
             }
           >
-            {isInitialLoadFailure ? t.failed : t.wsReconnectingNote}
+            {t.failed}
           </StatusAlert>
         )}
 
@@ -96,7 +87,7 @@ function FridgeWorkspace({
           fridges={fridges}
           navItems={navItems}
           connectionState={room.connectionState}
-          showConnectionPill={!needsReconnect}
+          onReconnect={room.reloadAll}
           language={language}
         />
 

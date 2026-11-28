@@ -128,7 +128,14 @@ export function FridgeHub({
                             />
                           </>
                         ) : (
-                          statusText
+                          <>
+                            <span>{statusText}</span>
+                            {waitingForDevices && (
+                              <span className="font-medium text-leaf">
+                                · {th ? "แตะเพื่อตั้งค่า" : "Open to set up"}
+                              </span>
+                            )}
+                          </>
                         )}
                       </p>
                     </div>
@@ -143,81 +150,65 @@ export function FridgeHub({
                     </div>
                   </div>
 
-                  {waitingForDevices ? (
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-secondary/60 px-3.5 py-3 text-sm text-muted-foreground">
-                      <span>{statusText}</span>
-                      <div className="flex items-center gap-2">
-                        {(fridge.inventoryCount ?? 0) > 0 && (
-                          <Badge variant="secondary" className="tabular-nums">
-                            {fridge.inventoryCount} {th ? "รายการ" : "items"}
-                          </Badge>
+                  <div className="mt-auto grid grid-cols-2 gap-2.5">
+                    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-secondary/70 px-3 py-2.5">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {t.temperature}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
+                          warm ? "text-bad-ink" : "text-foreground",
                         )}
-                        <span className="text-xs font-medium text-leaf">
-                          {th ? "แตะเพื่อตั้งค่า" : "Open to set up"}
-                        </span>
-                      </div>
+                      >
+                        {temp === null ? "—" : `${temp.toFixed(1)} °C`}
+                      </span>
                     </div>
-                  ) : (
-                    <div className="mt-auto grid grid-cols-2 gap-2.5">
-                      <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-secondary/70 px-3 py-2.5">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {t.temperature}
-                        </span>
-                        <span
-                          className={cn(
-                            "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
-                            warm ? "text-bad-ink" : "text-foreground",
-                          )}
-                        >
-                          {temp === null ? "—" : `${temp.toFixed(1)} °C`}
-                        </span>
-                      </div>
-                      <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-secondary/70 px-3 py-2.5">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {t.voc}
-                        </span>
-                        <span
-                          className={cn(
-                            "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
-                            spoil ? "text-soon-ink" : "text-foreground",
-                          )}
-                        >
-                          {voc === null
-                            ? "—"
-                            : spoil
-                              ? th
-                                ? `ผิดปกติ (${Math.round(voc)})`
-                                : `High (${Math.round(voc)})`
-                              : th
-                                ? "ปกติ"
-                                : "Smells fine"}
-                        </span>
-                      </div>
-                      <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-secondary/70 px-3 py-2.5">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {th ? "อาหารทั้งหมด" : "Food items"}
-                        </span>
-                        <span className="text-[0.95rem] leading-snug font-semibold break-words text-foreground tabular-nums sm:text-base">
-                          {fridge.inventoryCount ?? "—"}
-                        </span>
-                      </div>
-                      <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-secondary/70 px-3 py-2.5">
-                        <span className="text-xs font-medium text-muted-foreground">
-                          {th ? "ใกล้หมดอายุ (3 วัน)" : "Expiring (3d)"}
-                        </span>
-                        <span
-                          className={cn(
-                            "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
-                            fridge.expiringSoonCount
-                              ? "text-soon-ink"
-                              : "text-foreground",
-                          )}
-                        >
-                          {fridge.expiringSoonCount ?? "—"}
-                        </span>
-                      </div>
+                    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-secondary/70 px-3 py-2.5">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {t.voc}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
+                          spoil ? "text-soon-ink" : "text-foreground",
+                        )}
+                      >
+                        {voc === null
+                          ? "—"
+                          : spoil
+                            ? th
+                              ? `ผิดปกติ (${Math.round(voc)})`
+                              : `High (${Math.round(voc)})`
+                            : th
+                              ? "ปกติ"
+                              : "Smells fine"}
+                      </span>
                     </div>
-                  )}
+                    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-secondary/70 px-3 py-2.5">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {th ? "อาหารทั้งหมด" : "Food items"}
+                      </span>
+                      <span className="text-[0.95rem] leading-snug font-semibold break-words text-foreground tabular-nums sm:text-base">
+                        {fridge.inventoryCount ?? 0}
+                      </span>
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-secondary/70 px-3 py-2.5">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {th ? "ใกล้หมดอายุ (3 วัน)" : "Expiring (3d)"}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
+                          fridge.expiringSoonCount
+                            ? "text-soon-ink"
+                            : "text-foreground",
+                        )}
+                      >
+                        {fridge.expiringSoonCount ?? 0}
+                      </span>
+                    </div>
+                  </div>
                 </Card>
               </Link>
             );

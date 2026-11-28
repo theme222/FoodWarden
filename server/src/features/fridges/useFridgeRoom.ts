@@ -84,10 +84,12 @@ export function useFridgeRoom(
   );
   const revalidate = useEffectEvent(() => reloadAll());
 
-  const reloadInventory = useCallback(() => {
-    void mutateInventory().catch(() => {});
-    void mutateCache(`${base}/favorites`).catch(() => {});
-    void mutateCache("/api/fridges").catch(() => {});
+  const reloadInventory = useCallback(async () => {
+    await Promise.allSettled([
+      mutateInventory(),
+      mutateCache(`${base}/favorites`),
+      mutateCache("/api/fridges"),
+    ]);
   }, [mutateInventory, mutateCache, base]);
 
   const applyEvent = useEffectEvent(
@@ -134,7 +136,7 @@ export function useFridgeRoom(
           );
           break;
         case "inventory_changed":
-          reloadInventory();
+          void reloadInventory();
           break;
         case "member_revoked":
           setConnectionState("closed");

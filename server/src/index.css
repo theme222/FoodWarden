@@ -11,8 +11,8 @@
 
 @theme inline {
   --font-sans:
-    "Lexend", "IBM Plex Sans Thai Looped", system-ui, -apple-system, "Segoe UI",
-    sans-serif;
+    "Lexend", "IBM Plex Sans Thai Looped", "Noto Sans Thai", "Sarabun",
+    "Tahoma", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-background: var(--background);
@@ -177,6 +177,7 @@
 
 :root[data-color="pink"] {
   --bg: #f8f0f2;
+  --surface: #ffffff;
   --surface-2: #f2e6ea;
   --ink: #25151c;
   --muted-ink: #634a54;
@@ -190,6 +191,12 @@
   --on-dark-2: #f4bfd0;
   --rule: #e7d1d8;
   --group: #efe0e5;
+  --bad: #b41e1e;
+  --on-bad: #ffffff;
+  --bad-surface: #fff2ef;
+  --bad-border: #d94c4c;
+  --bad-soft: #fde0da;
+  --bad-ink: #821313;
 }
 
 @layer base {
