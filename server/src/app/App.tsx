@@ -225,70 +225,72 @@ export function App() {
 
   return (
     <ConfirmationProvider language={language}>
-      <a className="skip-to-content" href="#main-content">
-        {th ? "ข้ามไปยังเนื้อหาหลัก" : "Skip to main content"}
-      </a>
-      <AppHeader
-        user={user}
-        language={language}
-        onLanguageChange={() => setLanguage(language === "th" ? "en" : "th")}
-        onSignOut={handleSignOut}
-      />
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-5 px-4 pt-5 pb-24 outline-none sm:px-6 md:pb-10"
-      >
-        <PageErrorBoundary key={location.pathname} language={language}>
-          {(failed || auth.error) && (
-            <StatusAlert
-              action={
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void refreshAuth().catch(() => setFailed(true))
-                  }
-                >
-                  <RotateCcw size={15} aria-hidden="true" />
-                  {th ? "ลองใหม่" : "Retry"}
-                </Button>
-              }
-            >
-              {t.failed}
-            </StatusAlert>
-          )}
-          {auth.error && !auth.data ? null : user === undefined ||
-            redirectingToWorkerDoc ? (
-            <div className="grid gap-3">
-              <output className="sr-only">{t.loading}</output>
-              <Skeleton className="h-10 w-48" />
-              <Skeleton className="h-44 w-full" />
-            </div>
-          ) : user ? (
-            <SessionCache key={user.id}>
-              <SignedIn
-                user={user}
+      <div className="flex min-h-dvh min-w-[320px] flex-col">
+        <a className="skip-to-content" href="#main-content">
+          {th ? "ข้ามไปยังเนื้อหาหลัก" : "Skip to main content"}
+        </a>
+        <AppHeader
+          user={user}
+          language={language}
+          onLanguageChange={() => setLanguage(language === "th" ? "en" : "th")}
+          onSignOut={handleSignOut}
+        />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-6 outline-none max-md:has-[nav[data-slot=bottom-nav]]:pb-0 sm:px-6 md:pb-10"
+        >
+          <PageErrorBoundary key={location.pathname} language={language}>
+            {(failed || auth.error) && (
+              <StatusAlert
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      void refreshAuth().catch(() => setFailed(true))
+                    }
+                  >
+                    <RotateCcw size={15} aria-hidden="true" />
+                    {th ? "ลองใหม่" : "Retry"}
+                  </Button>
+                }
+              >
+                {t.failed}
+              </StatusAlert>
+            )}
+            {auth.error && !auth.data ? null : user === undefined ||
+              redirectingToWorkerDoc ? (
+              <div className="grid gap-3">
+                <output className="sr-only">{t.loading}</output>
+                <Skeleton className="h-10 w-48" />
+                <Skeleton className="h-44 w-full" />
+              </div>
+            ) : user ? (
+              <SessionCache key={user.id}>
+                <SignedIn
+                  user={user}
+                  language={language}
+                  colorTheme={colorTheme}
+                  nextPath={nextPath}
+                  onLanguageChange={setLanguage}
+                  onColorThemeChange={setColorTheme}
+                />
+              </SessionCache>
+            ) : (
+              <SignInPanel
+                config={config}
                 language={language}
-                colorTheme={colorTheme}
-                nextPath={nextPath}
-                onLanguageChange={setLanguage}
-                onColorThemeChange={setColorTheme}
+                signingIn={signingIn}
+                onGoogle={loginGoogle}
+                onDev={loginDev}
               />
-            </SessionCache>
-          ) : (
-            <SignInPanel
-              config={config}
-              language={language}
-              signingIn={signingIn}
-              onGoogle={loginGoogle}
-              onDev={loginDev}
-            />
-          )}
-        </PageErrorBoundary>
-      </main>
-      <Toaster />
+            )}
+          </PageErrorBoundary>
+        </main>
+        <Toaster />
+      </div>
     </ConfirmationProvider>
   );
 }

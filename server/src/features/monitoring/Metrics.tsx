@@ -162,7 +162,7 @@ export function Metrics({
       <ul
         id="sensor-metrics-grid"
         className={cn(
-          "m-0 list-none grid-cols-2 gap-2.5 p-0 lg:grid-cols-4",
+          "m-0 list-none grid-cols-1 gap-2.5 p-0 min-[360px]:grid-cols-2 md:grid-cols-4",
           mobileExpanded ? "grid" : "hidden md:grid",
         )}
       >
@@ -185,22 +185,22 @@ export function Metrics({
 
           const content = (
             <>
-              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <Icon size={16} className="shrink-0" aria-hidden="true" />
-                <span>{labels[tile.id]}</span>
+                <span className="min-w-0 break-words">{labels[tile.id]}</span>
               </span>
               {tile.id === "door" ? (
                 doorEvents[0] ? (
                   <>
                     <strong
                       className={cn(
-                        "text-base font-bold tracking-tight sm:text-lg",
+                        "min-w-0 text-base font-bold tracking-tight break-words sm:text-lg",
                         tile.alert ? "text-bad-ink" : "text-foreground",
                       )}
                     >
                       {t[`door_${doorEvents[0].status}`]}
                     </strong>
-                    <span className="text-xs text-muted-foreground">
+                    <span className="min-w-0 text-xs break-words text-muted-foreground">
                       <ReadingTime
                         timeS={doorEvents[0].timestampS}
                         now={now}
@@ -209,18 +209,18 @@ export function Metrics({
                     </span>
                   </>
                 ) : (
-                  <span className="text-xs text-muted-foreground">
+                  <span className="min-w-0 text-xs break-words text-muted-foreground">
                     {t.emptyDoorEvents}
                   </span>
                 )
               ) : tile.id === "temperature" ? (
                 <>
-                  <strong className="text-base font-bold tracking-tight text-foreground tabular-nums sm:text-lg">
+                  <strong className="text-base font-bold tracking-tight whitespace-nowrap text-foreground tabular-nums sm:text-lg">
                     {rawValue}
                   </strong>
                   <span
                     className={cn(
-                      "text-xs",
+                      "min-w-0 text-xs break-words",
                       tile.alert
                         ? "font-semibold text-bad-ink"
                         : "text-muted-foreground",
@@ -233,13 +233,13 @@ export function Metrics({
                 <>
                   <strong
                     className={cn(
-                      "text-base font-bold tracking-tight sm:text-lg",
+                      "min-w-0 text-base font-bold tracking-tight break-words sm:text-lg",
                       tile.alert ? "text-bad-ink" : "text-foreground",
                     )}
                   >
                     {humanVerdict}
                   </strong>
-                  <span className="text-xs text-muted-foreground tabular-nums">
+                  <span className="min-w-0 text-xs break-words text-muted-foreground tabular-nums">
                     {rawValue}
                   </span>
                 </>
@@ -251,13 +251,13 @@ export function Metrics({
               ? base + "/monitoring/history?kind=door"
               : base + "/monitoring?metric=" + tile.id;
           const tileClassName = cn(
-            "flex h-full flex-col gap-1 rounded-lg border p-3 text-foreground no-underline transition-colors",
+            "flex h-full min-w-0 flex-col gap-1 rounded-lg border p-3 text-foreground no-underline transition-colors",
             tile.alert
               ? "border-destructive/30 bg-bad-surface/50 hover:bg-bad-soft/60"
               : "border-border/80 bg-background/70 hover:border-primary/35 hover:bg-muted/40",
           );
           return (
-            <li key={tile.id}>
+            <li key={tile.id} className="min-w-0">
               {fridgeId ? (
                 <Link to={target} className={tileClassName}>
                   {content}

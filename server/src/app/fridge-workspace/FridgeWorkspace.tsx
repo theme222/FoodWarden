@@ -65,48 +65,50 @@ function FridgeWorkspace({
 
   return (
     <>
-      {needsReconnect && (
-        <StatusAlert
-          variant={isInitialLoadFailure ? "destructive" : "warning"}
-          action={
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={room.reloadAll}
-            >
-              <RotateCcw size={15} aria-hidden="true" />
-              {isInitialLoadFailure
-                ? th
-                  ? "ลองใหม่"
-                  : "Retry"
-                : th
-                  ? "เชื่อมต่อใหม่"
-                  : "Refresh"}
-            </Button>
-          }
-        >
-          {isInitialLoadFailure ? t.failed : t.wsReconnectingNote}
-        </StatusAlert>
-      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-5 pb-4 md:pb-0">
+        {needsReconnect && (
+          <StatusAlert
+            variant={isInitialLoadFailure ? "destructive" : "warning"}
+            action={
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={room.reloadAll}
+              >
+                <RotateCcw size={15} aria-hidden="true" />
+                {isInitialLoadFailure
+                  ? th
+                    ? "ลองใหม่"
+                    : "Retry"
+                  : th
+                    ? "เชื่อมต่อใหม่"
+                    : "Refresh"}
+              </Button>
+            }
+          >
+            {isInitialLoadFailure ? t.failed : t.wsReconnectingNote}
+          </StatusAlert>
+        )}
 
-      <FridgeNavBar
-        fridge={fridge}
-        fridges={fridges}
-        navItems={navItems}
-        connectionState={room.connectionState}
-        showConnectionPill={!needsReconnect}
-        language={language}
-      />
+        <FridgeNavBar
+          fridge={fridge}
+          fridges={fridges}
+          navItems={navItems}
+          connectionState={room.connectionState}
+          showConnectionPill={!needsReconnect}
+          language={language}
+        />
 
-      <FridgeWorkspaceRoutes
-        fridge={fridge}
-        hasMultipleFridges={fridges.length > 1}
-        base={base}
-        room={room}
-        language={language}
-        onFridgesChanged={onFridgesChanged}
-      />
+        <FridgeWorkspaceRoutes
+          fridge={fridge}
+          hasMultipleFridges={fridges.length > 1}
+          base={base}
+          room={room}
+          language={language}
+          onFridgesChanged={onFridgesChanged}
+        />
+      </div>
 
       <FridgeBottomNav fridgeName={fridge.name} navItems={navItems} />
     </>

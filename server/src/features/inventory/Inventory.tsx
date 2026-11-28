@@ -181,7 +181,7 @@ function InventorySelection({ view }: { view: InventoryView }) {
   if (!chosen.length || !selecting) return null;
   return (
     <section
-      className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-md md:bottom-5"
+      className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-30 mx-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-md md:bottom-5"
       aria-label={th ? "จัดการอาหารที่เลือก" : "Selected food actions"}
     >
       <strong className="px-1 text-sm font-semibold whitespace-nowrap text-foreground">
@@ -224,15 +224,17 @@ function InventorySelection({ view }: { view: InventoryView }) {
 export function Inventory(props: Parameters<typeof useInventory>[0]) {
   const view = useInventory(props);
   return (
-    <section
-      id="inventory"
-      className="flex scroll-mt-20 flex-col gap-3"
-      aria-labelledby="food-title"
-    >
-      <InventoryToolbar view={view} />
-      <InventoryContents view={view} />
+    <>
+      <section
+        id="inventory"
+        className="flex scroll-mt-20 flex-col gap-3"
+        aria-labelledby="food-title"
+      >
+        <InventoryToolbar view={view} />
+        <InventoryContents view={view} />
+      </section>
       <InventorySelection view={view} />
       <BulkEditSheet view={view} />
-    </section>
+    </>
   );
 }

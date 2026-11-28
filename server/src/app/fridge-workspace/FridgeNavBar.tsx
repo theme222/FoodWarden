@@ -35,12 +35,12 @@ export function FridgeNavBar({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3 sm:flex-nowrap">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
         <Link
           to="/fridges"
           className={cn(
             buttonVariants({ variant: "ghost", size: "sm" }),
-            "shrink-0 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground",
+            "shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground",
           )}
         >
           <ArrowLeft size={16} aria-hidden="true" />
@@ -55,9 +55,11 @@ export function FridgeNavBar({
           >
             <SelectTrigger
               aria-label={t.fridgeName}
-              className="max-w-[13rem] min-w-0 flex-1 font-medium sm:max-w-[15rem] sm:flex-initial"
+              className="max-w-[13rem] min-w-[6.5rem] flex-1 font-medium sm:max-w-[15rem] sm:min-w-0 sm:flex-initial"
             >
-              <SelectValue>{fridge.name}</SelectValue>
+              <SelectValue className="block truncate">
+                {fridge.name}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               {fridges.map((entry) => (

@@ -46,7 +46,7 @@ export function AppHeader({
     "inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-foreground transition-colors hover:bg-secondary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring";
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border/80 bg-background/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 w-full border-b border-border/80 bg-background/95 backdrop-blur-sm">
       <div className="mx-auto flex min-h-14 w-full max-w-5xl items-center justify-between gap-2 px-4 py-2 sm:min-h-16 sm:px-6">
         <Link
           to="/fridges"
