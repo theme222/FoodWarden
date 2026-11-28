@@ -1,4 +1,11 @@
-import { Thermometer, Wind, Sun, DoorClosed } from "lucide-react";
+import {
+  ChevronDown,
+  DoorClosed,
+  Sun,
+  Thermometer,
+  Wind,
+} from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ReadingTime } from "./components/reading-time";
 import { FRIDGE_SENSOR_STALE_S } from "./model";
@@ -32,7 +39,11 @@ export function Metrics({
 }) {
   const th = language === "th";
   const t = words[language];
+  const [mobileExpanded, setMobileExpanded] = useState(false);
   const tiles = deriveKpiSummary(latest, doorEvents, now, language);
+  const tempTile = tiles.find((tile) => tile.id === "temperature");
+  const vocTile = tiles.find((tile) => tile.id === "voc");
+  const doorTile = tiles.find((tile) => tile.id === "door");
   const labels = {
     temperature: t.temperature,
     voc: t.voc,
@@ -40,36 +51,118 @@ export function Metrics({
     door: th ? "ประตูล่าสุด" : "Last door event",
   };
   const base = "/fridges/" + encodeURIComponent(fridgeId ?? "");
+  const isStale = latest ? now - latest.timeS > FRIDGE_SENSOR_STALE_S : false;
+
+  const lightVerdict =
+    latest?.light == null
+      ? (tiles.find((tile) => tile.id === "light")?.verdict ?? "")
+      : latest.light > LIGHT_OPEN_LDR
+        ? th
+          ? "เปิดประตูอยู่"
+          : "Door open"
+        : th
+          ? "ภายในมืด"
+          : "Dark inside";
+
+  const activeAlerts = [
+    tempTile?.alert ? tempTile.verdict : null,
+    vocTile?.alert ? vocTile.verdict : null,
+    doorTile?.alert ? `${labels.door}: ${doorTile.reading}` : null,
+  ].filter((item): item is string => Boolean(item));
+
+  const hasCompactAlert = activeAlerts.length > 0;
+  const tempText =
+    tempTile && tempTile.reading !== "—"
+      ? `${tempTile.reading} ${tempTile.unit}`
+      : th
+        ? "รออุณหภูมิ"
+        : "No temp";
+  const compactStatusText = hasCompactAlert
+    ? activeAlerts.join(" · ")
+    : latest?.light != null && latest.light > LIGHT_OPEN_LDR
+      ? lightVerdict
+      : tempTile?.verdict;
 
   return (
     <section
       className="sensor-summary"
+      data-mobile-expanded={mobileExpanded ? "true" : "false"}
       aria-label={th ? "ข้อมูลล่าสุด" : "Latest readings"}
     >
       <div className="sensor-summary-heading">
-        <h2>{th ? "ข้อมูลล่าสุด" : "Latest readings"}</h2>
-        <p className="small">
-          {latest ? (
-            <>
-              {now - latest.timeS > FRIDGE_SENSOR_STALE_S &&
-                (th ? "ข้อมูลเก่า · " : "Stale · ")}
-              <ReadingTime timeS={latest.timeS} now={now} language={language} />
-            </>
-          ) : failed ? (
-            t.failed
-          ) : (
-            t.waitingReadings
+        <div className="sensor-summary-title-row">
+          <h2>{th ? "ข้อมูลล่าสุด" : "Latest readings"}</h2>
+          <p className="small">
+            {latest ? (
+              <>
+                {isStale && `${t.lastUpdated} · `}
+                <ReadingTime timeS={latest.timeS} now={now} language={language} />
+              </>
+            ) : failed ? (
+              t.failed
+            ) : (
+              t.waitingReadings
+            )}
+          </p>
+        </div>
+        <div className="sensor-summary-actions">
+          {failed && onRetry && (
+            <button type="button" className="btn sm" onClick={onRetry}>
+              {th ? "ลองโหลดค่าล่าสุด" : "Retry latest readings"}
+            </button>
           )}
-        </p>
-        {failed && onRetry && (
-          <button type="button" className="btn sm" onClick={onRetry}>
-            {th ? "ลองโหลดค่าล่าสุด" : "Retry latest readings"}
+          <button
+            type="button"
+            className={
+              hasCompactAlert
+                ? "sensor-toggle sensor-toggle-alert"
+                : "sensor-toggle"
+            }
+            aria-expanded={mobileExpanded}
+            aria-controls="sensor-metrics-grid"
+            onClick={() => setMobileExpanded((prev) => !prev)}
+          >
+            <span className="sensor-compact-strip">
+              <span>{tempText}</span>
+              {compactStatusText && (
+                <>
+                  {" · "}
+                  <span
+                    className={
+                      hasCompactAlert ? "sensor-metric-alert" : undefined
+                    }
+                  >
+                    {compactStatusText}
+                  </span>
+                </>
+              )}
+            </span>
+            <ChevronDown
+              size={18}
+              aria-hidden="true"
+              className="sensor-toggle-chevron"
+            />
           </button>
-        )}
+        </div>
       </div>
-      <ul className="sensor-metrics">
+      <ul id="sensor-metrics-grid" className="sensor-metrics">
         {tiles.map((tile) => {
           const Icon = icons[tile.id];
+          const lightVerdict =
+            latest?.light == null
+              ? tile.verdict
+              : latest.light > LIGHT_OPEN_LDR
+                ? th
+                  ? "ตรวจพบแสง"
+                  : "Light detected"
+                : th
+                  ? "ภายในมืด"
+                  : "Dark inside";
+          const humanVerdict =
+            tile.id === "light" ? lightVerdict : tile.verdict;
+          const rawValue =
+            tile.reading === "—" ? "—" : `${tile.reading} ${tile.unit}`;
+
           const content = (
             <>
               <span className="sensor-metric-label">
@@ -95,24 +188,23 @@ export function Metrics({
                 ) : (
                   <span className="small">{t.emptyDoorEvents}</span>
                 )
-              ) : (
+              ) : tile.id === "temperature" ? (
                 <>
-                  <strong>
-                    {tile.reading} {tile.unit}
-                  </strong>
+                  <strong>{rawValue}</strong>
                   <span
                     className={tile.alert ? "sensor-metric-alert" : "small"}
                   >
-                    {tile.id !== "light" || latest?.light == null
-                      ? tile.verdict
-                      : latest.light > LIGHT_OPEN_LDR
-                        ? th
-                          ? "ตรวจพบแสง"
-                          : "Light detected"
-                        : th
-                          ? "ภายในมืด"
-                          : "Dark inside"}
+                    {humanVerdict}
                   </span>
+                </>
+              ) : (
+                <>
+                  <strong
+                    className={tile.alert ? "sensor-metric-alert" : undefined}
+                  >
+                    {humanVerdict}
+                  </strong>
+                  <span className="small num">{rawValue}</span>
                 </>
               )}
             </>

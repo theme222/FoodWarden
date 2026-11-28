@@ -21,7 +21,9 @@ export function StatusAlert({
         )}
         <AlertDescription>{children}</AlertDescription>
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? (
+        <div className="shrink-0 self-start sm:self-center">{action}</div>
+      ) : null}
     </Alert>
   );
 }

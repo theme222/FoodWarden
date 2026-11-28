@@ -114,6 +114,10 @@ test("Design Tokens: AA text contrast and 7:1 body text across all palettes", ()
       ["--take-ink", "--take-soft", "take-out icon ink", 4.5],
       ["--edit-ink", "--edit-soft", "edit icon ink", 4.5],
       ["--lime-ink", "--hero-bg", "login hero headline on hero-bg", 4.5],
+      ["--bad", "--surface", "danger heading on card", 4.5],
+      ["--bad", "--bad-surface", "danger icon on alert", 3],
+      ["--soon", "--soon-surface", "warning icon on alert", 3],
+      ["--fresh", "--fresh-surface", "success icon on alert", 3],
     ];
 
     for (const [fgKey, bgKey, desc, minRatio] of pairs) {
@@ -123,6 +127,18 @@ test("Design Tokens: AA text contrast and 7:1 body text across all palettes", ()
         `${themeName} (${desc}: ${fgKey} on ${bgKey}) = ${ratio.toFixed(2)}`,
       ).toBeGreaterThanOrEqual(minRatio);
     }
+
+    const starOnSurface = contrastRatio("#9a6500", surface);
+    expect(
+      starOnSurface,
+      `${themeName} favorite star icon on surface`,
+    ).toBeGreaterThanOrEqual(3);
+
+    const toastErrorOnDark = contrastRatio("#FF8A75", getVar(vars, "--dark"));
+    expect(
+      toastErrorOnDark,
+      `${themeName} sonner error icon on dark toast`,
+    ).toBeGreaterThanOrEqual(3);
 
     const whiteOnTake = contrastRatio("#ffffff", getVar(vars, "--take"));
     expect(whiteOnTake, `${themeName} white on --take`).toBeGreaterThanOrEqual(

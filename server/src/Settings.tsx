@@ -1,5 +1,6 @@
 import {
   Camera,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -18,6 +19,8 @@ import useSWR from "swr";
 import { LineConnection } from "./LineConnection";
 import { useConfirm } from "./components/confirmation";
 import { StatusAlert } from "./components/status-alert";
+import { Badge } from "./components/ui/badge";
+import { Skeleton } from "./components/ui/skeleton";
 import { getJson, swrOptions, isAccessError } from "./lib/api";
 import { useLineStatus } from "./line-data";
 import { readFridgeSettings } from "./model";
@@ -158,9 +161,11 @@ function useSettings({
     try {
       await navigator.clipboard.writeText(settings.gatewayToken);
       setCopied(true);
+      toast.success(t.copied);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setShowToken(true);
+      toast.error(t.actionFailed);
     }
   }
 
@@ -324,7 +329,9 @@ function FamilySetupGuide({ view }: { view: SettingsView }) {
               : `${progress.completed} of ${progress.total} setup steps complete`}
           </p>
         </div>
-        <span className="pill accent num">{progress.percent}%</span>
+        <Badge variant="lime" className="num">
+          {progress.percent}%
+        </Badge>
       </div>
       <div className="progress-track" aria-hidden="true">
         <div
@@ -336,7 +343,7 @@ function FamilySetupGuide({ view }: { view: SettingsView }) {
         {stepList.map((step) => (
           <li
             key={step.label}
-            className={`setup-step${step.done ? "done" : ""}`}
+            className={`setup-step${step.done ? " done" : ""}`}
           >
             {step.done ? (
               <CheckCircle2 size={18} aria-hidden="true" />
@@ -432,8 +439,8 @@ function GatewayTokenAccordionItem({
       </button>
 
       {expanded && (
-        <div className="conn-body">
-          <code className="connection-token">
+        <div className="conn-body min-w-0">
+          <code className="connection-token rounded-md bg-secondary px-3 py-2 break-all">
             {showToken ? settings.gatewayToken : maskedToken}
           </code>
           <div className="form-actions">
@@ -450,7 +457,11 @@ function GatewayTokenAccordionItem({
               className="text-action"
               onClick={() => void copyToken()}
             >
-              <Copy size={16} aria-hidden="true" />
+              {copied ? (
+                <Check size={16} aria-hidden="true" />
+              ) : (
+                <Copy size={16} aria-hidden="true" />
+              )}
               {copied ? t.copied : t.copyToken}
             </button>
             <button
@@ -655,8 +666,8 @@ function MemberSettings({ view }: { view: SettingsView }) {
           const isLastOwner = member.role === "owner" && ownerCount <= 1;
           return (
             <li key={member.email} className="member-row">
-              <div className="flex flex-wrap items-center gap-2">
-                <strong>{member.email}</strong>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <strong className="break-all">{member.email}</strong>
                 <span className="small">
                   {member.role === "owner" ? t.ownerBadge : t.memberBadge}
                 </span>
@@ -741,7 +752,7 @@ function DangerZone({ view }: { view: SettingsView }) {
       className="panel flex flex-col gap-3"
       aria-labelledby="danger-title"
     >
-      <h2 id="danger-title" className="text-[var(--bad)]">
+      <h2 id="danger-title" className="text-[var(--bad-ink)]">
         {t.dangerZone}
       </h2>
       <p className="sub">
@@ -774,7 +785,15 @@ export function Settings(props: {
   const { t, settings, loading, loadSettings, notice, error } = controller;
   const th = props.language === "th";
 
-  if (loading) return <output className="sub">{t.loading}</output>;
+  if (loading)
+    return (
+      <div className="settings">
+        <output className="sr-only">{t.loading}</output>
+        <Skeleton className="h-9 w-40" />
+        <Skeleton className="h-36 w-full" />
+        <Skeleton className="h-44 w-full" />
+      </div>
+    );
   if (!settings) {
     return (
       <StatusAlert
@@ -805,7 +824,11 @@ export function Settings(props: {
   return (
     <div className="settings">
       <h1>{t.settings}</h1>
-      {notice && <output className="pill accent">{notice}</output>}
+      {notice && (
+        <output>
+          <Badge variant="lime">{notice}</Badge>
+        </output>
+      )}
       {error && <StatusAlert>{error}</StatusAlert>}
       <GeneralSettings view={view} />
       {!view.hasDevices && <FamilySetupGuide view={view} />}

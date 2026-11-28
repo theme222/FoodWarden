@@ -39,9 +39,14 @@ export function SignInPanel({
         "Built for every family member on phone or desktop",
       ];
 
-  const heroTitle = th
-    ? "รู้ทันของในตู้เย็น ก่อนหมดอายุ"
-    : "Know what’s fresh before it spoils";
+  const heroTitle = th ? (
+    <>
+      รู้ทันของในตู้เย็น{" "}
+      <span className="inline-block">ก่อนหมดอายุ</span>
+    </>
+  ) : (
+    "Know what’s fresh before it spoils"
+  );
 
   return (
     <div className="login">

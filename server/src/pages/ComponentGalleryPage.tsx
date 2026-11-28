@@ -1781,8 +1781,8 @@ function GalleryInventoryAndLine({
       categoryTh: "ผักและผลไม้",
       categoryEn: "Produce",
       state: "soon",
-      badgeTh: "รีบทาน",
-      badgeEn: "Eat soon",
+      badgeTh: "ใกล้หมดอายุ",
+      badgeEn: "Expiring soon",
       expiryTextTh: "พรุ่งนี้ · 24 พ.ย.",
       expiryTextEn: "Tomorrow · Nov 24",
       qty: 1,
@@ -1995,7 +1995,7 @@ function GalleryLinePairing({ th }: { th: boolean }) {
             </span>
             <strong>{copy.title}</strong>
           </div>
-          <span className={`pill ${lineLinked ? "fresh" : "neutral"}`}>
+          <Badge variant={lineLinked ? "fresh" : "neutral"}>
             {lineLinked ? (
               <>
                 <Check size={14} aria-hidden="true" />
@@ -2004,7 +2004,7 @@ function GalleryLinePairing({ th }: { th: boolean }) {
             ) : (
               copy.notConnected
             )}
-          </span>
+          </Badge>
         </div>
 
         {lineLinked ? (
@@ -2219,16 +2219,16 @@ function GalleryTheme({
             Food Freshness States
           </h3>
           <div className="flex flex-wrap gap-2">
-            <span className="pill fresh">{th ? "ยังสด (fresh)" : "Fresh"}</span>
-            <span className="pill soon">
-              {th ? "รีบทาน (soon)" : "Eat soon"}
-            </span>
-            <span className="pill expired">
+            <Badge variant="fresh">{th ? "ยังสด (fresh)" : "Fresh"}</Badge>
+            <Badge variant="soon">
+              {th ? "ใกล้หมดอายุ (soon)" : "Expiring soon"}
+            </Badge>
+            <Badge variant="expired">
               {th ? "หมดอายุ (expired)" : "Expired"}
-            </span>
-            <span className="pill neutral">
+            </Badge>
+            <Badge variant="neutral">
               {th ? "ไม่ระบุ (unknown)" : "Unknown"}
-            </span>
+            </Badge>
           </div>
         </div>
 

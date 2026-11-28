@@ -6,6 +6,7 @@ import { ReadingTime } from "./components/reading-time";
 import { DeviceUptime } from "./components/device-uptime";
 import { StatusAlert } from "./components/status-alert";
 import { Badge } from "./components/ui/badge";
+import { Skeleton } from "./components/ui/skeleton";
 import { useNow } from "./data";
 import { localTimestamp } from "./model";
 import type { DoorEvent, Heartbeat, Language } from "./model";
@@ -23,7 +24,7 @@ function tierColor(tier: DeviceHealthTier): string {
   if (tier === "ok") return "var(--fresh)";
   if (tier === "late") return "var(--soon)";
   if (tier === "off") return "var(--bad)";
-  return "#7C876E";
+  return "#9aa68c";
 }
 
 function tierTextColor(tier: DeviceHealthTier): string {
@@ -69,7 +70,7 @@ function FridgeSchematic({
     <section className="panel fp-wrap" aria-label={words[language].devices}>
       <svg
         className="fp-svg"
-        viewBox="0 0 380 280"
+        viewBox="0 0 350 245"
         role="img"
         aria-label={
           language === "th"
@@ -79,58 +80,61 @@ function FridgeSchematic({
       >
         {/* Fridge body */}
         <rect
-          x="90"
-          y="46"
-          width="150"
-          height="210"
-          rx="16"
+          x="110"
+          y="40"
+          width="114"
+          height="186"
+          rx="14"
           fill="var(--lime-soft)"
         />
         <line
-          x1="90"
-          y1="126"
-          x2="240"
-          y2="126"
+          x1="110"
+          y1="110"
+          x2="224"
+          y2="110"
           stroke="var(--bg)"
           strokeWidth="4"
         />
-        <rect x="222" y="72" width="6" height="32" rx="3" fill="var(--leaf)" />
-        <rect x="222" y="144" width="6" height="44" rx="3" fill="var(--leaf)" />
-        <rect x="108" y="256" width="16" height="8" rx="3" fill="var(--leaf)" />
-        <rect x="206" y="256" width="16" height="8" rx="3" fill="var(--leaf)" />
+        <rect x="208" y="64" width="6" height="28" rx="3" fill="var(--leaf)" />
+        <rect x="208" y="130" width="6" height="40" rx="3" fill="var(--leaf)" />
+        <rect x="124" y="226" width="14" height="8" rx="3" fill="var(--leaf)" />
+        <rect x="196" y="226" width="14" height="8" rx="3" fill="var(--leaf)" />
 
         {/* C0 Camera Gateway on top */}
         <g aria-hidden="true">
           <rect
-            x="142"
-            y="22"
-            width="46"
+            x="146"
+            y="16"
+            width="42"
             height="24"
             rx="8"
             fill="var(--dark)"
           />
           <circle
-            cx="165"
-            cy="34"
-            r="7"
+            cx="167"
+            cy="28"
+            r="6.5"
             fill={tierColor(c0?.tier ?? "unknown")}
+            stroke="#ffffff"
+            strokeOpacity="0.4"
+            strokeWidth="1.25"
           />
           <line
-            x1="142"
-            y1="34"
-            x2="86"
-            y2="34"
+            x1="146"
+            y1="28"
+            x2="98"
+            y2="28"
             stroke="var(--rule)"
             strokeDasharray="3 4"
             strokeWidth="2"
           />
-          <text x="12" y="32" fontSize="12" fontWeight="700" fill="var(--ink)">
+          <text x="6" y="25" fontSize="13.5" fontWeight="700" fill="var(--ink)">
             C0 Camera
           </text>
           <text
-            x="12"
-            y="47"
-            fontSize="11"
+            x="6"
+            y="42"
+            fontSize="12.5"
             fontWeight="600"
             fill={tierTextColor(c0?.tier ?? "unknown")}
           >
@@ -141,35 +145,38 @@ function FridgeSchematic({
         {/* F0 Sensor inside compartment */}
         <g aria-hidden="true">
           <rect
-            x="116"
-            y="162"
-            width="42"
-            height="28"
+            x="128"
+            y="142"
+            width="40"
+            height="26"
             rx="8"
             fill="var(--surface)"
           />
           <circle
-            cx="137"
-            cy="176"
+            cx="148"
+            cy="155"
             r="6"
             fill={tierColor(f0?.tier ?? "unknown")}
+            stroke="var(--ink)"
+            strokeOpacity="0.22"
+            strokeWidth="1.25"
           />
           <line
-            x1="116"
-            y1="176"
-            x2="80"
-            y2="176"
+            x1="128"
+            y1="155"
+            x2="98"
+            y2="155"
             stroke="var(--rule)"
             strokeDasharray="3 4"
             strokeWidth="2"
           />
-          <text x="12" y="172" fontSize="12" fontWeight="700" fill="var(--ink)">
+          <text x="6" y="151" fontSize="13.5" fontWeight="700" fill="var(--ink)">
             F0 Sensor
           </text>
           <text
-            x="12"
-            y="187"
-            fontSize="11"
+            x="6"
+            y="168"
+            fontSize="12.5"
             fontWeight="600"
             fill={tierTextColor(f0?.tier ?? "unknown")}
           >
@@ -180,41 +187,44 @@ function FridgeSchematic({
         {/* D0 Door closer arm on right */}
         <g aria-hidden="true">
           <rect
-            x="240"
-            y="96"
+            x="224"
+            y="86"
             width="22"
-            height="32"
+            height="30"
             rx="7"
             fill="var(--dark)"
           />
           <circle
-            cx="251"
-            cy="112"
+            cx="235"
+            cy="101"
             r="6"
             fill={tierColor(d0?.tier ?? "unknown")}
+            stroke="#ffffff"
+            strokeOpacity="0.4"
+            strokeWidth="1.25"
           />
           <line
-            x1="262"
-            y1="112"
-            x2="282"
-            y2="112"
+            x1="246"
+            y1="101"
+            x2="258"
+            y2="101"
             stroke="var(--rule)"
             strokeDasharray="3 4"
             strokeWidth="2"
           />
           <text
-            x="284"
-            y="108"
-            fontSize="12"
+            x="262"
+            y="97"
+            fontSize="13.5"
             fontWeight="700"
             fill="var(--ink)"
           >
-            D0
+            D0 Door
           </text>
           <text
-            x="284"
-            y="123"
-            fontSize="11"
+            x="262"
+            y="114"
+            fontSize="12.5"
             fontWeight="600"
             fill={tierTextColor(d0?.tier ?? "unknown")}
           >
@@ -312,7 +322,7 @@ function DeviceRow({
       <Collapsible.Panel className="px-3 pb-3">
         <div className="grid gap-2 border-t border-border px-1 pt-3 text-sm">
           {helpTip && <p>{helpTip}</p>}
-          <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-baseline gap-x-3 gap-y-1 tabular-nums sm:grid-cols-[auto_1fr]">
+          <dl className="grid grid-cols-1 items-baseline gap-x-3 gap-y-1 tabular-nums sm:grid-cols-[auto_1fr]">
             <dt className="text-muted-foreground">{t.lastActive}</dt>
             <dd className="m-0 wrap-anywhere">
               {node.lastKnownS === null ? (
@@ -430,7 +440,11 @@ function DoorEventsSection({
       )}
       {!doorEvents ? (
         error ? null : (
-          <output className="sub">{t.loading}</output>
+          <div className="grid gap-2">
+            <output className="sr-only">{t.loading}</output>
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
         )
       ) : doorEvents.length === 0 ? (
         <p className="sub">{t.emptyDoorEvents}</p>
@@ -531,7 +545,12 @@ export function Devices({
         </StatusAlert>
       )}
       {heartbeat === undefined && !error && (
-        <output className="sub">{t.loading}</output>
+        <div className="grid gap-2">
+          <output className="sr-only">{t.loading}</output>
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </div>
       )}
       {heartbeat !== undefined && (!error || heartbeat !== null) && (
         <>

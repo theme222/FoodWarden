@@ -30,7 +30,7 @@ export function FavoriteStar({
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       onPressedChange={onToggle}
-      className="size-9 min-w-0 rounded-md border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-none hover:bg-secondary disabled:opacity-50 data-pressed:bg-transparent data-pressed:text-leaf data-pressed:hover:bg-secondary pointer-coarse:size-11"
+      className="size-11 min-w-0 rounded-md border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-none hover:bg-secondary disabled:opacity-50 data-pressed:bg-transparent data-pressed:text-leaf data-pressed:hover:bg-secondary"
     >
       <ToggleIcon data-variant="fill">
         <Star size={18} fill={pressed ? "currentColor" : "none"} />

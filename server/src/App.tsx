@@ -15,6 +15,7 @@ import { DashboardHeader } from "./components/DashboardHeader";
 import { PageErrorBoundary } from "./components/page-error-boundary";
 import { SessionCache } from "./components/session-cache";
 import { StatusAlert } from "./components/status-alert";
+import { Skeleton } from "./components/ui/skeleton";
 import { Toaster } from "./components/ui/sonner";
 import { useFridges } from "./data";
 import type { Language } from "./model";
@@ -74,11 +75,26 @@ function SignedIn({
     </StatusAlert>
   ) : null;
   if (!live.data)
-    return warning ?? <output className="sub">{t.loading}</output>;
+    return (
+      warning ?? (
+        <div className="grid gap-3">
+          <output className="sr-only">{t.loading}</output>
+          <Skeleton className="h-10 w-48" />
+          <Skeleton className="h-36 w-full" />
+        </div>
+      )
+    );
   return (
     <>
       {warning}
-      <Suspense fallback={<output className="sub">{t.loading}</output>}>
+      <Suspense
+        fallback={
+          <div className="grid gap-3">
+            <output className="sr-only">{t.loading}</output>
+            <Skeleton className="h-36 w-full" />
+          </div>
+        }
+      >
         <Routes>
           <Route
             path="/fridges"
@@ -195,12 +211,6 @@ export function App() {
 
   return (
     <ConfirmationProvider language={language}>
-      <p className="narrow-screen-message">
-        <strong>FoodWarden</strong>
-        {th
-          ? "พื้นที่แสดงผลแคบเกินไป ลองขยายหน้าต่างหรือลดการซูม"
-          : "This window is too narrow. Widen it or zoom out to continue."}
-      </p>
       <a className="skip-to-content" href="#main-content">
         {th ? "ข้ามไปยังเนื้อหาหลัก" : "Skip to main content"}
       </a>
@@ -240,7 +250,11 @@ export function App() {
               />
             </Suspense>
           ) : auth.error && !auth.data ? null : user === undefined ? (
-            <output className="sub">{t.loading}</output>
+            <div className="grid gap-3">
+              <output className="sr-only">{t.loading}</output>
+              <Skeleton className="h-10 w-48" />
+              <Skeleton className="h-44 w-full" />
+            </div>
           ) : user ? (
             <SessionCache key={user.id}>
               <SignedIn

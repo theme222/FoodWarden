@@ -1,6 +1,5 @@
 import {
   contactState,
-  expiryLabel,
   foodGroups,
   mergeDoorEvents,
   mergeTelemetrySamples,
@@ -119,9 +118,20 @@ export function relativeExpiryText(
   if (days === 0) return th ? "หมดอายุวันนี้" : "Expires today";
   if (days === 1) return th ? "พรุ่งนี้" : "Tomorrow";
   if (days <= 14) return th ? `อีก ${days} วัน` : `${days} days left`;
+  if (days < 45) {
+    const weeks = Math.max(2, Math.round(days / 7));
+    return th ? `อีก ${weeks} สัปดาห์` : `In ${weeks} weeks`;
+  }
+  if (days < 345) {
+    const months = Math.max(2, Math.round(days / 30));
+    return th ? `อีก ${months} เดือน` : `In ${months} months`;
+  }
+  const years = Math.max(1, Math.round(days / 365));
   return th
-    ? `หมดอายุ ${expiryLabel(food.expiry, language)}`
-    : `Exp ${expiryLabel(food.expiry, language)}`;
+    ? `อีก ${years} ปี`
+    : years === 1
+      ? "In 1 year"
+      : `In ${years} years`;
 }
 
 export function foodIdentityKey(

@@ -1,9 +1,11 @@
+import { BarChart3, DoorOpen } from "lucide-react";
 import { useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -12,7 +14,17 @@ import {
 } from "recharts";
 import useSWR from "swr";
 import { useNow } from "./data";
+import { SegmentedControl } from "./components/segmented-control";
 import { StatusAlert } from "./components/status-alert";
+import { Skeleton } from "./components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./components/ui/table";
 import { getJson, swrOptions } from "./lib/api";
 import { localTimestamp, readBucket } from "./model";
 import type { Language, Sample } from "./model";
@@ -21,10 +33,10 @@ import type { ChartRange, SeriesKey } from "./state/dashboard-machine";
 
 const ranges = { "1h": 3600, "24h": 86400, "7d": 604800, "30d": 2592000 };
 const periods = [
-  ["1h", "1 ชั่วโมง", "1 hour"],
-  ["24h", "24 ชั่วโมง", "24 hours"],
-  ["7d", "7 วัน", "7 days"],
-  ["30d", "30 วัน", "30 days"],
+  ["1h", "1 ชั่วโมง", "1 hour", "1 ชม.", "1h"],
+  ["24h", "24 ชั่วโมง", "24 hours", "24 ชม.", "24h"],
+  ["7d", "7 วัน", "7 days", "7 วัน", "7d"],
+  ["30d", "30 วัน", "30 days", "30 วัน", "30d"],
 ] as const;
 const PAGE_SIZE = 10;
 type Series = (typeof CHART_SERIES)[number];
@@ -102,6 +114,11 @@ function mergeTelemetryWithLatest(
   ].sort((a, b) => a.timeS - b.timeS);
 }
 
+function readoutMetricName(series: Series, language: Language): string {
+  if (language === "en") return series.en;
+  return series.key === "voc" ? "คุณภาพอากาศ" : series.th;
+}
+
 function ReadingTable({
   points,
   language,
@@ -123,49 +140,60 @@ function ReadingTable({
       <summary>
         {th ? "ตารางค่าที่วัดได้" : "Readings table"} ({points.length})
       </summary>
-      <table className="history-table chart-reading-table">
-        <thead>
-          <tr>
-            <th scope="col">{th ? "เวลา (ไทย)" : "Time (Bangkok)"}</th>
-            {series.map(({ key, th: thai, en, unit }) => (
-              <th key={key} scope="col">
-                {key === "voc" ? "VOC" : (th ? thai : en) + " (" + unit + ")"}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.timeS}>
-              <td>{localTimestamp(row.timeS, language)}</td>
-              {series.map(({ key }) => (
-                <td key={key}>{row[key] ?? "—"}</td>
+      <div className="chart-table-scroll">
+        <Table
+          className="history-table chart-reading-table"
+          scrollLabel={th ? "ตารางค่าที่วัดได้" : "Readings table"}
+        >
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">
+                {th ? "เวลา (ไทย)" : "Time (Bangkok)"}
+              </TableHead>
+              {series.map((entry) => (
+                <TableHead key={entry.key} scope="col">
+                  {entry.key === "voc"
+                    ? "VOC"
+                    : `${readoutMetricName(entry, language)} (${entry.unit})`}
+                </TableHead>
               ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="history-pagination">
-        <button
-          type="button"
-          className="btn sm"
-          disabled={current === 0}
-          onClick={() => setPage(current - 1)}
-        >
-          {th ? "ใหม่กว่า" : "Newer"}
-        </button>
-        <output>
-          {current + 1} / {pages}
-        </output>
-        <button
-          type="button"
-          className="btn sm"
-          disabled={current + 1 >= pages}
-          onClick={() => setPage(current + 1)}
-        >
-          {th ? "เก่ากว่า" : "Older"}
-        </button>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.timeS}>
+                <TableCell>{localTimestamp(row.timeS, language)}</TableCell>
+                {series.map(({ key }) => (
+                  <TableCell key={key}>{row[key] ?? "—"}</TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
+      {pages > 1 && (
+        <div className="history-pagination">
+          <button
+            type="button"
+            className="btn sm min-h-11 sm:min-h-9"
+            disabled={current === 0}
+            onClick={() => setPage(current - 1)}
+          >
+            {th ? "ใหม่กว่า" : "Newer"}
+          </button>
+          <output>
+            {current + 1} / {pages}
+          </output>
+          <button
+            type="button"
+            className="btn sm min-h-11 sm:min-h-9"
+            disabled={current + 1 >= pages}
+            onClick={() => setPage(current + 1)}
+          >
+            {th ? "เก่ากว่า" : "Older"}
+          </button>
+        </div>
+      )}
     </details>
   );
 }
@@ -187,24 +215,34 @@ function SensorPlot({
 }) {
   const th = language === "th";
   const metric = series.key;
-  const label = th ? series.th : series.en;
+  const label = readoutMetricName(series, language);
+  const gradId = `chart-grad-${metric}`;
   const valueCount = points.filter((point) => point[metric] !== null).length;
   return (
     <div className="sensor-series">
-      <h2>{metric === "voc" ? label : `${label} (${series.unit})`}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2>{metric === "voc" ? `${label} (VOC)` : `${label} (${series.unit})`}</h2>
+      </div>
       {valueCount > 0 ? (
         <ResponsiveContainer width="100%" height={height} minWidth={0}>
-          <LineChart data={points} margin={{ right: 16, top: 12, left: 0 }}>
+          <AreaChart data={points} margin={{ right: 16, top: 14, bottom: 4, left: 0 }}>
+            <defs>
+              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor={series.color} stopOpacity={0.24} />
+                <stop offset="95%" stopColor={series.color} stopOpacity={0.01} />
+              </linearGradient>
+            </defs>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis
               dataKey="timeS"
               type="number"
               domain={["dataMin", "dataMax"]}
+              padding={{ left: 16, right: 16 }}
               tickFormatter={(time: number) => axisTime.format(time * 1000)}
-              minTickGap={28}
+              minTickGap={36}
             />
             <YAxis
-              width={42}
+              width={48}
               domain={[
                 (min: number) => Math.min(min, series.limit),
                 (max: number) => Math.max(max, series.limit),
@@ -221,16 +259,28 @@ function SensorPlot({
             <Tooltip
               labelFormatter={(time) => localTimestamp(Number(time), language)}
             />
-            <Line
+            <Area
+              type="monotone"
               dataKey={metric}
               name={label}
               unit={" " + series.unit}
               stroke={series.textColor}
-              strokeWidth={2}
-              dot={valueCount === 1}
+              strokeWidth={2.25}
+              fill={`url(#${gradId})`}
+              dot={
+                valueCount <= 12
+                  ? {
+                      r: 3.5,
+                      strokeWidth: 2,
+                      stroke: series.textColor,
+                      fill: "var(--surface)",
+                    }
+                  : false
+              }
+              activeDot={{ r: 5 }}
               isAnimationActive={false}
             />
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       ) : (
         <p className="small">
@@ -290,59 +340,75 @@ function ChartFilterControls({
   onChangeNode: (id: string) => void;
 }) {
   const th = language === "th";
-  const periodIndex = periods.findIndex(([key]) => key === range);
-  const period = periods[periodIndex] ?? periods[1];
 
   return (
-    <div className="chart-filters">
-      <fieldset className="visible-choices">
-        <legend>{th ? "ค่าที่แสดง" : "Metrics"}</legend>
-        <div>
+    <div className="chart-toolbar">
+      <fieldset className="chart-filter-group">
+        <legend className="chart-filter-label">
+          {th ? "ค่าที่แสดง" : "Metrics"}
+        </legend>
+        <div className="metric-pills">
           {CHART_SERIES.map((entry) => {
             const active = metrics.includes(entry.key);
             const lastActive = active && metrics.length <= 1;
             return (
-              <label key={entry.key}>
+              <label
+                key={entry.key}
+                className="metric-pill"
+                data-active={active ? "true" : "false"}
+                data-locked={lastActive ? "true" : "false"}
+                title={
+                  lastActive
+                    ? th
+                      ? "ต้องแสดงอย่างน้อย 1 ค่า"
+                      : "Keep at least 1 metric visible"
+                    : undefined
+                }
+                style={
+                  {
+                    "--series-color": entry.color,
+                    "--series-text": entry.textColor,
+                  } as CSSProperties
+                }
+              >
                 <input
                   type="checkbox"
+                  className="sr-only"
                   checked={active}
                   disabled={lastActive}
                   onChange={() => onToggleMetric(entry.key)}
                 />
-                {th ? (entry.key === "voc" ? "ค่า VOC" : entry.th) : entry.en}
+                <span className="metric-dot" aria-hidden="true" />
+                <span>{readoutMetricName(entry, language)}</span>
               </label>
             );
           })}
         </div>
       </fieldset>
-      <div className="chart-period">
-        <div className="chart-period-label">
-          <label htmlFor="chart-period">{th ? "ช่วงเวลา" : "Time range"}</label>
-          <strong>{th ? period[1] : period[2]}</strong>
-        </div>
-        <input
-          id="chart-period"
-          type="range"
-          min={0}
-          max={periods.length - 1}
-          step={1}
-          value={periodIndex}
-          aria-valuetext={th ? period[1] : period[2]}
-          onChange={(event) => {
-            const next = periods[Number(event.currentTarget.value)];
-            if (next && next[0] !== range) onChangeRange(next[0]);
-          }}
+      <div className="chart-filter-group">
+        <span className="chart-filter-label" id="chart-period-label">
+          {th ? "ช่วงเวลา" : "Time range"}
+        </span>
+        <SegmentedControl
+          ariaLabel={th ? "ช่วงเวลา" : "Time range"}
+          options={periods.map(([key, fullTh, fullEn, shortTh, shortEn]) => ({
+            value: key,
+            label: th ? fullTh : fullEn,
+            shortLabel: th ? shortTh : shortEn,
+            ariaLabel: th ? shortTh : shortEn,
+          }))}
+          value={range}
+          onChange={onChangeRange}
         />
-        <div className="chart-period-stops" aria-hidden="true">
-          {periods.map(([key, thai, english]) => (
-            <span key={key}>{th ? thai : english}</span>
-          ))}
-        </div>
       </div>
       {nodes.length > 0 && (
-        <label>
-          {th ? "เซนเซอร์" : "Sensor"}
+        <div className="chart-filter-group">
+          <label className="chart-filter-label" htmlFor="chart-sensor-select">
+            {th ? "เซนเซอร์" : "Sensor"}
+          </label>
           <select
+            id="chart-sensor-select"
+            className="chart-sensor-select"
             value={activeNode ?? ""}
             onChange={(event) => onChangeNode(event.target.value)}
           >
@@ -353,7 +419,7 @@ function ChartFilterControls({
               </option>
             ))}
           </select>
-        </label>
+        </div>
       )}
     </div>
   );
@@ -377,6 +443,11 @@ function ChartPlotPanel({
   onSelectTime: (timeS: number | null) => void;
 }) {
   const th = language === "th";
+  const resolvedIndex = selectedIndex === -1 ? points.length - 1 : selectedIndex;
+  const pct =
+    points.length > 1
+      ? Math.round((resolvedIndex / (points.length - 1)) * 100)
+      : 100;
   return (
     <section
       className="panel sensor-plot"
@@ -390,34 +461,63 @@ function ChartPlotPanel({
             points={points}
             language={language}
             axisTime={axisTime}
-            height={series.length > 1 ? 170 : 230}
+            height={series.length > 1 ? 185 : 240}
             readingTime={selectedIndex >= 0 ? selected.timeS : null}
           />
         ))}
       </div>
-      <label className="chart-scrubber">
-        {th ? "เลือกเวลาที่ต้องการดู" : "Choose a reading"}
-        <input
-          type="range"
-          min={0}
-          max={points.length - 1}
-          value={selectedIndex === -1 ? points.length - 1 : selectedIndex}
-          disabled={points.length === 1}
-          aria-valuetext={localTimestamp(selected.timeS, language)}
-          onChange={(event) =>
-            onSelectTime(points[Number(event.target.value)]?.timeS ?? null)
-          }
-        />
-      </label>
+      <div className="chart-scrubber">
+        <div className="chart-scrubber-head">
+          <label htmlFor="chart-scrubber-range">
+            {th ? "เลือกเวลาที่ต้องการดู" : "Choose a reading"}
+          </label>
+          <span className="num">
+            {resolvedIndex + 1} / {points.length}
+          </span>
+        </div>
+        <div
+          className="scrubber-track-wrap"
+          style={{ "--scrubber-pct": `${pct}%` } as CSSProperties}
+        >
+          <input
+            id="chart-scrubber-range"
+            className="scrubber-range"
+            type="range"
+            min={0}
+            max={points.length - 1}
+            value={resolvedIndex}
+            disabled={points.length === 1}
+            aria-valuetext={localTimestamp(selected.timeS, language)}
+            onChange={(event) =>
+              onSelectTime(points[Number(event.target.value)]?.timeS ?? null)
+            }
+          />
+        </div>
+      </div>
       <output className="reading-selected">
-        <time dateTime={new Date(selected.timeS * 1000).toISOString()}>
+        <time
+          className="reading-stat-time"
+          dateTime={new Date(selected.timeS * 1000).toISOString()}
+        >
           {localTimestamp(selected.timeS, language)}
         </time>
-        {series.map(({ key, th: thai, en, unit }) => (
-          <strong key={key}>
-            {th ? thai : en}: {selected[key] ?? "—"} {unit}
-          </strong>
-        ))}
+        <div className="reading-stat-grid">
+          {series.map((entry) => (
+            <div key={entry.key} className="reading-stat-card">
+              <span className="reading-stat-name">
+                <span
+                  className="reading-stat-dot"
+                  style={{ background: entry.color }}
+                  aria-hidden="true"
+                />
+                {readoutMetricName(entry, language)}:{" "}
+              </span>
+              <strong className="reading-stat-val">
+                {selected[entry.key] ?? "—"} {entry.unit}
+              </strong>
+            </div>
+          ))}
+        </div>
       </output>
     </section>
   );
@@ -435,6 +535,7 @@ function ChartResultsView({
   hasError,
   isLoading,
   onSelectTime,
+  onChangeRange,
 }: {
   series: Series[];
   points: Sample[];
@@ -447,23 +548,45 @@ function ChartResultsView({
   hasError: boolean;
   isLoading: boolean;
   onSelectTime: (timeS: number | null) => void;
+  onChangeRange: (nextRange: ChartRange) => void;
 }) {
   const th = language === "th";
   if (!series.length) {
     return (
-      <p className="empty-state">
-        {th
-          ? "เลือกค่าที่ต้องการแสดงบนกราฟ"
-          : "Select metrics to show on the chart."}
-      </p>
+      <div className="empty-state">
+        <span className="empty-state-icon" aria-hidden="true">
+          <BarChart3 size={20} />
+        </span>
+        <p>
+          {th
+            ? "เลือกค่าที่ต้องการแสดงบนกราฟ"
+            : "Select metrics to show on the chart."}
+        </p>
+      </div>
     );
   }
   if (!selected) {
     if (hasError || isLoading) return null;
     return (
-      <p className="empty-state">
-        {th ? "ยังไม่มีค่าจากเซนเซอร์ในช่วงนี้" : "No sensor readings in this period."}
-      </p>
+      <div className="empty-state">
+        <span className="empty-state-icon" aria-hidden="true">
+          <BarChart3 size={20} />
+        </span>
+        <p>
+          {th
+            ? "ยังไม่มีข้อมูลจากเซนเซอร์ในช่วงเวลานี้"
+            : "No sensor readings in this period."}
+        </p>
+        {range !== "30d" && (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => onChangeRange("30d")}
+          >
+            {th ? "ดูข้อมูลย้อนหลัง 30 วัน" : "View last 30 days"}
+          </button>
+        )}
+      </div>
     );
   }
   return (
@@ -552,7 +675,7 @@ function ChartContents({
       <div className="page-head">
         <h1>{th ? "กราฟเซนเซอร์" : "Sensor charts"}</h1>
         <Link
-          className="btn sm"
+          className="inline-flex min-h-11 items-center gap-1.5 px-2 text-sm font-semibold text-muted-foreground hover:text-foreground sm:min-h-9"
           to={{
             pathname:
               "/fridges/" +
@@ -564,6 +687,7 @@ function ChartContents({
             }).toString(),
           }}
         >
+          <DoorOpen size={16} aria-hidden="true" />
           {th ? "ประวัติประตู" : "Door history"}
         </Link>
       </div>
@@ -598,7 +722,14 @@ function ChartContents({
           {th ? "โหลดค่าจากเซนเซอร์ไม่ได้" : "Could not load sensor readings"}
         </StatusAlert>
       )}
-      {state.isLoading && <output>{th ? "กำลังโหลด…" : "Loading…"}</output>}
+      {state.isLoading && (
+        <div className="grid gap-3">
+          <output className="sr-only">
+            {th ? "กำลังโหลด…" : "Loading…"}
+          </output>
+          <Skeleton className="h-56 w-full" />
+        </div>
+      )}
       <ChartResultsView
         series={series}
         points={points}
@@ -611,6 +742,7 @@ function ChartContents({
         hasError={Boolean(state.error)}
         isLoading={state.isLoading}
         onSelectTime={setSelectedTime}
+        onChangeRange={(nextRange) => setChartFilter("range", nextRange)}
       />
     </section>
   );

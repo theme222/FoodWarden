@@ -2,6 +2,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { StatusAlert } from "@/components/status-alert";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, isAccessError, swrOptions } from "@/lib/api";
 import type { Language } from "@/model";
 
@@ -96,7 +97,7 @@ export function DeviceUptime({
               type="button"
               size="sm"
               variant={range === option ? "secondary" : "ghost"}
-              className="pointer-coarse:min-h-11"
+              className="min-h-11 sm:min-h-8"
               aria-pressed={range === option}
               onClick={() => setRange(option)}
             >
@@ -130,7 +131,15 @@ export function DeviceUptime({
         </StatusAlert>
       )}
       {!report && !state.error && (
-        <output>{th ? "กำลังโหลดประวัติ…" : "Loading connection history…"}</output>
+        <div className="grid gap-2.5">
+          <output className="sr-only">
+            {th ? "กำลังโหลดประวัติ…" : "Loading connection history…"}
+          </output>
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-7 w-full" />
+          <Skeleton className="h-7 w-full" />
+          <Skeleton className="h-7 w-full" />
+        </div>
       )}
       {report && (
         <>
@@ -214,9 +223,9 @@ export function DeviceUptime({
                       <summary className="w-fit cursor-pointer rounded-sm">
                         {th ? "ดูรายละเอียดรายช่วง" : "View interval details"}
                       </summary>
-                      <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+                      <ul className="mt-2 grid min-w-0 gap-1 sm:grid-cols-2">
                         {buckets.map((bucket, index) => (
-                          <li key={index}>
+                          <li key={index} className="min-w-0 break-words">
                             {formatTime.format(
                               (report.startS + index * report.bucketS) * 1000,
                             )}{" "}

@@ -17,7 +17,7 @@
   }
   body {
     margin: 0;
-    min-width: 280px;
+    min-width: 0;
     background: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);
@@ -32,20 +32,20 @@
   }
   h1 {
     font-size: 2rem;
-    line-height: 1.2;
+    line-height: 1.35;
     letter-spacing: -0.01em;
     font-weight: 700;
     text-wrap: wrap;
   }
   h2 {
     font-size: 1.2rem;
-    line-height: 1.2;
+    line-height: 1.38;
     font-weight: 600;
     text-wrap: wrap;
   }
   h3 {
     font-size: 1rem;
-    line-height: 1.2;
+    line-height: 1.38;
     font-weight: 600;
     text-wrap: wrap;
   }
@@ -80,10 +80,6 @@
   white-space: nowrap;
 }
 
-.narrow-screen-message {
-  display: none;
-}
-
 .skip-to-content {
   position: fixed;
   z-index: 100;
@@ -102,28 +98,6 @@
 @media (pointer: coarse) {
   button[type="submit"]:is([data-slot="button"], .primary, .secondary) {
     min-height: 44px;
-  }
-}
-
-@media (width < 280px) {
-  :root,
-  body {
-    background: #fff;
-  }
-
-  body {
-    min-width: 0;
-  }
-
-  #root > :not(.narrow-screen-message) {
-    display: none;
-  }
-
-  .narrow-screen-message {
-    display: grid;
-    gap: 8px;
-    padding: 16px;
-    overflow-wrap: anywhere;
   }
 }
 

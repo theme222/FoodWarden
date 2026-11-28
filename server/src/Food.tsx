@@ -11,7 +11,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useConfirm } from "./components/confirmation";
 import { StatusAlert } from "./components/status-alert";
+import { Badge } from "./components/ui/badge";
 import { useNow } from "./data";
+import { inventoryEndpoint, restoreRemovedFood } from "./lib/restore-food";
 import { expiryLabel, foodGroups, localTimestamp } from "./model";
 import type { Food, Language } from "./model";
 import { foodStatus, relativeExpiryText } from "./state/dashboard-machine";
@@ -39,10 +41,6 @@ function route(fridgeId: string, itemId?: string) {
   );
 }
 
-function inventoryEndpoint(fridgeId: string) {
-  return "/api/fridges/" + encodeURIComponent(fridgeId) + "/inventory";
-}
-
 function addDaysBangkok(days: number): string {
   return new Date(Date.now() + days * 86_400_000 + 7 * 3600_000)
     .toISOString()
@@ -60,20 +58,20 @@ function FoodPhoto({
 }) {
   const [failed, setFailed] = useState(false);
   const t = words[language];
+  const emoji = CAT_EMOJIS[food.category] ?? "📦";
 
-  if (!food.hasPhoto) {
+  if (!food.hasPhoto || failed) {
     return (
       <div className="d-photo">
-        <p className="sub">{t.noPhoto}</p>
-      </div>
-    );
-  }
-  if (failed) {
-    return (
-      <div className="d-photo">
-        <p className="sub" role="alert">
-          {t.photoError}
-        </p>
+        <div className="flex flex-col items-center gap-2 text-center">
+          <span
+            className="grid size-16 place-items-center rounded-full bg-card text-3xl shadow-xs"
+            aria-hidden="true"
+          >
+            {emoji}
+          </span>
+          <p className="sub">{t.noPhoto}</p>
+        </div>
       </div>
     );
   }
@@ -135,7 +133,7 @@ function FoodMatchingCopies({
                   {t.itemNumber} {index + 1}
                 </Link>
                 {item.checkInSource && (
-                  <span className="pill neutral">{sourceText}</span>
+                  <Badge variant="neutral">{sourceText}</Badge>
                 )}
                 {typeof item.confidence === "number" && (
                   <span className="small num">
@@ -244,36 +242,6 @@ export function FoodDetail(props: FoodDetailProps) {
   );
 }
 
-function restoreRemovedFood(
-  fridgeId: string,
-  food: Food,
-  removedLabel: string,
-  th: boolean,
-  onChanged: () => void,
-) {
-  void fetch(inventoryEndpoint(fridgeId), {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      item_id: crypto.randomUUID(),
-      name: food.nameEn || food.nameTh || removedLabel,
-      estimated_expiry_date: food.expiry,
-      category: Object.hasOwn(categories, food.category)
-        ? food.category
-        : "Other",
-      jpeg_base64: null,
-    }),
-  })
-    .then((r) => {
-      if (!r.ok) throw new Error("Undo failed");
-      onChanged();
-    })
-    .catch(() => {
-      toast.error(th ? "เลิกทำไม่สำเร็จ" : "Could not undo");
-    });
-}
-
 function FoodMissingNotice({
   fridgeId,
   language,
@@ -328,13 +296,17 @@ function FoodDetailHeader({
           </Link>
           <h1>{foodName(food, language)}</h1>
         </div>
-        <span className="pill neutral">
+        <Badge variant="neutral">
           {CAT_EMOJIS[food.category] ?? "📦"}{" "}
           {categoryLabel(food.category, language) || "—"}
-        </span>
+        </Badge>
       </div>
 
-      {notice && <output className="pill accent">{notice}</output>}
+      {notice && (
+        <output>
+          <Badge variant="lime">{notice}</Badge>
+        </output>
+      )}
       {error && (
         <StatusAlert
           action={
@@ -378,9 +350,9 @@ function FoodExpirySummary({
             {t.expiry}: {expiryLabel(food.expiry, language)}
           </p>
         </div>
-        <span className={`pill ${status}`}>
+        <Badge variant={status === "unknown" ? "neutral" : status}>
           {t.duplicates}: {groupSize - 1}
-        </span>
+        </Badge>
       </div>
 
       {advice && (
@@ -641,7 +613,12 @@ function AddFoodPhotoField({
   const t = words[language];
   return (
     <div className="photo-box">
-      <p className="font-semibold">{t.optionalPhoto}</p>
+      {!photo && (
+        <span className="photo-drop-icon" aria-hidden="true">
+          <ImageIcon size={18} />
+        </span>
+      )}
+      <p className="text-sm font-semibold">{t.optionalPhoto}</p>
       {photo && (
         <img
           className="food-preview"
@@ -651,7 +628,10 @@ function AddFoodPhotoField({
       )}
       <div className="form-actions">
         {([false, true] as const).map((camera) => (
-          <label className="primary sm photo-label" key={String(camera)}>
+          <label
+            className="btn sm photo-label min-h-11"
+            key={String(camera)}
+          >
             {camera ? (
               <Camera size={16} aria-hidden="true" />
             ) : (
@@ -672,7 +652,7 @@ function AddFoodPhotoField({
           </label>
         ))}
         {photo && (
-          <button type="button" className="btn sm" onClick={onClear}>
+          <button type="button" className="btn sm min-h-11" onClick={onClear}>
             {t.removePhoto}
           </button>
         )}
@@ -698,9 +678,19 @@ export function AddFood({
   const [category, setCategory] = useState("Other");
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [error, setError] = useState<"photo" | "save" | null>(null);
+  const [error, setError] = useState<"name" | "expiry" | "photo" | "save" | null>(
+    null,
+  );
   const [saving, setSaving] = useState(false);
   const attempt = useRef<{ payload: string; id: string } | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const expiryInputRef = useRef<HTMLInputElement>(null);
+
+  function focusInvalidField(input: HTMLInputElement | null) {
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 
   async function selectPhoto(file: File | undefined) {
     if (!file) return;
@@ -718,8 +708,19 @@ export function AddFood({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || photoBusy) return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("name");
+      focusInvalidField(nameInputRef.current);
+      return;
+    }
+    if (!expiry) {
+      setError("expiry");
+      focusInvalidField(expiryInputRef.current);
+      return;
+    }
     const payload = {
-      name: name.trim(),
+      name: trimmedName,
       estimated_expiry_date: expiry,
       category,
       jpeg_base64: photo,
@@ -770,32 +771,65 @@ export function AddFood({
         </div>
       </div>
 
-      <form className="add-form" onSubmit={(event) => void save(event)}>
+      <form
+        className="add-form"
+        noValidate
+        onSubmit={(event) => void save(event)}
+      >
         <fieldset disabled={saving}>
           <label>
             {t.name}
             <input
+              ref={nameInputRef}
               name="name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setName(next);
+                if (error === "name" && next.trim()) setError(null);
+              }}
               required
+              aria-invalid={error === "name"}
+              aria-describedby={error === "name" ? "food-name-error" : undefined}
               maxLength={100}
               autoComplete="off"
               placeholder={th ? "เช่น นมสด, ไข่ไก่" : "e.g. Milk, Eggs"}
             />
           </label>
+          {error === "name" && (
+            <div id="food-name-error">
+              <StatusAlert>
+                {th ? "กรุณากรอกชื่ออาหาร" : "Please enter a food name."}
+              </StatusAlert>
+            </div>
+          )}
 
           <label>
             {t.expiry}
             <input
+              ref={expiryInputRef}
               name="expiry"
               type="date"
               value={expiry}
-              onChange={(e) => setExpiry(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setExpiry(next);
+                if (error === "expiry" && next) setError(null);
+              }}
               required
-              aria-describedby="expiry-help"
+              aria-invalid={error === "expiry"}
+              aria-describedby={
+                error === "expiry" ? "food-expiry-error expiry-help" : "expiry-help"
+              }
             />
           </label>
+          {error === "expiry" && (
+            <div id="food-expiry-error">
+              <StatusAlert>
+                {th ? "กรุณาเลือกวันหมดอายุ" : "Please choose an expiry date."}
+              </StatusAlert>
+            </div>
+          )}
           <fieldset className="quick">
             <legend className="small">
               {th ? "วันหมดอายุนับจากวันนี้" : "Expiry from today"}
@@ -804,7 +838,7 @@ export function AddFood({
               <button
                 key={days}
                 type="button"
-                className="chip"
+                className="chip min-h-11"
                 aria-pressed={expiry === addDaysBangkok(days)}
                 onClick={() => setExpiry(addDaysBangkok(days))}
               >
@@ -813,7 +847,11 @@ export function AddFood({
             ))}
           </fieldset>
           <p className="small" id="expiry-help">
-            {t.expiryHelp}
+            {expiry
+              ? th
+                ? `ตรงกับ ${expiryLabel(expiry, "th")} · ${t.expiryHelp}`
+                : `${expiryLabel(expiry, "en")} · ${t.expiryHelp}`
+              : t.expiryHelp}
           </p>
 
           <AddFoodCategoryField
@@ -832,7 +870,7 @@ export function AddFood({
         </fieldset>
 
         {photoBusy && <output className="small">{t.loading}</output>}
-        {error && (
+        {(error === "photo" || error === "save") && (
           <StatusAlert
             action={
               error === "photo" ? (

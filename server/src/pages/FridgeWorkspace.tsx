@@ -20,7 +20,6 @@ import {
   useParams,
 } from "react-router-dom";
 import { StatusAlert } from "../components/status-alert";
-import { buttonVariants } from "../components/ui/button-variants";
 import { useFridgeRoom } from "../data";
 import type { FridgeRoomState, SocketConnectionState } from "../data";
 import { Devices } from "../Devices";
@@ -72,28 +71,27 @@ function buildNavItems(
   base: string,
   language: Language,
 ): WorkspaceNavItem[] {
-  const th = language === "th";
   const t = words[language];
   const items: WorkspaceNavItem[] = [
     {
       to: base,
       end: true,
       icon: Utensils,
-      label: th ? "อาหาร" : "Food",
+      label: t.navFood,
       fullLabel: t.food,
     },
     {
       to: base + "/monitoring",
       end: false,
       icon: ChartNoAxesCombined,
-      label: th ? "ติดตาม" : "Monitor",
-      fullLabel: th ? "ติดตาม" : "Monitor",
+      label: t.navMonitor,
+      fullLabel: t.navMonitor,
     },
     {
       to: base + "/devices",
       end: false,
       icon: Network,
-      label: t.devices,
+      label: t.navDevices,
       fullLabel: t.devices,
     },
   ];
@@ -102,7 +100,7 @@ function buildNavItems(
       to: base + "/settings",
       end: false,
       icon: Settings2,
-      label: t.settings,
+      label: t.navSettings,
       fullLabel: t.settings,
     });
   }
@@ -114,12 +112,14 @@ function FridgeNavBar({
   fridges,
   navItems,
   connectionState,
+  showConnectionPill,
   language,
 }: {
   fridge: Fridge;
   fridges: Fridge[];
   navItems: WorkspaceNavItem[];
   connectionState: SocketConnectionState;
+  showConnectionPill: boolean;
   language: Language;
 }) {
   const th = language === "th";
@@ -163,10 +163,12 @@ function FridgeNavBar({
           })}
         </nav>
       </div>
-      <span className={`ws-pill ws-${connectionState}`} aria-live="polite">
-        <span aria-hidden="true" />
-        {connectionLabel(connectionState, language)}
-      </span>
+      {showConnectionPill && (
+        <span className={`ws-pill ws-${connectionState}`} aria-live="polite">
+          <span aria-hidden="true" />
+          {connectionLabel(connectionState, language)}
+        </span>
+      )}
     </div>
   );
 }
@@ -267,17 +269,14 @@ function FridgeBottomNav({
             key={item.to}
             to={item.to}
             end={item.end}
-            aria-label={item.label}
             data-nav-target={item.to}
             data-preview={preview === item.to ? "" : undefined}
             draggable={false}
           >
-            <span className="bnav-ic">
-              <Icon size={20} aria-hidden="true" />
+            <span className="bnav-ic" aria-hidden="true">
+              <Icon size={20} />
             </span>
-            <span className="bnav-label" aria-hidden="true">
-              {item.label}
-            </span>
+            <span className="bnav-label">{item.label}</span>
           </NavLink>
         );
       })}
@@ -296,32 +295,22 @@ function MonitoringLayout({
   const monitoring = base + "/monitoring";
   const { search } = useLocation();
   return (
-    <>
+    <div className="grid gap-3">
       <nav
-        className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-border bg-card p-1"
+        className="seg-control w-fit"
         aria-label={th ? "หน้าติดตามตู้เย็น" : "Monitoring views"}
       >
         <NavLink
           to={{ pathname: monitoring, search }}
           end
-          className={({ isActive }) =>
-            buttonVariants({
-              variant: isActive ? "secondary" : "ghost",
-              className: "min-w-20 no-underline pointer-coarse:min-h-11",
-            })
-          }
+          className="seg-btn min-w-20"
         >
           {th ? "กราฟ" : "Charts"}
         </NavLink>
         <NavLink
           to={{ pathname: monitoring + "/history", search }}
           end
-          className={({ isActive }) =>
-            buttonVariants({
-              variant: isActive ? "secondary" : "ghost",
-              className: "min-w-20 no-underline pointer-coarse:min-h-11",
-            })
-          }
+          className="seg-btn min-w-20"
         >
           {th ? "ประวัติ" : "History"}
         </NavLink>
@@ -329,7 +318,7 @@ function MonitoringLayout({
       <Suspense fallback={<output>{words[language].loading}</output>}>
         <Outlet />
       </Suspense>
-    </>
+    </div>
   );
 }
 
@@ -340,12 +329,14 @@ function MonitoringRedirect({ to }: { to: string }) {
 
 function FridgeWorkspaceRoutes({
   fridge,
+  hasMultipleFridges,
   base,
   room,
   language,
   onFridgesChanged,
 }: {
   fridge: Fridge;
+  hasMultipleFridges: boolean;
   base: string;
   room: FridgeRoomState;
   language: Language;
@@ -358,7 +349,14 @@ function FridgeWorkspaceRoutes({
     <Routes>
       <Route
         index
-        element={<Dashboard fridge={fridge} room={room} language={language} />}
+        element={
+          <Dashboard
+            fridge={fridge}
+            hasMultipleFridges={hasMultipleFridges}
+            room={room}
+            language={language}
+          />
+        }
       />
       <Route
         path="monitoring"
@@ -489,19 +487,36 @@ function FridgeWorkspace({
   const needsReconnect =
     room.connectionState === "reconnecting" ||
     room.connectionState === "closed";
+  const hasLoadedData =
+    room.inventory !== null ||
+    room.latest !== null ||
+    room.heartbeat !== undefined;
+  const hasLoadError =
+    room.errors.inventory ||
+    room.errors.readings ||
+    room.errors.status ||
+    room.errors.doors;
+  const isInitialLoadFailure = !hasLoadedData && hasLoadError;
 
   return (
     <>
       {needsReconnect && (
         <StatusAlert
+          variant={isInitialLoadFailure ? "destructive" : "warning"}
           action={
             <button type="button" className="btn sm" onClick={room.reloadAll}>
               <RotateCcw size={15} aria-hidden="true" />
-              {th ? "เชื่อมต่อใหม่" : "Refresh"}
+              {isInitialLoadFailure
+                ? th
+                  ? "ลองใหม่"
+                  : "Retry"
+                : th
+                  ? "เชื่อมต่อใหม่"
+                  : "Refresh"}
             </button>
           }
         >
-          {t.failed} · {connectionLabel(room.connectionState, language)}
+          {isInitialLoadFailure ? t.failed : t.wsReconnectingNote}
         </StatusAlert>
       )}
 
@@ -510,11 +525,13 @@ function FridgeWorkspace({
         fridges={fridges}
         navItems={navItems}
         connectionState={room.connectionState}
+        showConnectionPill={!needsReconnect}
         language={language}
       />
 
       <FridgeWorkspaceRoutes
         fridge={fridge}
+        hasMultipleFridges={fridges.length > 1}
         base={base}
         room={room}
         language={language}

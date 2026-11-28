@@ -35,7 +35,7 @@ export const buttonVariants = cva(
         "icon-xs": "size-7 rounded-sm [&_svg]:size-3.5",
         "icon-lg": "size-[52px] rounded-lg [&_svg]:size-6",
         close:
-          "size-9 rounded-md bg-secondary text-foreground hover:bg-accent [&_svg]:size-6",
+          "size-9 rounded-md bg-secondary text-foreground hover:bg-accent max-md:size-11 pointer-coarse:size-11 [&_svg]:size-6",
       },
     },
     defaultVariants: {

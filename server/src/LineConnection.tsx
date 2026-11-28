@@ -13,6 +13,8 @@ import {
 import { ApiRequestError } from "./lib/api";
 import { useConfirm } from "./components/confirmation";
 import { StatusAlert } from "./components/status-alert";
+import { Badge } from "./components/ui/badge";
+import { Skeleton } from "./components/ui/skeleton";
 import {
   useLineStatus,
   lineAction,
@@ -199,7 +201,7 @@ function LineConnectionHeading({ view }: { view: LineView }) {
           </span>
           <h2>{text.title}</h2>
         </div>
-        <span className={`pill ${data?.linked ? "fresh" : "neutral"}`}>
+        <Badge variant={data?.linked ? "fresh" : "neutral"}>
           {data?.linked ? (
             <>
               <Check size={15} aria-hidden="true" />
@@ -210,7 +212,7 @@ function LineConnectionHeading({ view }: { view: LineView }) {
           ) : (
             "Not connected"
           )}
-        </span>
+        </Badge>
       </div>
       <p className="sub">{text.description}</p>
     </div>
@@ -273,6 +275,7 @@ function AddLineFriend({ view }: { view: LineView }) {
             value={data.friend_url}
             size={128}
             marginSize={4}
+            className="h-auto max-w-full"
             title={th ? "สแกนเพื่อเพิ่มเพื่อน FoodWarden" : "Scan to add FoodWarden"}
           />
         </div>
@@ -309,18 +312,23 @@ function CreatePairingCode({ view }: { view: LineView }) {
 
 function PairingCode({ view }: { view: LineView }) {
   const { th, code, seconds } = view;
+  const [copied, setCopied] = useState(false);
   if (!code || seconds <= 0) return <CreatePairingCode view={view} />;
   return (
     <div className="flex flex-col gap-2">
       <div className="pairing-code">
-        <code>{code.code}</code>
+        <code className="break-all">{code.code}</code>
         <button
           type="button"
-          className="btn sm"
+          className="btn sm min-h-11 sm:min-h-10"
           onClick={() =>
             void navigator.clipboard
               .writeText(code.code)
-              .then(() => toast.success(th ? "คัดลอกรหัสแล้ว" : "Code copied"))
+              .then(() => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 2000);
+                toast.success(th ? "คัดลอกรหัสแล้ว" : "Code copied");
+              })
               .catch(() =>
                 toast.error(
                   th
@@ -330,8 +338,12 @@ function PairingCode({ view }: { view: LineView }) {
               )
           }
         >
-          <Copy size={16} aria-hidden="true" />
-          {th ? "คัดลอก" : "Copy"}
+          {copied ? (
+            <Check size={16} aria-hidden="true" />
+          ) : (
+            <Copy size={16} aria-hidden="true" />
+          )}
+          {copied ? (th ? "คัดลอกแล้ว" : "Copied") : th ? "คัดลอก" : "Copy"}
         </button>
       </div>
       <p className="small num">
@@ -375,7 +387,12 @@ function LinePairingSteps({ view }: { view: LineView }) {
 function LineConnectionBody({ view }: { view: LineView }) {
   const { th, data, manage } = view;
   if (!data)
-    return <output className="sub">{th ? "กำลังโหลด…" : "Loading…"}</output>;
+    return (
+      <div className="grid gap-2">
+        <output className="sr-only">{th ? "กำลังโหลด…" : "Loading…"}</output>
+        <Skeleton className="h-16 w-full" />
+      </div>
+    );
   if (!data.ready) {
     return (
       <div className="subblock">

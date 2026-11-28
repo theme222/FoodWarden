@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { StatusAlert } from "./components/status-alert";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
+import { Skeleton } from "./components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -158,13 +159,25 @@ function ActivityPagination({
   if (!hasPrev && !hasNext) return null;
   return (
     <div className="history-pagination">
-      <Button type="button" size="sm" disabled={!hasPrev} onClick={onPrev}>
+      <Button
+        type="button"
+        size="sm"
+        className="min-h-11 sm:min-h-8"
+        disabled={!hasPrev}
+        onClick={onPrev}
+      >
         {th ? "ใหม่กว่า" : "Newer"}
       </Button>
       <output>
         {th ? "หน้า" : "Page"} {pageNumber}
       </output>
-      <Button type="button" size="sm" disabled={!hasNext} onClick={onNext}>
+      <Button
+        type="button"
+        size="sm"
+        className="min-h-11 sm:min-h-8"
+        disabled={!hasNext}
+        onClick={onNext}
+      >
         {th ? "เก่ากว่า" : "Older"}
       </Button>
     </div>
@@ -206,9 +219,15 @@ function ActivityTable({
         {rows.map((row) => (
           <TableRow key={row.id}>
             <TableCell>
-              <Icon aria-hidden="true" size={17} />
-              <span>
-                <ActivityDetail row={row} language={language} />
+              <span className="flex items-start gap-2">
+                <Icon
+                  aria-hidden="true"
+                  size={17}
+                  className="mt-0.5 shrink-0 text-leaf"
+                />
+                <span className="min-w-0">
+                  <ActivityDetail row={row} language={language} />
+                </span>
               </span>
             </TableCell>
             <TableCell>
@@ -263,7 +282,16 @@ function ActivityResults({
           {th ? "โหลดประวัติไม่ได้" : "Could not load activity"}
         </StatusAlert>
       )}
-      {state.isLoading && <output>{th ? "กำลังโหลด…" : "Loading…"}</output>}
+      {state.isLoading && (
+        <div className="grid gap-2">
+          <output className="sr-only">
+            {th ? "กำลังโหลด…" : "Loading…"}
+          </output>
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      )}
       <ActivityPagination
         language={language}
         pageNumber={cursors.length + 1}

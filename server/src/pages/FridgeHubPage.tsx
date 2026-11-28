@@ -105,7 +105,7 @@ export function FridgeHub({
                       {fridge.latest ? (
                         <>
                           {now - fridge.latest.timeS > FRIDGE_SENSOR_STALE_S &&
-                            (th ? "ข้อมูลเก่า · " : "Stale · ")}
+                            `${t.lastUpdated} · `}
                           <ReadingTime
                             timeS={fridge.latest.timeS}
                             now={now}
@@ -124,14 +124,22 @@ export function FridgeHub({
                 <div className="fcard-stats">
                   <div className="stat">
                     <span className="k">{t.temperature}</span>
-                    <span className={`v${warm ? "bad" : ""}`}>
-                      {temp === null ? "—" : `${temp.toFixed(1)}°C`}
+                    <span className={`v${warm ? " bad" : ""}`}>
+                      {temp === null ? "—" : `${temp.toFixed(1)} °C`}
                     </span>
                   </div>
                   <div className="stat">
-                    <span className="k">VOC</span>
-                    <span className={`v${spoil ? "warn" : ""}`}>
-                      {voc === null ? "—" : Math.round(voc)}
+                    <span className="k">{t.voc}</span>
+                    <span className={`v${spoil ? " warn" : ""}`}>
+                      {voc === null
+                        ? "—"
+                        : spoil
+                          ? th
+                            ? `ผิดปกติ (${Math.round(voc)})`
+                            : `High (${Math.round(voc)})`
+                          : th
+                            ? "ปกติ"
+                            : "Smells fine"}
                     </span>
                   </div>
                   <div className="stat">
@@ -142,10 +150,10 @@ export function FridgeHub({
                   </div>
                   <div className="stat">
                     <span className="k">
-                      {th ? "หมดอายุใน 3 วัน" : "Expiring within 3 days"}
+                      {th ? "ใกล้หมดอายุ (3 วัน)" : "Expiring (3d)"}
                     </span>
                     <span
-                      className={`v${fridge.expiringSoonCount ? "warn" : ""}`}
+                      className={`v${fridge.expiringSoonCount ? " warn" : ""}`}
                     >
                       {fridge.expiringSoonCount ?? "—"}
                     </span>

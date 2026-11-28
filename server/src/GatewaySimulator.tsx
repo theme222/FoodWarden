@@ -4,6 +4,8 @@ import { FlaskConical } from "lucide-react";
 import { toast } from "sonner";
 import useSWR from "swr";
 import { StatusAlert } from "./components/status-alert";
+import { Badge } from "./components/ui/badge";
+import { Skeleton } from "./components/ui/skeleton";
 import { getJson, swrOptions, isAccessError } from "./lib/api";
 import { readFridgeSettings } from "./model";
 import type { Language } from "./model";
@@ -301,6 +303,7 @@ function TelemetrySimulatorSection({
       <div className="category-chips">
         <button
           type="button"
+          className="chip min-h-11 sm:min-h-[38px]"
           onClick={() => applyPreset("4.0", "80", "20")}
           disabled={sender.busy}
         >
@@ -310,6 +313,7 @@ function TelemetrySimulatorSection({
         </button>
         <button
           type="button"
+          className="chip min-h-11 sm:min-h-[38px]"
           onClick={() => applyPreset("10.5", "95", "20")}
           disabled={sender.busy}
         >
@@ -319,6 +323,7 @@ function TelemetrySimulatorSection({
         </button>
         <button
           type="button"
+          className="chip min-h-11 sm:min-h-[38px]"
           onClick={() => applyPreset("4.5", "320", "20")}
           disabled={sender.busy}
         >
@@ -328,6 +333,7 @@ function TelemetrySimulatorSection({
         </button>
         <button
           type="button"
+          className="chip min-h-11 sm:min-h-[38px]"
           onClick={() => applyPreset("11.2", "350", "85")}
           disabled={sender.busy}
         >
@@ -1035,13 +1041,11 @@ export function GatewaySimulator({
       className="surface settings-card gateway-simulator"
       aria-labelledby="sim-title"
     >
-      <div className="section-head">
-        <h2 id="sim-title">
+      <div className="page-head">
+        <h2 id="sim-title" className="flex items-center gap-2">
           <FlaskConical aria-hidden="true" /> {copy.title}
         </h2>
-        <span className={`connection-badge ${enabled ? "connected" : ""}`}>
-          {copy.badge}
-        </span>
+        <Badge variant={enabled ? "fresh" : "neutral"}>{copy.badge}</Badge>
       </div>
       <p className="small">{copy.description}</p>
       <div className="form-actions">
@@ -1072,7 +1076,7 @@ export function GatewaySimulator({
           />
           {sender.lastResult && (
             <output
-              className={`sim-output block font-mono break-words whitespace-pre-wrap ${sender.lastResult.ok ? "ok" : "err"}`}
+              className={`sim-output block max-w-full overflow-x-auto font-mono break-words whitespace-pre-wrap ${sender.lastResult.ok ? "ok" : "err"}`}
             >
               {sender.lastResult.text}
             </output>
@@ -1096,7 +1100,13 @@ export function GatewaySimulatorPage({
     (url) => getJson(url, readFridgeSettings),
     swrOptions,
   );
-  if (state.isLoading) return <output>{t.loading}</output>;
+  if (state.isLoading)
+    return (
+      <div className="gateway-simulator">
+        <output className="sr-only">{t.loading}</output>
+        <Skeleton className="h-32 w-full" />
+      </div>
+    );
   if (isAccessError(state.error) || !state.data)
     return <StatusAlert>{t.failed}</StatusAlert>;
   return (

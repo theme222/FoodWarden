@@ -1,15 +1,19 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Clock } from "lucide-react";
+import { BookOpen, Clock } from "lucide-react";
 import { toast } from "sonner";
 import type { Language } from "./model";
 import { LineConnection } from "./LineConnection";
 import { useLineStatus, lineAction } from "./line-data";
 import { ThemeLanguagePicker } from "./components/theme-picker";
+import { StatusAlert } from "./components/status-alert";
 import { Button } from "./components/ui/button";
+import { buttonVariants } from "./components/ui/button-variants";
 import { Card } from "./components/ui/card";
 import { Input } from "./components/ui/input";
+import { Skeleton } from "./components/ui/skeleton";
 import type { ColorTheme } from "./state/dashboard-machine";
+import { words } from "./words";
 
 const copy = {
   th: {
@@ -98,12 +102,54 @@ function useNotificationPreferences(language: Language) {
 function NotificationPreferences({ language }: { language: Language }) {
   const { profile, value, busy, change, save } =
     useNotificationPreferences(language);
+  const th = language === "th";
   const t = copy[language];
   const alerts = [
     ["inst_obstruct", t.obstruct],
     ["inst_warm", t.warm],
     ["inst_spoil", t.spoil],
   ] as const;
+
+  if (profile.error) {
+    return (
+      <Card className="notification-preferences">
+        <h2 className="flex items-center gap-2">
+          <Clock size={20} aria-hidden="true" /> {t.notifications}
+        </h2>
+        <StatusAlert
+          action={
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void profile.mutate()}
+            >
+              {th ? "ลองใหม่" : "Retry"}
+            </Button>
+          }
+        >
+          {th
+            ? "โหลดการตั้งค่าการแจ้งเตือนไม่ได้"
+            : "Could not load notification preferences."}
+        </StatusAlert>
+      </Card>
+    );
+  }
+
+  if (!profile.data) {
+    return (
+      <Card className="notification-preferences">
+        <h2 className="flex items-center gap-2">
+          <Clock size={20} aria-hidden="true" /> {t.notifications}
+        </h2>
+        <output className="sr-only">{words[language].loading}</output>
+        <div className="grid gap-3">
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-10 w-40" />
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <Card className="notification-preferences">
@@ -114,7 +160,7 @@ function NotificationPreferences({ language }: { language: Language }) {
         <h2 className="flex items-center gap-2">
           <Clock size={20} aria-hidden="true" /> {t.notifications}
         </h2>
-        <fieldset disabled={busy || !profile.data}>
+        <fieldset disabled={busy}>
           <div className="subblock">
             <h3>{t.morning}</h3>
             <label className="chk">
@@ -193,6 +239,23 @@ export function MyAccount({
       />
       <LineConnection language={language} />
       <NotificationPreferences language={language} />
+      <Card className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2>{words[language].apiReference}</h2>
+          <p className="sub">
+            {language === "th"
+              ? "เอกสารสำหรับนักพัฒนาและเชื่อมต่ออุปกรณ์ IoT"
+              : "Developer documentation and OpenAPI endpoints."}
+          </p>
+        </div>
+        <a
+          href="/api/reference"
+          className={buttonVariants({ variant: "secondary", size: "sm" })}
+        >
+          <BookOpen size={16} aria-hidden="true" />
+          {words[language].apiReference}
+        </a>
+      </Card>
     </div>
   );
 }

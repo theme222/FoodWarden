@@ -279,9 +279,7 @@ test("charts keep sensor histories separate, support scrubbing and show the sele
   expect(
     container.querySelector(".reading-selected")?.textContent,
   ).not.toContain("Temperature:");
-  fireEvent.change(screen.getByRole("slider", { name: "Time range" }), {
-    target: { value: "2" },
-  });
+  await user.click(screen.getByRole("button", { name: "7d" }));
   await waitFor(() =>
     expect(urls.some((url) => url.endsWith("range=7d"))).toBe(true),
   );

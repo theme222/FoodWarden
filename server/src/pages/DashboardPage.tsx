@@ -2,10 +2,10 @@ import { Network, RotateCcw, ChevronRight } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { StatusAlert } from "../components/status-alert";
+import { Skeleton } from "../components/ui/skeleton";
 import { useNow } from "../data";
 import type { FridgeRoomState } from "../data";
 import { FoodDetail } from "../Food";
-import { FridgeFavorites } from "../FridgeFavorites";
 import { Inventory } from "../Inventory";
 import { Metrics } from "../Metrics";
 import { FRIDGE_SENSOR_STALE_S } from "../model";
@@ -13,7 +13,6 @@ import type { Fridge, Language } from "../model";
 import {
   deriveTelemetryAlerts,
   summarizeDeviceHealth,
-  summarizeInventory,
 } from "../state/dashboard-machine";
 import { words } from "../words";
 
@@ -92,10 +91,12 @@ function DeviceHealthBar({
 
 export function Dashboard({
   fridge,
+  hasMultipleFridges = false,
   room,
   language,
 }: {
   fridge: Fridge;
+  hasMultipleFridges?: boolean;
   room: FridgeRoomState;
   language: Language;
 }) {
@@ -110,37 +111,16 @@ export function Dashboard({
     document.getElementById("inventory")?.scrollIntoView();
     document.getElementById("food-title")?.focus({ preventScroll: true });
   }, [hash, search, loaded]);
-  const attention = room.inventory
-    ? summarizeInventory(room.inventory, now)
-    : null;
 
   return (
     <div className="flex flex-col gap-4">
       <div className="page-head">
         <div className="page-head-copy">
-          <h1>{fridge.name}</h1>
+          <h1>{hasMultipleFridges ? t.fridgeOverview : fridge.name}</h1>
         </div>
       </div>
 
       <TelemetryAlerts room={room} language={language} now={now} />
-
-      {attention && (attention.expired > 0 || attention.soon > 0) && (
-        <div
-          className="flex flex-wrap gap-2"
-          aria-label={th ? "อาหารที่ควรตรวจ" : "Food to check"}
-        >
-          {attention.expired > 0 && (
-            <Link className="btn sm" to="?food=expired#inventory">
-              {th ? "หมดอายุ" : "Expired"} · {attention.expired}
-            </Link>
-          )}
-          {attention.soon > 0 && (
-            <Link className="btn sm" to="?food=soon#inventory">
-              {th ? "ใกล้หมดอายุ" : "Expiring soon"} · {attention.soon}
-            </Link>
-          )}
-        </div>
-      )}
 
       <Metrics
         latest={room.latest}
@@ -178,9 +158,13 @@ export function Dashboard({
           language={language}
         />
       ) : !room.errors.inventory ? (
-        <output className="sub">{t.loading}</output>
+        <div className="grid gap-2">
+          <output className="sr-only">{t.loading}</output>
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
       ) : null}
-      <FridgeFavorites fridgeId={fridge.id} language={language} />
     </div>
   );
 }

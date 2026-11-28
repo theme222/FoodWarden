@@ -87,7 +87,7 @@ export function InventoryRow({
         <span className="text-muted-foreground tabular-nums">{expiry}</span>
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center justify-end gap-1">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {actions}
         </div>
       )}

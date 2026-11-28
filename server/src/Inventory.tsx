@@ -15,9 +15,11 @@ import { toast } from "sonner";
 import { useNow } from "./data";
 import { expiryLabel } from "./model";
 import type { Food, Language } from "./model";
-import { categories, categoryLabel, foodName } from "./words";
+import { categories, categoryLabel, foodName, words } from "./words";
 import { FavoriteToggle } from "./FavoriteToggle";
+import { FridgeFavorites } from "./FridgeFavorites";
 import { useFavorites, lineAction } from "./line-data";
+import { restoreRemovedFood } from "./lib/restore-food";
 import { useConfirm } from "./components/confirmation";
 import { InventoryRow } from "./components/inventory-row";
 import { Badge } from "./components/ui/badge";
@@ -54,7 +56,7 @@ function statusPillLabel(
 ): string {
   const th = language === "th";
   if (state === "expired") return th ? "หมดอายุ" : "Expired";
-  if (state === "soon") return th ? "รีบทาน" : "Eat soon";
+  if (state === "soon") return words[language].expiringSoon;
   if (state === "fresh") return th ? "ยังสด" : "Fresh";
   return th ? "ไม่ระบุ" : "Unknown";
 }
@@ -224,7 +226,14 @@ function useInventory({
       );
       onChanged();
       void favorites.mutate().catch(() => {});
-      toast.success(th ? `นำ "${label}" ออกแล้ว` : `Took out "${label}"`);
+      toast.success(th ? `นำ "${label}" ออกแล้ว` : `Took out "${label}"`, {
+        duration: 6000,
+        action: {
+          label: th ? "เลิกทำ" : "Undo",
+          onClick: () =>
+            restoreRemovedFood(fridgeId, food, label, th, onChanged),
+        },
+      });
     } catch {
       toast.error(th ? "นำออกไม่สำเร็จ ลองอีกครั้ง" : "Could not take out item");
     } finally {
@@ -303,11 +312,11 @@ function useInventory({
 type InventoryView = ReturnType<typeof useInventory>;
 
 function InventorySummary({ view }: { view: InventoryView }) {
-  const { th, summaryCounts, filter, setFilter } = view;
+  const { th, language, summaryCounts, filter, setFilter } = view;
   const summary: Array<[InventoryFilter, string, number]> = [
     ["all", th ? "ทั้งหมด" : "All", summaryCounts.total],
     ["fresh", th ? "ยังสด" : "Fresh", summaryCounts.fresh],
-    ["soon", th ? "ควรทานเร็ว ๆ นี้" : "Eat soon", summaryCounts.soon],
+    ["soon", words[language].expiringSoon, summaryCounts.soon],
     ["expired", th ? "หมดอายุ" : "Expired", summaryCounts.expired],
   ];
 
@@ -317,7 +326,7 @@ function InventorySummary({ view }: { view: InventoryView }) {
         <button
           type="button"
           key={key}
-          className={`stock-stat stock-${key}`}
+          className={`stock-stat stock-${key}${count > 0 ? " has-items" : ""}`}
           aria-pressed={filter === key}
           onClick={() => setFilter(key)}
         >
@@ -330,7 +339,20 @@ function InventorySummary({ view }: { view: InventoryView }) {
 }
 
 function InventoryToolbar({ view }: { view: InventoryView }) {
-  const { th, fridgeId, selecting, setSelecting, setSelected, items } = view;
+  const {
+    th,
+    fridgeId,
+    selecting,
+    setSelecting,
+    setSelected,
+    items,
+    favoritesOnly,
+    setFavoritesOnly,
+    favorites,
+  } = view;
+  const hasSavedFavorites = Boolean(
+    favorites.data?.items.length || favorites.data?.categories.length,
+  );
   return (
     <>
       <div className="page-head">
@@ -362,11 +384,27 @@ function InventoryToolbar({ view }: { view: InventoryView }) {
           </Link>
         </div>
       </div>
-      {items.length > 0 && (
+      {items.length > 0 ? (
         <>
           <InventorySummary view={view} />
           <InventoryFilters view={view} />
         </>
+      ) : (favoritesOnly || hasSavedFavorites) && (
+        <div className="filters">
+          <button
+            type="button"
+            className="chip fav-chip"
+            aria-pressed={favoritesOnly}
+            onClick={() => setFavoritesOnly(!favoritesOnly)}
+          >
+            <Star
+              size={16}
+              fill={favoritesOnly ? "currentColor" : "none"}
+              aria-hidden="true"
+            />
+            {th ? "ของโปรด" : "Favorites"}
+          </button>
+        </div>
       )}
     </>
   );
@@ -562,6 +600,9 @@ function InventoryContents({ view }: { view: InventoryView }) {
           ))}
         </ul>
       )}
+      {favoritesOnly && (
+        <FridgeFavorites fridgeId={view.fridgeId} language={view.language} />
+      )}
     </>
   );
 }
@@ -633,7 +674,7 @@ function FoodGroupRow({ group, view }: { group: Food[]; view: InventoryView }) {
             <Button
               variant="ghost"
               size="icon"
-              className="pointer-coarse:size-11"
+              className="size-11"
               disabled={busy}
               aria-label={(th ? "นำออก: " : "Take out: ") + name}
               onClick={() => void takeOutSingle(food)}

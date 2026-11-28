@@ -52,11 +52,6 @@ export function DashboardHeader({
           <span className="brand-name">FoodWarden</span>
         </Link>
         <div className="header-actions">
-          {user && (
-            <a href="/api/reference" className="btn sm api-ref-link">
-              {th ? "เอกสาร API" : "API reference"}
-            </a>
-          )}
           <Tooltip.Provider>
             <ToolbarHint
               label={th ? "เปลี่ยนเป็นภาษาอังกฤษ" : "Switch to Thai"}
