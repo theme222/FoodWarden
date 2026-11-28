@@ -1,22 +1,26 @@
 import { expect, test } from "bun:test";
+import { summarizeDeviceHealth } from "../../src/features/devices/device-health";
 import {
   buildFavoriteShelves,
+  filterAndSortInventory,
+  foodIdentityKey,
+  relativeExpiryText,
+  summarizeInventory,
+} from "../../src/features/inventory/inventory-selectors";
+import {
   CHART_SERIES,
+  deriveKpiSummary,
+  deriveTelemetryAlerts,
+} from "../../src/features/monitoring/kpi-selectors";
+import { computeSetupProgress } from "../../src/features/settings/setup-progress";
+import { parseColorTheme } from "../../src/lib/theme";
+import {
   clampScrubberIndex,
   computeDailyDoorCounts,
   computeSeriesStats,
-  computeSetupProgress,
-  deriveKpiSummary,
   deriveRecoveryActions,
-  deriveTelemetryAlerts,
-  filterAndSortInventory,
-  foodIdentityKey,
-  parseColorTheme,
   piecewiseNormalizedY,
-  relativeExpiryText,
-  summarizeDeviceHealth,
-  summarizeInventory,
-} from "../../src/state/dashboard-machine";
+} from "./dashboard-model";
 import { resolveDstSeeds } from "./prng";
 import { runSeededSimulation, SIM_BASE_TIME_S } from "./sim-env";
 

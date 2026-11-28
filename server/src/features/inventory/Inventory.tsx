@@ -1,0 +1,234 @@
+import { Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { useId } from "react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { categoryLabel, foodName, words } from "@/i18n/words";
+import { expiryLabel } from "@/lib/format";
+import type { Food, Language } from "@/lib/types";
+import { BulkEditSheet } from "./BulkEditSheet";
+import { FavoritesShelves } from "./FavoritesShelves";
+import { FavoriteToggle } from "./FavoriteToggle";
+import { CAT_EMOJIS } from "./food-helpers";
+import { FridgeFavorites } from "./FridgeFavorites";
+import { foodStatus, relativeExpiryText } from "./inventory-selectors";
+import { InventoryToolbar } from "./InventoryControls";
+import { InventoryRow } from "./InventoryRow";
+import { useInventory, type InventoryView } from "./useInventory";
+
+function statusPillLabel(
+  state: ReturnType<typeof foodStatus>,
+  language: Language,
+): string {
+  const th = language === "th";
+  if (state === "expired") return th ? "หมดอายุ" : "Expired";
+  if (state === "soon") return words[language].expiringSoon;
+  if (state === "fresh") return th ? "ยังสด" : "Fresh";
+  return th ? "ไม่ระบุ" : "Unknown";
+}
+
+function FoodGroupRow({ group, view }: { group: Food[]; view: InventoryView }) {
+  const {
+    th,
+    now,
+    fridgeId,
+    language,
+    selecting,
+    selected,
+    busy,
+    toggleGroup,
+    takeOutSingle,
+  } = view;
+  const food = group[0]!;
+  const state = foodStatus(food, now);
+  const selectionId = useId();
+  const isSelected = group.every((item) => selected.has(item.id));
+  const detailUrl = `/fridges/${encodeURIComponent(fridgeId)}/food/${encodeURIComponent(food.id)}`;
+  const relText = relativeExpiryText(food, now, language);
+  const name = foodName(food, language);
+  const quantity = group.length;
+
+  return (
+    <InventoryRow
+      name={name}
+      category={categoryLabel(food.category, language)}
+      emoji={CAT_EMOJIS[food.category] ?? "📦"}
+      quantity={quantity}
+      status={state === "unknown" ? "neutral" : state}
+      statusLabel={statusPillLabel(state, language)}
+      expiry={
+        food.expiry
+          ? `${relText} · ${expiryLabel(food.expiry, language)}`
+          : relText
+      }
+      href={detailUrl}
+      photoUrl={
+        food.hasPhoto
+          ? `/api/fridges/${encodeURIComponent(fridgeId)}/inventory/${encodeURIComponent(food.id)}/photo`
+          : undefined
+      }
+      selected={selecting && isSelected}
+      selection={
+        selecting && (
+          <label
+            htmlFor={selectionId}
+            className="grid size-11 shrink-0 cursor-pointer place-items-center"
+          >
+            <Checkbox
+              id={selectionId}
+              checked={isSelected}
+              onCheckedChange={() => toggleGroup(group)}
+              aria-label={(th ? "เลือก " : "Select ") + name}
+            />
+          </label>
+        )
+      }
+      actions={
+        !selecting && (
+          <>
+            <FavoriteToggle
+              food={food}
+              fridgeId={fridgeId}
+              language={language}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11"
+              disabled={busy}
+              aria-label={(th ? "นำออก: " : "Take out: ") + name}
+              onClick={() => void takeOutSingle(food)}
+            >
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </>
+        )
+      }
+    />
+  );
+}
+
+function EmptyInventory({ view }: { view: InventoryView }) {
+  const { th, items, hasActiveFilters, resetFilters } = view;
+  const filteredEmpty = items.length > 0 && hasActiveFilters;
+  const heading = filteredEmpty
+    ? th
+      ? "ไม่มีอาหารตรงกับตัวกรอง"
+      : "No food matches these filters"
+    : th
+      ? "ตู้เย็นยังว่างอยู่"
+      : "Your fridge is empty";
+
+  return (
+    <div className="empty-state">
+      <h3>{heading}</h3>
+      {filteredEmpty && (
+        <Button type="button" variant="primary" onClick={resetFilters}>
+          <RotateCcw size={17} aria-hidden="true" />
+          {th ? "ล้างตัวกรอง" : "Reset filters"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function InventoryContents({ view }: { view: InventoryView }) {
+  const {
+    th,
+    selecting,
+    setSelected,
+    visible,
+    groups,
+    favoritesOnly,
+    search,
+    shelves,
+  } = view;
+  const showShelves =
+    favoritesOnly && !selecting && !search.trim() && shelves.length > 0;
+
+  return (
+    <>
+      {selecting && (
+        <div>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setSelected(new Set(visible.map((food) => food.id)))}
+          >
+            {th ? "เลือกอาหารที่แสดงทั้งหมด" : "Select all visible food"}
+          </button>
+        </div>
+      )}
+      {showShelves ? (
+        <FavoritesShelves view={view} />
+      ) : !groups.length ? (
+        <EmptyInventory view={view} />
+      ) : (
+        <ul className="@container divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+          {groups.map((group) => (
+            <FoodGroupRow key={group[0]!.id} group={group} view={view} />
+          ))}
+        </ul>
+      )}
+      {favoritesOnly && (
+        <FridgeFavorites fridgeId={view.fridgeId} language={view.language} />
+      )}
+    </>
+  );
+}
+
+function InventorySelection({ view }: { view: InventoryView }) {
+  const { th, selecting, busy, setEditing, setPatch, chosen, remove } = view;
+  if (!chosen.length || !selecting) return null;
+  return (
+    <section
+      className="selbar"
+      aria-label={th ? "จัดการอาหารที่เลือก" : "Selected food actions"}
+    >
+      <strong className="cnt">
+        {th ? `เลือก ${chosen.length} ชิ้น` : `${chosen.length} selected`}
+      </strong>
+      <button
+        type="button"
+        className="btn lime sm"
+        disabled={busy}
+        onClick={() => {
+          setPatch({
+            name_th: "",
+            name_en: "",
+            estimated_expiry_date: "",
+            category: "",
+          });
+          setEditing(true);
+        }}
+      >
+        <Pencil size={16} aria-hidden="true" />
+        {th ? "แก้ไข" : "Edit"}
+      </button>
+      <button
+        type="button"
+        className="take-solid sm"
+        disabled={busy}
+        onClick={() => void remove()}
+      >
+        <Trash2 size={16} aria-hidden="true" />
+        {th ? "นำออก" : "Take out"}
+      </button>
+    </section>
+  );
+}
+
+export function Inventory(props: Parameters<typeof useInventory>[0]) {
+  const view = useInventory(props);
+  return (
+    <section
+      id="inventory"
+      className="inv scroll-mt-20"
+      aria-labelledby="food-title"
+    >
+      <InventoryToolbar view={view} />
+      <InventoryContents view={view} />
+      <InventorySelection view={view} />
+      <BulkEditSheet view={view} />
+    </section>
+  );
+}

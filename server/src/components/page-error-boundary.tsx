@@ -1,6 +1,6 @@
 import { Component } from "react";
 import type { ReactNode } from "react";
-import type { Language } from "../model";
+import type { Language } from "@/lib/types";
 import { StatusAlert } from "./status-alert";
 import { Button } from "./ui/button";
 

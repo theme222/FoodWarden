@@ -1,0 +1,47 @@
+import { Suspense } from "react";
+import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { words } from "@/i18n/words";
+import type { Language } from "@/lib/types";
+
+export function MonitoringLayout({
+  base,
+  language,
+}: {
+  base: string;
+  language: Language;
+}) {
+  const th = language === "th";
+  const monitoring = base + "/monitoring";
+  const { search } = useLocation();
+  return (
+    <div className="grid gap-3">
+      <nav
+        className="seg-control w-fit"
+        aria-label={th ? "หน้าติดตามตู้เย็น" : "Monitoring views"}
+      >
+        <NavLink
+          to={{ pathname: monitoring, search }}
+          end
+          className="seg-btn min-w-20"
+        >
+          {th ? "กราฟ" : "Charts"}
+        </NavLink>
+        <NavLink
+          to={{ pathname: monitoring + "/history", search }}
+          end
+          className="seg-btn min-w-20"
+        >
+          {th ? "ประวัติ" : "History"}
+        </NavLink>
+      </nav>
+      <Suspense fallback={<output>{words[language].loading}</output>}>
+        <Outlet />
+      </Suspense>
+    </div>
+  );
+}
+
+export function MonitoringRedirect({ to }: { to: string }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: to, search, hash }} replace />;
+}

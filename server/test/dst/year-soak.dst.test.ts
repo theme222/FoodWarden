@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { summarizeInventory } from "../../src/state/dashboard-machine";
+import { summarizeInventory } from "../../src/features/inventory/inventory-selectors";
 import { eventTimeIsValid } from "../../workers/lib/event-time";
 import { simAddDaysIso, simBangkokIsoDate } from "./fullstack-sim";
 import { SeededRng } from "./prng";

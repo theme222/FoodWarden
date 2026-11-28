@@ -1,0 +1,168 @@
+import { useState } from "react";
+import { ReadingTime } from "@/components/reading-time";
+import { StatusAlert } from "@/components/status-alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { words } from "@/i18n/words";
+import type { DoorEvent, Heartbeat, Language } from "@/lib/types";
+import { useNow } from "@/lib/use-now";
+import { summarizeDeviceHealth } from "./device-health";
+import type { DeviceHealthSummary } from "./device-health";
+import { DeviceRow } from "./DeviceRow";
+import { DeviceUptime } from "./DeviceUptime";
+import { DoorEventsSection } from "./DoorEventsSection";
+import { FridgeSchematic } from "./FridgeSchematic";
+
+function DevicesStatusBanner({
+  summary,
+  language,
+}: {
+  summary: DeviceHealthSummary;
+  language: Language;
+}) {
+  const th = language === "th";
+  if (summary.allOk) {
+    return (
+      <StatusAlert variant="success">
+        {th
+          ? "อุปกรณ์ทั้งหมดเชื่อมต่อและทำงานปกติ (3/3)"
+          : "All 3 fridge devices are online and reporting normally."}
+      </StatusAlert>
+    );
+  }
+  const attentionCount =
+    summary.degradedNodeIds.length ||
+    summary.nodes.length - summary.healthyCount;
+  return (
+    <StatusAlert variant="warning">
+      {th
+        ? `พบอุปกรณ์ที่รอตรวจสอบ ${attentionCount} รายการ`
+        : `${attentionCount} device(s) need attention or haven't checked in yet.`}
+    </StatusAlert>
+  );
+}
+
+export function Devices({
+  fridgeId,
+  heartbeat,
+  doorEvents,
+  error,
+  onRetryStatus,
+  doorError,
+  onRetryDoors,
+  language,
+  headingLevel = 1,
+}: {
+  fridgeId?: string;
+  heartbeat: Heartbeat | null | undefined;
+  doorEvents: DoorEvent[] | null;
+  error: boolean;
+  onRetryStatus?: () => void;
+  doorError?: boolean;
+  onRetryDoors?: () => void;
+  language: Language;
+  headingLevel?: 1 | 3;
+}) {
+  const now = useNow();
+  const t = words[language];
+  const resolvedHeartbeat = heartbeat ?? null;
+  const summary = summarizeDeviceHealth(resolvedHeartbeat, now);
+  const [expandedId, setExpandedId] = useState<string | null>();
+  const Heading = headingLevel === 3 ? "h3" : "h1";
+
+  const activeExpanded =
+    expandedId === undefined
+      ? (summary.firstDegradedId ?? summary.nodes[0]?.node.id ?? null)
+      : expandedId;
+
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="device-title">
+      <div className="page-head">
+        <div className="page-head-copy">
+          <Heading id="device-title">{t.devices}</Heading>
+          <p className="sub">{t.deviceIntro}</p>
+        </div>
+        {resolvedHeartbeat && (
+          <p className="gateway-report small num">
+            <span>{t.lastReport}</span>
+            <ReadingTime
+              timeS={resolvedHeartbeat.receivedS}
+              now={now}
+              language={language}
+            />
+          </p>
+        )}
+      </div>
+
+      {error && (
+        <StatusAlert
+          action={
+            onRetryStatus && (
+              <button type="button" className="btn sm" onClick={onRetryStatus}>
+                {language === "th" ? "ลองใหม่" : "Retry"}
+              </button>
+            )
+          }
+        >
+          {language === "th"
+            ? "อัปเดตสถานะอุปกรณ์ไม่ได้"
+            : "Could not refresh device status"}
+        </StatusAlert>
+      )}
+      {heartbeat === undefined && !error && (
+        <div className="grid gap-2">
+          <output className="sr-only">{t.loading}</output>
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </div>
+      )}
+      {heartbeat !== undefined && (!error || heartbeat !== null) && (
+        <>
+          <DevicesStatusBanner summary={summary} language={language} />
+
+          <div className="@container divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+            {summary.nodes.map((entry) => (
+              <DeviceRow
+                key={entry.node.id}
+                entry={entry}
+                language={language}
+                expanded={activeExpanded === entry.node.id}
+                onToggle={() =>
+                  setExpandedId(
+                    activeExpanded === entry.node.id ? null : entry.node.id,
+                  )
+                }
+              />
+            ))}
+          </div>
+          <details className="rounded-lg border border-border bg-card p-3">
+            <summary className="w-fit cursor-pointer">
+              {language === "th" ? "ดูผังตำแหน่งอุปกรณ์" : "View device placement"}
+            </summary>
+            <FridgeSchematic
+              summary={summary}
+              selectedId={activeExpanded}
+              onSelect={(id) =>
+                setExpandedId((prev) => (prev === id ? null : id))
+              }
+              language={language}
+            />
+          </details>
+        </>
+      )}
+
+      {fridgeId && fridgeId !== "demo" && (
+        <DeviceUptime fridgeId={fridgeId} language={language} />
+      )}
+
+      <DoorEventsSection
+        fridgeId={fridgeId}
+        doorEvents={doorEvents}
+        error={doorError}
+        onRetry={onRetryDoors}
+        language={language}
+        headingLevel={headingLevel === 3 ? 4 : 2}
+      />
+    </section>
+  );
+}

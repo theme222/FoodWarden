@@ -9,10 +9,11 @@ import {
   fireEvent,
   within,
 } from "@testing-library/react";
-import { useFridges, useFridgeRoom } from "@/data";
+import { useFridgeRoom } from "@/features/fridges/useFridgeRoom";
+import { useFridges } from "@/features/fridges/useFridges";
 import { SessionCache } from "@/components/session-cache";
-import { signInDestination } from "@/auth";
-import { FridgePage } from "@/pages/FridgeWorkspace";
+import { signInDestination } from "@/features/auth/auth-client";
+import { FridgePage } from "@/app/fridge-workspace/FridgeWorkspace";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import { ApiRequestError, isAccessError, swrOptions } from "@/lib/api";
@@ -205,7 +206,7 @@ test("the four-item fridge navigation groups charts and history while keeping ol
   expect(
     screen.getByRole("link", { name: "History" }).getAttribute("aria-current"),
   ).toBe("page");
-  await import("@/Charts");
+  await import("@/features/monitoring/Charts");
   fireEvent.click(screen.getByRole("link", { name: "Charts" }));
   await screen.findByRole(
     "heading",

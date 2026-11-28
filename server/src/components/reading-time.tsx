@@ -1,5 +1,5 @@
-import { localTimestamp } from "../model";
-import type { Language } from "../model";
+import { localTimestamp } from "@/lib/format";
+import type { Language } from "@/lib/types";
 
 const RELATIVE_FORMATTERS: Record<Language, Intl.RelativeTimeFormat> = {
   th: new Intl.RelativeTimeFormat("th", { numeric: "always" }),

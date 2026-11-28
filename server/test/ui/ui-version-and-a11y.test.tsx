@@ -2,10 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { Metrics } from "@/Metrics";
+import { ThemeLanguagePicker } from "@/features/account/ThemeLanguagePicker";
+import { Metrics } from "@/features/monitoring/Metrics";
 import { StatusAlert } from "@/components/status-alert";
-import { ThemeLanguagePicker } from "@/components/theme-picker";
-import type { ColorTheme } from "@/state/dashboard-machine";
+import type { ColorTheme } from "@/lib/types";
 
 afterEach(() => {
   cleanup();

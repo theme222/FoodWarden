@@ -11,10 +11,10 @@ import userEvent from "@testing-library/user-event";
 import { SWRConfig, useSWRConfig } from "swr";
 import { MemoryRouter } from "react-router-dom";
 import { ConfirmationProvider } from "@/components/confirmation";
-import { LineConnection } from "@/LineConnection";
-import { GatewaySimulator } from "@/GatewaySimulator";
-import { Inventory } from "@/Inventory";
-import type { Food } from "@/model";
+import { Inventory } from "@/features/inventory/Inventory";
+import { LineConnection } from "@/features/line/LineConnection";
+import { GatewaySimulator } from "@/features/simulator/GatewaySimulator";
+import type { Food } from "@/lib/types";
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   cleanup();
@@ -198,7 +198,7 @@ test("inventory search, private favorites and bulk removal use real scoped endpo
 });
 
 test("charts keep sensor histories separate, support scrubbing and show the selected metric", async () => {
-  const { Charts } = await import("@/Charts");
+  const { Charts } = await import("@/features/monitoring/Charts");
   const urls: string[] = [];
   const now = Math.floor(Date.now() / 1000);
   globalThis.fetch = Object.assign(
@@ -286,8 +286,9 @@ test("charts keep sensor histories separate, support scrubbing and show the sele
 });
 
 test("private account preferences save selected values and favorite changes stay scoped", async () => {
-  const { MyAccount } = await import("@/MyAccount");
-  const { FridgeFavorites } = await import("@/FridgeFavorites");
+  const { MyAccount } = await import("@/features/account/MyAccount");
+  const { FridgeFavorites } =
+    await import("@/features/inventory/FridgeFavorites");
   const changes: { url: string; method: string; body: unknown }[] = [];
   let preferences = {
     morning_enabled: true,

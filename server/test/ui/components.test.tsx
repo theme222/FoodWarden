@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { FavoriteStar } from "@/FavoriteToggle";
+import { FavoriteStar } from "@/features/inventory/FavoriteToggle";
 import {
   Dialog,
   DialogTrigger,
@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/table";
 import { ConfirmationProvider, useConfirm } from "@/components/confirmation";
 import { StatusAlert } from "@/components/status-alert";
-import { ThemeLanguagePicker } from "@/components/theme-picker";
+import { ThemeLanguagePicker } from "@/features/account/ThemeLanguagePicker";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";

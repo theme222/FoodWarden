@@ -17,8 +17,8 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-import type { Language } from "@/model";
-import { words } from "@/words";
+import { words } from "@/i18n/words";
+import type { Language } from "@/lib/types";
 
 type ConfirmTone = "destructive" | "take";
 type Request = {

@@ -4,13 +4,13 @@ import type {
   Fridge,
   FridgeRoomEvent,
   Sample,
-} from "../../src/model";
+} from "../../src/lib/types";
 import {
   deriveRecoveryActions,
   initialDashboardState,
   reduceDashboardEvent,
   type DashboardMachineState,
-} from "../../src/state/dashboard-machine";
+} from "./dashboard-model";
 import { eventTimeIsValid } from "../../workers/lib/event-time";
 import { SeededRng } from "./prng";
 

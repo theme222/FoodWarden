@@ -1,18 +1,24 @@
-import type { DoorEvent, Food, Fridge, Sample } from "../../src/model";
-import {
-  initialDashboardState,
-  reduceDashboardEvent,
-} from "../../src/state/dashboard-machine";
 import type {
-  AppRoute,
-  ChartRange,
-  ColorTheme,
-  DashboardEvent,
-  DashboardMachineState,
   InventoryFilter,
   InventorySort,
+} from "../../src/features/inventory/inventory-selectors";
+import type {
+  ChartRange,
   SeriesKey,
-} from "../../src/state/dashboard-machine";
+} from "../../src/features/monitoring/kpi-selectors";
+import type {
+  ColorTheme,
+  DoorEvent,
+  Food,
+  Fridge,
+  Sample,
+} from "../../src/lib/types";
+import { initialDashboardState, reduceDashboardEvent } from "./dashboard-model";
+import type {
+  AppRoute,
+  DashboardEvent,
+  DashboardMachineState,
+} from "./dashboard-model";
 import { SeededRng } from "./prng";
 
 export const SIM_BASE_TIME_S = Math.floor(

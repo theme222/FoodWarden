@@ -2,7 +2,7 @@ import { test, expect, afterEach } from "bun:test";
 import { renderHook, waitFor, act, cleanup } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import type { ReactNode } from "react";
-import { useFridgeRoom } from "../../src/data";
+import { useFridgeRoom } from "../../src/features/fridges/useFridgeRoom";
 const originalFetch = globalThis.fetch;
 const originalWebSocket = globalThis.WebSocket;
 const originalFormData = globalThis.FormData;
@@ -86,8 +86,8 @@ test("regression: delayed older WebSocket status cannot replace newer displayed 
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, useParams } from "react-router-dom";
-import { FoodDetail } from "../../src/Food";
-import type { Food } from "../../src/model";
+import { FoodDetail } from "../../src/features/inventory/FoodDetail";
+import type { Food } from "../../src/lib/types";
 import { ConfirmationProvider } from "../../src/components/confirmation";
 test("regression: switching matching items while editing clears the previous draft", async () => {
   globalThis.FormData = window.FormData;

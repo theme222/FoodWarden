@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "bun:test";
-import { CHART_SERIES } from "../../src/state/dashboard-machine";
+import { CHART_SERIES } from "../../src/features/monitoring/kpi-selectors";
 
 type VarMap = Record<string, string>;
 

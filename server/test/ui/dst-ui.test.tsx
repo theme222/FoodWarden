@@ -9,11 +9,11 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { SWRConfig } from "swr";
-import { Charts } from "@/Charts";
-import { Devices } from "@/Devices";
-import { Inventory } from "@/Inventory";
+import { Devices } from "@/features/devices/Devices";
+import { Inventory } from "@/features/inventory/Inventory";
+import { Charts } from "@/features/monitoring/Charts";
 import { ConfirmationProvider } from "@/components/confirmation";
-import type { Food } from "@/model";
+import type { Food } from "@/lib/types";
 import { SeededRng } from "../dst/prng";
 
 const originalFetch = globalThis.fetch;
