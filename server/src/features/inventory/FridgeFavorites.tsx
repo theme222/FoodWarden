@@ -12,6 +12,7 @@ import {
 } from "@/features/line/line-data";
 import { categories, categoryLabel } from "@/i18n/words";
 import type { Language } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const copy = {
   th: {
@@ -102,17 +103,23 @@ function FavoriteFoodRow({
   const count =
     language === "th" ? `เหลือ ${item.count} ชิ้น` : `${item.count} left`;
   return (
-    <li>
-      <div>
-        <strong>{name}</strong>
-        <p className="small">{item.count ? count : t.outOfStock}</p>
+    <li className="flex items-center justify-between gap-3 py-2.5">
+      <div className="min-w-0">
+        <strong className="block truncate text-sm font-semibold text-foreground">
+          {name}
+        </strong>
+        <p className="m-0 text-xs text-muted-foreground">
+          {item.count ? count : t.outOfStock}
+        </p>
       </div>
       <Button
         type="button"
-        size="sm"
+        variant="ghost"
+        size="icon"
         disabled={preferences.busy}
         aria-label={t.remove + name}
         onClick={() => void preferences.remove(item.item_key)}
+        className="text-star-on hover:text-star-ink"
       >
         <Star fill="currentColor" size={18} aria-hidden="true" />
       </Button>
@@ -133,7 +140,12 @@ function FavoriteContents({
     return (
       <StatusAlert
         action={
-          <Button type="button" size="sm" onClick={() => void state.mutate()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void state.mutate()}
+          >
             {language === "th" ? "ลองใหม่" : "Retry"}
           </Button>
         }
@@ -145,7 +157,7 @@ function FavoriteContents({
   if (!state.data) {
     return (
       <div className="grid gap-2">
-        <output className="sub">{t.loading}</output>
+        <output className="text-sm text-muted-foreground">{t.loading}</output>
         <Skeleton className="h-12 w-full" />
       </div>
     );
@@ -153,29 +165,39 @@ function FavoriteContents({
   const selected = new Set(state.data.categories);
   return (
     <div className="flex flex-col gap-3">
-      <details className="favorite-categories">
-        <summary>{t.types}</summary>
-        <div className="category-chips">
-          {Object.keys(categories).map((category) => (
-            <button
-              key={category}
-              type="button"
-              className="chip"
-              aria-pressed={selected.has(category)}
-              disabled={busy}
-              onClick={() => void toggle(category)}
-            >
-              {categoryLabel(category, language)} (
-              {state.data!.category_counts[category] ?? 0})
-            </button>
-          ))}
+      <details className="rounded-lg border border-border/80 bg-muted/30 p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-foreground select-none">
+          {t.types}
+        </summary>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {Object.keys(categories).map((category) => {
+            const isSelected = selected.has(category);
+            return (
+              <button
+                key={category}
+                type="button"
+                className={cn(
+                  "inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:opacity-50",
+                  isSelected
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-foreground hover:bg-muted/60",
+                )}
+                aria-pressed={isSelected}
+                disabled={busy}
+                onClick={() => void toggle(category)}
+              >
+                {categoryLabel(category, language)} (
+                {state.data!.category_counts[category] ?? 0})
+              </button>
+            );
+          })}
         </div>
       </details>
-      <h3>{t.foods}</h3>
+      <h3 className="m-0 text-sm font-semibold text-foreground">{t.foods}</h3>
       {!state.data.items.length ? (
-        <p className="sub">{t.empty}</p>
+        <p className="m-0 text-sm text-muted-foreground">{t.empty}</p>
       ) : (
-        <ul className="favorite-list">
+        <ul className="m-0 divide-y divide-border p-0">
           {state.data.items.map((item) => (
             <FavoriteFoodRow
               key={item.item_key}
@@ -201,10 +223,11 @@ export function FridgeFavorites({
   const t = copy[language];
   return (
     <Card className="flex flex-col gap-3">
-      <h2 className="flex items-center gap-2">
-        <Heart size={20} aria-hidden="true" /> {t.favorites}
+      <h2 className="m-0 flex items-center gap-2 text-base font-bold text-foreground">
+        <Heart size={19} className="text-primary" aria-hidden="true" />{" "}
+        {t.favorites}
       </h2>
-      <p className="sub">{t.private}</p>
+      <p className="m-0 text-sm text-muted-foreground">{t.private}</p>
       <FavoriteContents language={language} preferences={preferences} />
     </Card>
   );

@@ -1,10 +1,16 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { StatusAlert } from "@/components/status-alert";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { words } from "@/i18n/words";
 import { expiryLabel } from "@/lib/format";
 import type { Language } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { AddFoodCategoryField, AddFoodPhotoField } from "./AddFoodFields";
 import { addDaysBangkok, prepareJpeg } from "./food-helpers";
 import { inventoryEndpoint } from "./restore-food";
@@ -21,6 +27,7 @@ export function AddFood({
   const th = language === "th";
   const t = words[language];
   const navigate = useNavigate();
+  const formId = useId();
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState(() => addDaysBangkok(7));
   const [category, setCategory] = useState("Other");
@@ -107,27 +114,31 @@ export function AddFood({
   ] as const;
 
   return (
-    <section className="food-detail panel">
-      <div className="page-head">
-        <div className="page-head-copy">
-          <h1>{t.addFood}</h1>
-          <p className="sub">
-            {th
-              ? "วันหมดอายุเริ่มต้นเป็นค่าประมาณ ปรับตามฉลากได้"
-              : "The default expiry is an estimate. Check the label and adjust it if needed."}
-          </p>
-        </div>
+    <Card className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {t.addFood}
+        </h1>
+        <p className="m-0 text-sm text-muted-foreground">
+          {th
+            ? "วันหมดอายุเริ่มต้นเป็นค่าประมาณ ปรับตามฉลากได้"
+            : "The default expiry is an estimate. Check the label and adjust it if needed."}
+        </p>
       </div>
 
       <form
-        className="add-form"
+        className="flex flex-col gap-4"
         noValidate
         onSubmit={(event) => void save(event)}
       >
-        <fieldset disabled={saving}>
-          <label>
-            {t.name}
-            <input
+        <fieldset
+          disabled={saving}
+          className="m-0 flex flex-col gap-4 border-0 p-0"
+        >
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${formId}-name`}>{t.name}</Label>
+            <Input
+              id={`${formId}-name`}
               ref={nameInputRef}
               name="name"
               value={name}
@@ -145,7 +156,7 @@ export function AddFood({
               autoComplete="off"
               placeholder={th ? "เช่น นมสด, ไข่ไก่" : "e.g. Milk, Eggs"}
             />
-          </label>
+          </div>
           {error === "name" && (
             <div id="food-name-error">
               <StatusAlert>
@@ -154,9 +165,10 @@ export function AddFood({
             </div>
           )}
 
-          <label>
-            {t.expiry}
-            <input
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`${formId}-expiry`}>{t.expiry}</Label>
+            <Input
+              id={`${formId}-expiry`}
               ref={expiryInputRef}
               name="expiry"
               type="date"
@@ -174,37 +186,45 @@ export function AddFood({
                   : "expiry-help"
               }
             />
-          </label>
-          {error === "expiry" && (
-            <div id="food-expiry-error">
-              <StatusAlert>
-                {th ? "กรุณาเลือกวันหมดอายุ" : "Please choose an expiry date."}
-              </StatusAlert>
-            </div>
-          )}
-          <fieldset className="quick">
-            <legend className="small">
-              {th ? "วันหมดอายุนับจากวันนี้" : "Expiry from today"}
-            </legend>
-            {presets.map(([days, label]) => (
-              <button
-                key={days}
-                type="button"
-                className="chip min-h-11"
-                aria-pressed={expiry === addDaysBangkok(days)}
-                onClick={() => setExpiry(addDaysBangkok(days))}
-              >
-                {label}
-              </button>
-            ))}
-          </fieldset>
-          <p className="small" id="expiry-help">
-            {expiry
-              ? th
-                ? `ตรงกับ ${expiryLabel(expiry, "th")} · ${t.expiryHelp}`
-                : `${expiryLabel(expiry, "en")} · ${t.expiryHelp}`
-              : t.expiryHelp}
-          </p>
+            {error === "expiry" && (
+              <div id="food-expiry-error">
+                <StatusAlert>
+                  {th ? "กรุณาเลือกวันหมดอายุ" : "Please choose an expiry date."}
+                </StatusAlert>
+              </div>
+            )}
+            <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0 pt-1">
+              <legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+                {th ? "วันหมดอายุนับจากวันนี้" : "Expiry from today"}
+              </legend>
+              {presets.map(([days, label]) => {
+                const selected = expiry === addDaysBangkok(days);
+                return (
+                  <button
+                    key={days}
+                    type="button"
+                    className={cn(
+                      "inline-flex min-h-11 cursor-pointer items-center rounded-full border px-3.5 text-xs font-medium transition-colors",
+                      selected
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-foreground hover:bg-muted/60",
+                    )}
+                    aria-pressed={selected}
+                    onClick={() => setExpiry(addDaysBangkok(days))}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </fieldset>
+            <p className="m-0 text-xs text-muted-foreground" id="expiry-help">
+              {expiry
+                ? th
+                  ? `ตรงกับ ${expiryLabel(expiry, "th")} · ${t.expiryHelp}`
+                  : `${expiryLabel(expiry, "en")} · ${t.expiryHelp}`
+                : t.expiryHelp}
+            </p>
+          </div>
 
           <AddFoodCategoryField
             category={category}
@@ -221,21 +241,24 @@ export function AddFood({
           />
         </fieldset>
 
-        {photoBusy && <output className="small">{t.loading}</output>}
+        {photoBusy && (
+          <output className="text-xs text-muted-foreground">{t.loading}</output>
+        )}
         {(error === "photo" || error === "save") && (
           <StatusAlert
             action={
               error === "photo" ? (
-                <button
+                <Button
                   type="button"
-                  className="btn sm"
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     setPhoto(null);
                     setError(null);
                   }}
                 >
                   {th ? "ดำเนินการต่อโดยไม่มีรูป" : "Continue without photo"}
-                </button>
+                </Button>
               ) : undefined
             }
           >
@@ -243,22 +266,27 @@ export function AddFood({
           </StatusAlert>
         )}
 
-        <div className="form-actions">
-          <button
-            className="primary big"
+        <div className="flex flex-wrap items-center gap-2.5 pt-2">
+          <Button
+            variant="primary"
+            size="lg"
+            className="flex-1 sm:min-w-36 sm:flex-none"
             disabled={saving || photoBusy}
             type="submit"
           >
             {saving ? t.saving : t.save}
-          </button>
+          </Button>
           <Link
-            className="btn big"
+            className={cn(
+              buttonVariants({ variant: "outline", size: "lg" }),
+              "flex-1 sm:flex-none",
+            )}
             to={"/fridges/" + encodeURIComponent(fridgeId)}
           >
             {t.cancel}
           </Link>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }

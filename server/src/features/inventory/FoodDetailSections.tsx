@@ -2,11 +2,28 @@ import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
 import { StatusAlert } from "@/components/status-alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
+import { Card } from "@/components/ui/card";
 import { categoryLabel, foodName, words } from "@/i18n/words";
 import { expiryLabel } from "@/lib/format";
 import type { Food, Language } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { CAT_EMOJIS } from "./food-helpers";
 import { foodStatus, relativeExpiryText } from "./inventory-selectors";
+
+function expiryBannerTone(status: ReturnType<typeof foodStatus>): string {
+  if (status === "fresh") {
+    return "border-fresh-border bg-fresh-surface text-fresh-ink";
+  }
+  if (status === "soon") {
+    return "border-soon-border bg-soon-surface text-soon-ink";
+  }
+  if (status === "expired") {
+    return "border-bad-border bg-bad-surface text-bad-ink";
+  }
+  return "border-border bg-muted/40 text-foreground";
+}
 
 export function FoodMissingNotice({
   fridgeId,
@@ -18,18 +35,18 @@ export function FoodMissingNotice({
   const th = language === "th";
   const t = words[language];
   return (
-    <section className="food-detail panel">
-      <output className="sub">{t.itemMissing}</output>
+    <Card className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <output className="text-sm text-muted-foreground">{t.itemMissing}</output>
       <div>
         <Link
-          className="primary"
+          className={buttonVariants({ variant: "primary" })}
           to={"/fridges/" + encodeURIComponent(fridgeId)}
         >
           <ArrowLeft size={18} aria-hidden="true" />
           {th ? "กลับไปหน้ารายการอาหาร" : "Back to food list"}
         </Link>
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -51,18 +68,23 @@ export function FoodDetailHeader({
   const th = language === "th";
   return (
     <>
-      <div className="page-head">
-        <div className="page-head-copy">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-2">
           <Link
-            className="btn sm"
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" }),
+              "w-fit",
+            )}
             to={"/fridges/" + encodeURIComponent(fridgeId)}
           >
             <ArrowLeft size={16} aria-hidden="true" />
             {th ? "กลับ" : "Back"}
           </Link>
-          <h1>{foodName(food, language)}</h1>
+          <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            {foodName(food, language)}
+          </h1>
         </div>
-        <Badge variant="neutral">
+        <Badge variant="neutral" className="shrink-0">
           {CAT_EMOJIS[food.category] ?? "📦"}{" "}
           {categoryLabel(food.category, language) || "—"}
         </Badge>
@@ -76,9 +98,14 @@ export function FoodDetailHeader({
       {error && (
         <StatusAlert
           action={
-            <button type="button" className="btn sm" onClick={onDismissError}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onDismissError}
+            >
               {th ? "ปิด" : "Dismiss"}
-            </button>
+            </Button>
           }
         >
           {error}
@@ -109,10 +136,15 @@ export function FoodExpirySummary({
 
   return (
     <>
-      <div className={`d-exp ${status}`}>
-        <div>
-          <strong>{relText}</strong>
-          <p className="small">
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5",
+          expiryBannerTone(status),
+        )}
+      >
+        <div className="flex flex-col gap-0.5">
+          <strong className="text-base font-bold">{relText}</strong>
+          <p className="m-0 text-xs opacity-85">
             {t.expiry}: {expiryLabel(food.expiry, language)}
           </p>
         </div>
@@ -122,9 +154,13 @@ export function FoodExpirySummary({
       </div>
 
       {advice && (
-        <div className="subblock">
-          <h3>{th ? "คำแนะนำการเก็บรักษา" : "Storage tip"}</h3>
-          <p>{advice}</p>
+        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-muted/35 p-4">
+          <h3 className="m-0 text-sm font-semibold text-foreground">
+            {th ? "คำแนะนำการเก็บรักษา" : "Storage tip"}
+          </h3>
+          <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+            {advice}
+          </p>
         </div>
       )}
     </>

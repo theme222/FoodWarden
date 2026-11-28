@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/confirmation";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { foodName, words } from "@/i18n/words";
 import type { Food, Language } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
@@ -140,7 +142,7 @@ function FoodDetailEditor({
   }
 
   return (
-    <section className="food-detail panel">
+    <Card className="mx-auto flex w-full max-w-2xl flex-col gap-5">
       <FoodDetailHeader
         fridgeId={fridgeId}
         food={targetFood}
@@ -171,10 +173,10 @@ function FoodDetailEditor({
         language={language}
       />
 
-      <div className="form-actions">
-        <button
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Button
           type="button"
-          className="btn"
+          variant="outline"
           disabled={busy}
           onClick={() => {
             setEditing((prev) => !prev);
@@ -183,16 +185,16 @@ function FoodDetailEditor({
         >
           <Pencil size={17} aria-hidden="true" />
           {editing ? t.cancel : t.editFood}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="take-solid"
+          variant="take"
           disabled={busy}
           onClick={() => void removeItem()}
         >
           <Trash2 size={17} aria-hidden="true" />
           {t.deleteFood}
-        </button>
+        </Button>
       </div>
 
       {editing && (
@@ -203,6 +205,6 @@ function FoodDetailEditor({
           onSave={(event) => void saveEdit(event)}
         />
       )}
-    </section>
+    </Card>
   );
 }

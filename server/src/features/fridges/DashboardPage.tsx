@@ -2,7 +2,9 @@ import { ChevronRight, Network, RotateCcw } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { StatusAlert } from "@/components/status-alert";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { summarizeDeviceHealth } from "@/features/devices/device-health";
 import { FoodDetail } from "@/features/inventory/FoodDetail";
 import { Inventory } from "@/features/inventory/Inventory";
@@ -60,11 +62,11 @@ function DeviceHealthBar({
 }) {
   const th = language === "th";
   const deviceSummary = summarizeDeviceHealth(room.heartbeat ?? null, now);
-  const dotClass = deviceSummary.allOk
-    ? "ok"
+  const dotTone = deviceSummary.allOk
+    ? "bg-fresh"
     : deviceSummary.degradedNodeIds.length > 0
-      ? "warn"
-      : "";
+      ? "bg-soon"
+      : "bg-muted-foreground/45";
   const text = !room.heartbeat
     ? th
       ? "ยังไม่มีสถานะอุปกรณ์"
@@ -78,11 +80,25 @@ function DeviceHealthBar({
         : `Devices: ${deviceSummary.healthyCount}/3 online`;
 
   return (
-    <Link to={`${base}/devices`} className="devbar">
-      <span className={`dot ${dotClass}`} aria-hidden="true" />
-      <Network size={18} aria-hidden="true" />
-      <span className="devbar-text">{text}</span>
-      <ChevronRight size={16} aria-hidden="true" />
+    <Link
+      to={`${base}/devices`}
+      className="flex min-h-11 items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground no-underline shadow-xs transition-colors hover:border-border/80 hover:bg-muted/40"
+    >
+      <span
+        className={cn("size-2.5 shrink-0 rounded-full", dotTone)}
+        aria-hidden="true"
+      />
+      <Network
+        size={18}
+        className="shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <span className="min-w-0 flex-1 truncate">{text}</span>
+      <ChevronRight
+        size={16}
+        className="shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
     </Link>
   );
 }
@@ -112,10 +128,10 @@ export function Dashboard({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="page-head">
-        <div className="page-head-copy">
-          <h1>{hasMultipleFridges ? t.fridgeOverview : fridge.name}</h1>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          {hasMultipleFridges ? t.fridgeOverview : fridge.name}
+        </h1>
       </div>
 
       <TelemetryAlerts room={room} language={language} now={now} />
@@ -135,14 +151,15 @@ export function Dashboard({
       {room.errors.inventory && (
         <StatusAlert
           action={
-            <button
+            <Button
               type="button"
-              className="btn sm"
+              variant="outline"
+              size="sm"
               onClick={room.reloadInventory}
             >
               <RotateCcw size={15} aria-hidden="true" />
               {th ? "ลองใหม่" : "Retry"}
-            </button>
+            </Button>
           }
         >
           {th ? "อัปเดตรายการอาหารไม่ได้" : "Could not refresh inventory"}
@@ -182,20 +199,27 @@ export function ItemPage({
     return (
       <StatusAlert
         action={
-          <button
+          <Button
             type="button"
-            className="btn sm"
+            variant="outline"
+            size="sm"
             onClick={room.reloadInventory}
           >
             {language === "th" ? "ลองใหม่" : "Retry"}
-          </button>
+          </Button>
         }
       >
         {t.failed}
       </StatusAlert>
     );
   }
-  if (!room.inventory) return <output className="sub">{t.loading}</output>;
+  if (!room.inventory) {
+    return (
+      <output className="block text-sm text-muted-foreground">
+        {t.loading}
+      </output>
+    );
+  }
   return (
     <FoodDetail
       itemId={itemId}

@@ -34,7 +34,7 @@ export function FavoriteStar({
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       onPressedChange={onToggle}
-      className="size-11 min-w-0 rounded-md border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-none hover:bg-secondary disabled:opacity-50 data-pressed:bg-transparent data-pressed:text-leaf data-pressed:hover:bg-secondary"
+      className="size-11 min-w-0 rounded-lg border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-none hover:bg-secondary disabled:opacity-50 data-pressed:bg-transparent data-pressed:text-leaf data-pressed:hover:bg-secondary"
     >
       <Star
         size={18}

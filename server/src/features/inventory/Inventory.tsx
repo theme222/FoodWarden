@@ -119,8 +119,8 @@ function EmptyInventory({ view }: { view: InventoryView }) {
       : "Your fridge is empty";
 
   return (
-    <div className="empty-state">
-      <h3>{heading}</h3>
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card/60 px-4 py-10 text-center">
+      <h3 className="m-0 text-base font-semibold text-foreground">{heading}</h3>
       {filteredEmpty && (
         <Button type="button" variant="primary" onClick={resetFilters}>
           <RotateCcw size={17} aria-hidden="true" />
@@ -149,13 +149,13 @@ function InventoryContents({ view }: { view: InventoryView }) {
     <>
       {selecting && (
         <div>
-          <button
+          <Button
             type="button"
-            className="btn"
+            variant="outline"
             onClick={() => setSelected(new Set(visible.map((food) => food.id)))}
           >
             {th ? "เลือกอาหารที่แสดงทั้งหมด" : "Select all visible food"}
-          </button>
+          </Button>
         </div>
       )}
       {showShelves ? (
@@ -181,38 +181,42 @@ function InventorySelection({ view }: { view: InventoryView }) {
   if (!chosen.length || !selecting) return null;
   return (
     <section
-      className="selbar"
+      className="fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-md md:bottom-5"
       aria-label={th ? "จัดการอาหารที่เลือก" : "Selected food actions"}
     >
-      <strong className="cnt">
+      <strong className="px-1 text-sm font-semibold whitespace-nowrap text-foreground">
         {th ? `เลือก ${chosen.length} ชิ้น` : `${chosen.length} selected`}
       </strong>
-      <button
-        type="button"
-        className="btn lime sm"
-        disabled={busy}
-        onClick={() => {
-          setPatch({
-            name_th: "",
-            name_en: "",
-            estimated_expiry_date: "",
-            category: "",
-          });
-          setEditing(true);
-        }}
-      >
-        <Pencil size={16} aria-hidden="true" />
-        {th ? "แก้ไข" : "Edit"}
-      </button>
-      <button
-        type="button"
-        className="take-solid sm"
-        disabled={busy}
-        onClick={() => void remove()}
-      >
-        <Trash2 size={16} aria-hidden="true" />
-        {th ? "นำออก" : "Take out"}
-      </button>
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onClick={() => {
+            setPatch({
+              name_th: "",
+              name_en: "",
+              estimated_expiry_date: "",
+              category: "",
+            });
+            setEditing(true);
+          }}
+        >
+          <Pencil size={16} aria-hidden="true" />
+          {th ? "แก้ไข" : "Edit"}
+        </Button>
+        <Button
+          type="button"
+          variant="take"
+          size="sm"
+          disabled={busy}
+          onClick={() => void remove()}
+        >
+          <Trash2 size={16} aria-hidden="true" />
+          {th ? "นำออก" : "Take out"}
+        </Button>
+      </div>
     </section>
   );
 }
@@ -222,7 +226,7 @@ export function Inventory(props: Parameters<typeof useInventory>[0]) {
   return (
     <section
       id="inventory"
-      className="inv scroll-mt-20"
+      className="flex scroll-mt-20 flex-col gap-3"
       aria-labelledby="food-title"
     >
       <InventoryToolbar view={view} />

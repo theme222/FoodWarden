@@ -1,9 +1,47 @@
 import { Plus, Search, SlidersHorizontal, Square, Star } from "lucide-react";
 import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { categories, categoryLabel, words } from "@/i18n/words";
+import { cn } from "@/lib/utils";
 import type { InventoryFilter, InventorySort } from "./inventory-selectors";
 import type { InventoryView } from "./useInventory";
+
+function summaryToneClass(
+  key: InventoryFilter,
+  active: boolean,
+  hasItems: boolean,
+): string {
+  if (key === "all") {
+    return active
+      ? "border-primary/40 bg-primary/10 text-primary"
+      : "border-border bg-card text-foreground hover:bg-muted/50";
+  }
+  if (key === "fresh") {
+    if (active) return "border-fresh-border bg-fresh-surface text-fresh-ink";
+    return hasItems
+      ? "border-fresh-border/60 bg-fresh-surface/40 text-fresh-ink hover:bg-fresh-surface/70"
+      : "border-border bg-card text-muted-foreground hover:bg-muted/40";
+  }
+  if (key === "soon") {
+    if (active) return "border-soon-border bg-soon-surface text-soon-ink";
+    return hasItems
+      ? "border-soon-border/70 bg-soon-surface/40 text-soon-ink hover:bg-soon-surface/70"
+      : "border-border bg-card text-muted-foreground hover:bg-muted/40";
+  }
+  if (active) return "border-bad-border bg-bad-surface text-bad-ink";
+  return hasItems
+    ? "border-bad-border/70 bg-bad-surface/40 text-bad-ink hover:bg-bad-surface/70"
+    : "border-border bg-card text-muted-foreground hover:bg-muted/40";
+}
 
 function InventorySummary({ view }: { view: InventoryView }) {
   const { th, language, summaryCounts, filter, setFilter } = view;
@@ -15,19 +53,29 @@ function InventorySummary({ view }: { view: InventoryView }) {
   ];
 
   return (
-    <div className="inventory-summary">
-      {summary.map(([key, label, count]) => (
-        <button
-          type="button"
-          key={key}
-          className={`stock-stat stock-${key}${count > 0 ? "has-items" : ""}`}
-          aria-pressed={filter === key}
-          onClick={() => setFilter(key)}
-        >
-          <span>{label}</span>
-          <strong className="num">{count}</strong>
-        </button>
-      ))}
+    <div className="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-4 sm:gap-2.5 sm:overflow-visible sm:pb-0">
+      {summary.map(([key, label, count]) => {
+        const active = filter === key;
+        return (
+          <button
+            type="button"
+            key={key}
+            className={cn(
+              "flex min-h-11 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left whitespace-nowrap transition-colors sm:min-w-0 sm:px-3.5",
+              summaryToneClass(key, active, count > 0),
+            )}
+            aria-pressed={active}
+            onClick={() => setFilter(key)}
+          >
+            <span className="text-xs leading-tight font-medium whitespace-nowrap">
+              {label}
+            </span>
+            <strong className="text-sm leading-none font-bold tabular-nums sm:text-base">
+              {count}
+            </strong>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -45,63 +93,102 @@ function InventoryFilters({ view }: { view: InventoryView }) {
     favoritesOnly,
     setFavoritesOnly,
   } = view;
+  const sortLabels: Record<InventorySort, string> = {
+    expiry: th ? "หมดอายุก่อน → หลัง" : "Expired → fresh",
+    fresh: th ? "หมดอายุหลัง → ก่อน" : "Fresh → expired",
+    name: th ? "เรียงตามชื่อ" : "Name A–Z",
+  };
   return (
-    <div className="flex flex-col gap-2.5">
-      <label className="search-pill">
-        <Search size={19} aria-hidden="true" />
-        <span className="sr-only">{th ? "ค้นหาอาหาร" : "Search food"}</span>
+    <div className="flex flex-col gap-2">
+      <div className="relative flex items-center">
+        <Search
+          size={18}
+          className="pointer-events-none absolute left-3 text-muted-foreground"
+          aria-hidden="true"
+        />
         <Input
           type="search"
-          className="min-h-0 border-0 bg-transparent px-0 py-0 shadow-none focus-visible:outline-none"
+          aria-label={th ? "ค้นหาอาหาร" : "Search food"}
+          className="pl-9"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={th ? "ค้นหาอาหาร…" : "Search food…"}
         />
-      </label>
-      <div className="filters">
-        <label>
-          <span className="sr-only">{th ? "หมวดอาหาร" : "Food type"}</span>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select
+          value={category || "__all__"}
+          onValueChange={(next) =>
+            setCategory(next === "__all__" || !next ? "" : next)
+          }
+        >
+          <SelectTrigger
+            aria-label={th ? "หมวดอาหาร" : "Food type"}
+            className="w-auto min-w-[7.5rem] flex-1 sm:flex-none"
           >
-            <option value="">{th ? "ทุกหมวด" : "All types"}</option>
+            <SelectValue>
+              {category
+                ? categoryLabel(category, language)
+                : th
+                  ? "ทุกหมวด"
+                  : "All types"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">
+              {th ? "ทุกหมวด" : "All types"}
+            </SelectItem>
             {Object.keys(categories).map((value) => (
-              <option key={value} value={value}>
+              <SelectItem key={value} value={value}>
                 {categoryLabel(value, language)}
-              </option>
+              </SelectItem>
             ))}
-          </select>
-        </label>
+          </SelectContent>
+        </Select>
         <button
           type="button"
-          className="chip fav-chip"
+          className={cn(
+            "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors max-md:h-11",
+            favoritesOnly
+              ? "border-star-on bg-star-on/15 text-star-ink"
+              : "border-border bg-card text-foreground shadow-xs hover:bg-muted/50",
+          )}
           aria-pressed={favoritesOnly}
           onClick={() => setFavoritesOnly(!favoritesOnly)}
         >
           <Star
             size={16}
             fill={favoritesOnly ? "currentColor" : "none"}
+            className={favoritesOnly ? "text-star-on" : "text-muted-foreground"}
             aria-hidden="true"
           />
           {th ? "ของโปรด" : "Favorites"}
         </button>
-        <label className="flex items-center gap-1.5">
-          <SlidersHorizontal size={17} aria-hidden="true" />
-          <span className="sr-only">{th ? "เรียงลำดับ" : "Sort"}</span>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as InventorySort)}
+        <Select
+          value={sort}
+          onValueChange={(next) => {
+            if (next) setSort(next as InventorySort);
+          }}
+        >
+          <SelectTrigger
+            aria-label={th ? "เรียงลำดับ" : "Sort"}
+            className="w-auto min-w-[9rem] flex-1 sm:flex-none"
           >
-            <option value="expiry">
-              {th ? "หมดอายุก่อน → หลัง" : "Expired → fresh"}
-            </option>
-            <option value="fresh">
-              {th ? "หมดอายุหลัง → ก่อน" : "Fresh → expired"}
-            </option>
-            <option value="name">{th ? "เรียงตามชื่อ" : "Name A–Z"}</option>
-          </select>
-        </label>
+            <span className="flex items-center gap-1.5 truncate">
+              <SlidersHorizontal
+                size={15}
+                className="shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <SelectValue>{sortLabels[sort]}</SelectValue>
+            </span>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="expiry">{sortLabels.expiry}</SelectItem>
+            <SelectItem value="fresh">{sortLabels.fresh}</SelectItem>
+            <SelectItem value="name">{sortLabels.name}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
     </div>
   );
@@ -124,28 +211,30 @@ export function InventoryToolbar({ view }: { view: InventoryView }) {
   );
   return (
     <>
-      <div className="page-head">
-        <div className="page-head-copy">
-          <h2 id="food-title" tabIndex={-1} className="inv-title">
-            {th ? "อาหารในตู้เย็น" : "Food in the fridge"}
-          </h2>
-        </div>
-        <div className="inv-acts">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <h2
+          id="food-title"
+          tabIndex={-1}
+          className="m-0 text-lg font-bold tracking-tight text-foreground outline-none"
+        >
+          {th ? "อาหารในตู้เย็น" : "Food in the fridge"}
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
           {items.length > 0 && (
-            <button
+            <Button
               type="button"
-              className="btn"
+              variant="outline"
               onClick={() => {
                 setSelecting(!selecting);
                 setSelected(new Set());
               }}
             >
-              {!selecting && <Square size={18} aria-hidden="true" />}
+              {!selecting && <Square size={17} aria-hidden="true" />}
               {selecting ? (th ? "เสร็จ" : "Done") : th ? "เลือก" : "Select"}
-            </button>
+            </Button>
           )}
           <Link
-            className="primary"
+            className={buttonVariants({ variant: "primary" })}
             to={`/fridges/${encodeURIComponent(fridgeId)}/food/add`}
           >
             <Plus size={18} aria-hidden="true" />
@@ -160,16 +249,24 @@ export function InventoryToolbar({ view }: { view: InventoryView }) {
         </>
       ) : (
         (favoritesOnly || hasSavedFavorites) && (
-          <div className="filters">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              className="chip fav-chip"
+              className={cn(
+                "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors max-md:h-11",
+                favoritesOnly
+                  ? "border-star-on bg-star-on/15 text-star-ink"
+                  : "border-border bg-card text-foreground shadow-xs hover:bg-muted/50",
+              )}
               aria-pressed={favoritesOnly}
               onClick={() => setFavoritesOnly(!favoritesOnly)}
             >
               <Star
                 size={16}
                 fill={favoritesOnly ? "currentColor" : "none"}
+                className={
+                  favoritesOnly ? "text-star-on" : "text-muted-foreground"
+                }
                 aria-hidden="true"
               />
               {th ? "ของโปรด" : "Favorites"}

@@ -108,5 +108,5 @@ test("Metrics collapsed mobile strip surfaces VOC and door alerts even when temp
   const toggle = screen.getByRole("button", {
     name: /4\.2 °C · Possible spoilage · Last door event: Alert/,
   });
-  expect(toggle.className).toContain("sensor-toggle-alert");
+  expect(toggle.dataset.alert).toBe("true");
 });

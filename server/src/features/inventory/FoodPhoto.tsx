@@ -19,7 +19,7 @@ export function FoodPhoto({
 
   if (!food.hasPhoto || failed) {
     return (
-      <div className="d-photo">
+      <div className="grid min-h-44 place-items-center rounded-xl border border-border bg-muted/40 p-6">
         <div className="flex flex-col items-center gap-2 text-center">
           <span
             className="grid size-16 place-items-center rounded-full bg-card text-3xl shadow-xs"
@@ -27,15 +27,15 @@ export function FoodPhoto({
           >
             {emoji}
           </span>
-          <p className="sub">{t.noPhoto}</p>
+          <p className="m-0 text-sm text-muted-foreground">{t.noPhoto}</p>
         </div>
       </div>
     );
   }
   return (
-    <div className="d-photo">
+    <div className="overflow-hidden rounded-xl border border-border bg-muted/30">
       <img
-        className="food-photo"
+        className="max-h-72 w-full object-contain"
         src={
           inventoryEndpoint(fridgeId) +
           "/" +
