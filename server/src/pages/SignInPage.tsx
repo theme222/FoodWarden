@@ -41,8 +41,7 @@ export function SignInPanel({
 
   const heroTitle = th ? (
     <>
-      รู้ทันของในตู้เย็น{" "}
-      <span className="inline-block">ก่อนหมดอายุ</span>
+      รู้ทันของในตู้เย็น <span className="inline-block">ก่อนหมดอายุ</span>
     </>
   ) : (
     "Know what’s fresh before it spoils"

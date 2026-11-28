@@ -170,7 +170,13 @@ function FridgeSchematic({
             strokeDasharray="3 4"
             strokeWidth="2"
           />
-          <text x="6" y="151" fontSize="13.5" fontWeight="700" fill="var(--ink)">
+          <text
+            x="6"
+            y="151"
+            fontSize="13.5"
+            fontWeight="700"
+            fill="var(--ink)"
+          >
             F0 Sensor
           </text>
           <text

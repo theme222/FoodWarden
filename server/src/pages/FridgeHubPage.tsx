@@ -124,13 +124,13 @@ export function FridgeHub({
                 <div className="fcard-stats">
                   <div className="stat">
                     <span className="k">{t.temperature}</span>
-                    <span className={`v${warm ? " bad" : ""}`}>
+                    <span className={`v${warm ? "bad" : ""}`}>
                       {temp === null ? "—" : `${temp.toFixed(1)} °C`}
                     </span>
                   </div>
                   <div className="stat">
                     <span className="k">{t.voc}</span>
-                    <span className={`v${spoil ? " warn" : ""}`}>
+                    <span className={`v${spoil ? "warn" : ""}`}>
                       {voc === null
                         ? "—"
                         : spoil
@@ -153,7 +153,7 @@ export function FridgeHub({
                       {th ? "ใกล้หมดอายุ (3 วัน)" : "Expiring (3d)"}
                     </span>
                     <span
-                      className={`v${fridge.expiringSoonCount ? " warn" : ""}`}
+                      className={`v${fridge.expiringSoonCount ? "warn" : ""}`}
                     >
                       {fridge.expiringSoonCount ?? "—"}
                     </span>

@@ -284,9 +284,7 @@ function ActivityResults({
       )}
       {state.isLoading && (
         <div className="grid gap-2">
-          <output className="sr-only">
-            {th ? "กำลังโหลด…" : "Loading…"}
-          </output>
+          <output className="sr-only">{th ? "กำลังโหลด…" : "Loading…"}</output>
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />

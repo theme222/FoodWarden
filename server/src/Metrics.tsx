@@ -1,10 +1,4 @@
-import {
-  ChevronDown,
-  DoorClosed,
-  Sun,
-  Thermometer,
-  Wind,
-} from "lucide-react";
+import { ChevronDown, DoorClosed, Sun, Thermometer, Wind } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ReadingTime } from "./components/reading-time";
@@ -96,7 +90,11 @@ export function Metrics({
             {latest ? (
               <>
                 {isStale && `${t.lastUpdated} · `}
-                <ReadingTime timeS={latest.timeS} now={now} language={language} />
+                <ReadingTime
+                  timeS={latest.timeS}
+                  now={now}
+                  language={language}
+                />
               </>
             ) : failed ? (
               t.failed

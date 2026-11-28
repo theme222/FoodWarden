@@ -21,7 +21,7 @@ export function SegmentedControl<T extends string>({
   className?: string;
 }) {
   return (
-    <fieldset className={cn("seg-control border-0 m-0", className)}>
+    <fieldset className={cn("seg-control m-0 border-0", className)}>
       <legend className="sr-only">{ariaLabel}</legend>
       {options.map((option) => {
         const active = option.value === value;

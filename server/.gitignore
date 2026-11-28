@@ -38,13 +38,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Finder (MacOS) folder config
 .DS_Store
 
-# local AI agent skills & instructions
-.agents/
-AGENTS.md
-PSTACK.md
-SKILLS.md
-skills-lock.json
-
 # Cloudflare Wrangler local state
 .wrangler/
 .dev.vars
@@ -53,6 +46,3 @@ skills-lock.json
 
 # Generated local diagnostics
 .reports/
-
-# Local Deepsec workspace
-.deepsec/

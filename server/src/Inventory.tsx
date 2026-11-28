@@ -326,7 +326,7 @@ function InventorySummary({ view }: { view: InventoryView }) {
         <button
           type="button"
           key={key}
-          className={`stock-stat stock-${key}${count > 0 ? " has-items" : ""}`}
+          className={`stock-stat stock-${key}${count > 0 ? "has-items" : ""}`}
           aria-pressed={filter === key}
           onClick={() => setFilter(key)}
         >
@@ -389,22 +389,24 @@ function InventoryToolbar({ view }: { view: InventoryView }) {
           <InventorySummary view={view} />
           <InventoryFilters view={view} />
         </>
-      ) : (favoritesOnly || hasSavedFavorites) && (
-        <div className="filters">
-          <button
-            type="button"
-            className="chip fav-chip"
-            aria-pressed={favoritesOnly}
-            onClick={() => setFavoritesOnly(!favoritesOnly)}
-          >
-            <Star
-              size={16}
-              fill={favoritesOnly ? "currentColor" : "none"}
-              aria-hidden="true"
-            />
-            {th ? "ของโปรด" : "Favorites"}
-          </button>
-        </div>
+      ) : (
+        (favoritesOnly || hasSavedFavorites) && (
+          <div className="filters">
+            <button
+              type="button"
+              className="chip fav-chip"
+              aria-pressed={favoritesOnly}
+              onClick={() => setFavoritesOnly(!favoritesOnly)}
+            >
+              <Star
+                size={16}
+                fill={favoritesOnly ? "currentColor" : "none"}
+                aria-hidden="true"
+              />
+              {th ? "ของโปรด" : "Favorites"}
+            </button>
+          </div>
+        )
       )}
     </>
   );

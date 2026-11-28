@@ -221,15 +221,24 @@ function SensorPlot({
   return (
     <div className="sensor-series">
       <div className="flex items-center justify-between gap-2">
-        <h2>{metric === "voc" ? `${label} (VOC)` : `${label} (${series.unit})`}</h2>
+        <h2>
+          {metric === "voc" ? `${label} (VOC)` : `${label} (${series.unit})`}
+        </h2>
       </div>
       {valueCount > 0 ? (
         <ResponsiveContainer width="100%" height={height} minWidth={0}>
-          <AreaChart data={points} margin={{ right: 16, top: 14, bottom: 4, left: 0 }}>
+          <AreaChart
+            data={points}
+            margin={{ right: 16, top: 14, bottom: 4, left: 0 }}
+          >
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={series.color} stopOpacity={0.24} />
-                <stop offset="95%" stopColor={series.color} stopOpacity={0.01} />
+                <stop
+                  offset="95%"
+                  stopColor={series.color}
+                  stopOpacity={0.01}
+                />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
@@ -443,7 +452,8 @@ function ChartPlotPanel({
   onSelectTime: (timeS: number | null) => void;
 }) {
   const th = language === "th";
-  const resolvedIndex = selectedIndex === -1 ? points.length - 1 : selectedIndex;
+  const resolvedIndex =
+    selectedIndex === -1 ? points.length - 1 : selectedIndex;
   const pct =
     points.length > 1
       ? Math.round((resolvedIndex / (points.length - 1)) * 100)
@@ -724,9 +734,7 @@ function ChartContents({
       )}
       {state.isLoading && (
         <div className="grid gap-3">
-          <output className="sr-only">
-            {th ? "กำลังโหลด…" : "Loading…"}
-          </output>
+          <output className="sr-only">{th ? "กำลังโหลด…" : "Loading…"}</output>
           <Skeleton className="h-56 w-full" />
         </div>
       )}

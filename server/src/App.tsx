@@ -37,11 +37,6 @@ const FridgePage = lazy(() =>
     default: module.FridgePage,
   })),
 );
-const ComponentGalleryPage = lazy(() =>
-  import("./pages/ComponentGalleryPage").then((module) => ({
-    default: module.ComponentGalleryPage,
-  })),
-);
 
 function SignedIn({
   user,
@@ -240,16 +235,7 @@ export function App() {
               {t.failed}
             </StatusAlert>
           )}
-          {location.pathname === "/components" ? (
-            <Suspense fallback={<output className="sub">{t.loading}</output>}>
-              <ComponentGalleryPage
-                language={language}
-                colorTheme={colorTheme}
-                onLanguageChange={setLanguage}
-                onColorThemeChange={setColorTheme}
-              />
-            </Suspense>
-          ) : auth.error && !auth.data ? null : user === undefined ? (
+          {auth.error && !auth.data ? null : user === undefined ? (
             <div className="grid gap-3">
               <output className="sr-only">{t.loading}</output>
               <Skeleton className="h-10 w-48" />

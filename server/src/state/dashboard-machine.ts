@@ -127,11 +127,7 @@ export function relativeExpiryText(
     return th ? `อีก ${months} เดือน` : `In ${months} months`;
   }
   const years = Math.max(1, Math.round(days / 365));
-  return th
-    ? `อีก ${years} ปี`
-    : years === 1
-      ? "In 1 year"
-      : `In ${years} years`;
+  return th ? `อีก ${years} ปี` : years === 1 ? "In 1 year" : `In ${years} years`;
 }
 
 export function foodIdentityKey(

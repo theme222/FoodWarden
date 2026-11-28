@@ -2,10 +2,10 @@
 @import "@fontsource/lexend/500.css";
 @import "@fontsource/lexend/600.css";
 @import "@fontsource/lexend/700.css";
-@import "@fontsource/k2d/400.css";
-@import "@fontsource/k2d/500.css";
-@import "@fontsource/k2d/600.css";
-@import "@fontsource/k2d/700.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/400.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/500.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/600.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/700.css";
 
 .num {
   font-variant-numeric: tabular-nums;
@@ -2410,8 +2410,8 @@ button:disabled {
   white-space: nowrap;
 }
 .chart-table-scroll [data-slot="table-container"] {
-  background:
-    linear-gradient(to left, rgba(24, 32, 21, 0.05), transparent 18px) right center / 18px 100% no-repeat;
+  background: linear-gradient(to left, rgba(24, 32, 21, 0.05), transparent 18px)
+    right center / 18px 100% no-repeat;
 }
 .history-readings {
   border-block-start: 1px solid var(--rule);
@@ -2466,9 +2466,7 @@ button:disabled {
     outline-offset: -2px;
   }
   .selbar {
-    bottom: calc(
-      var(--bnav-height) + 10px + env(safe-area-inset-bottom, 0px)
-    );
+    bottom: calc(var(--bnav-height) + 10px + env(safe-area-inset-bottom, 0px));
     border-radius: 8px;
   }
   .sensor-toggle {

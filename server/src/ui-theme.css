@@ -1,6 +1,7 @@
 @theme inline {
   --font-sans:
-    "Lexend", "K2D", system-ui, -apple-system, "Segoe UI", sans-serif;
+    "Lexend", "IBM Plex Sans Thai Looped", system-ui, -apple-system, "Segoe UI",
+    sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-background: var(--background);

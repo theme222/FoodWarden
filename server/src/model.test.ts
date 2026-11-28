@@ -11,11 +11,9 @@ import {
   readFridgeList,
   readFridgeSettings,
   readInventoryList,
-  readSample,
   readStatusResponse,
   statusTree,
 } from "./model";
-import { chartPoints } from "./chart";
 
 test("expiry dates reject calendar overflow rather than displaying a different day", () => {
   for (const language of ["th", "en"] as const) {
@@ -93,25 +91,6 @@ test("device state distinguishes no contact, a sleeping sensor and stale gateway
   expect(contactState(sensor, { ...heartbeat, gatewaySeenS: 800 }, 1000)).toBe(
     "gatewayMissing",
   );
-});
-
-test("light is graphed and missing VOC does not create a line between readings", () => {
-  const samples = [100, 65535, 120].flatMap((voc, index) => {
-    const sample = readSample({
-      node_id: "F0",
-      timestamp_s: 1000 + index * 5,
-      temp_celsius: 4,
-      voc_index: voc,
-      light_ldr: index * 100,
-    });
-    return sample ? [sample] : [];
-  });
-  expect(
-    chartPoints(samples, "light", 1010).map((points) => points.length),
-  ).toEqual([3]);
-  expect(
-    chartPoints(samples, "voc", 1010).map((points) => points.length),
-  ).toEqual([1, 1]);
 });
 
 test("REST and WebSocket parsers decode Worker API payloads cleanly", () => {

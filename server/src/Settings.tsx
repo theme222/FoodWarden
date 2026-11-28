@@ -343,7 +343,7 @@ function FamilySetupGuide({ view }: { view: SettingsView }) {
         {stepList.map((step) => (
           <li
             key={step.label}
-            className={`setup-step${step.done ? " done" : ""}`}
+            className={`setup-step${step.done ? "done" : ""}`}
           >
             {step.done ? (
               <CheckCircle2 size={18} aria-hidden="true" />

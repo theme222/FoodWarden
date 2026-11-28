@@ -14,7 +14,7 @@ Resource provisioning and software deployment remain subject to each Cloudflare 
 
 ## Open review findings
 
-The [Deepsec review](review/DEEPSEC-REVIEW.md) records the historical source baseline. The remediation changes membership writes, socket authorization, body limits, inference admission, photo reclamation, partial updates, status concurrency and durable LINE delivery. Production rollout requires the new migration and live verification; a successful dry run alone does not establish application security.
+The historical baseline audit led to hardening membership writes, socket authorization, body limits, inference admission, photo reclamation, partial updates, status concurrency and durable LINE delivery. Production rollout requires the new migration and live verification; a successful dry run alone does not establish application security.
 
 ## Required before usable deployment
 

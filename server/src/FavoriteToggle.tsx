@@ -1,4 +1,4 @@
-import { Toggle, ToggleIcon } from "@ui-sdk/react/toggle";
+import { Toggle } from "@base-ui/react/toggle";
 import { Star } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -32,9 +32,11 @@ export function FavoriteStar({
       onPressedChange={onToggle}
       className="size-11 min-w-0 rounded-md border-0 bg-transparent p-0 text-muted-foreground shadow-none transition-none hover:bg-secondary disabled:opacity-50 data-pressed:bg-transparent data-pressed:text-leaf data-pressed:hover:bg-secondary"
     >
-      <ToggleIcon data-variant="fill">
-        <Star size={18} fill={pressed ? "currentColor" : "none"} />
-      </ToggleIcon>
+      <Star
+        size={18}
+        fill={pressed ? "currentColor" : "none"}
+        aria-hidden="true"
+      />
     </Toggle>
   );
 }

@@ -628,10 +628,7 @@ function AddFoodPhotoField({
       )}
       <div className="form-actions">
         {([false, true] as const).map((camera) => (
-          <label
-            className="btn sm photo-label min-h-11"
-            key={String(camera)}
-          >
+          <label className="btn sm photo-label min-h-11" key={String(camera)}>
             {camera ? (
               <Camera size={16} aria-hidden="true" />
             ) : (
@@ -678,9 +675,9 @@ export function AddFood({
   const [category, setCategory] = useState("Other");
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [error, setError] = useState<"name" | "expiry" | "photo" | "save" | null>(
-    null,
-  );
+  const [error, setError] = useState<
+    "name" | "expiry" | "photo" | "save" | null
+  >(null);
   const [saving, setSaving] = useState(false);
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -790,7 +787,9 @@ export function AddFood({
               }}
               required
               aria-invalid={error === "name"}
-              aria-describedby={error === "name" ? "food-name-error" : undefined}
+              aria-describedby={
+                error === "name" ? "food-name-error" : undefined
+              }
               maxLength={100}
               autoComplete="off"
               placeholder={th ? "เช่น นมสด, ไข่ไก่" : "e.g. Milk, Eggs"}
@@ -819,7 +818,9 @@ export function AddFood({
               required
               aria-invalid={error === "expiry"}
               aria-describedby={
-                error === "expiry" ? "food-expiry-error expiry-help" : "expiry-help"
+                error === "expiry"
+                  ? "food-expiry-error expiry-help"
+                  : "expiry-help"
               }
             />
           </label>

@@ -14,7 +14,7 @@
     "../scripts/*.ts",
     "!workers/runtime.d.ts"
   ],
-  "ignoreDependencies": ["lefthook"],
+  "ignoreDependencies": ["lefthook", "tsrs"],
   "ignoreIssues": {
     "src/components/ui/**": ["exports", "types"]
   }

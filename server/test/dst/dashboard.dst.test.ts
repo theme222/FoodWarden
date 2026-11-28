@@ -242,30 +242,30 @@ test("DST helpers: theme parser, scrubber clamping, KPI verdicts, relative expir
   };
   expect(relativeExpiryText(todayFood, nowS, "en")).toBe("Expires today");
   expect(relativeExpiryText(todayFood, nowS, "th")).toBe("หมดอายุวันนี้");
-  expect(
-    relativeExpiryText({ expiry: "2026-12-13" }, nowS, "en"),
-  ).toBe("In 3 weeks");
-  expect(
-    relativeExpiryText({ expiry: "2026-12-13" }, nowS, "th"),
-  ).toBe("อีก 3 สัปดาห์");
-  expect(
-    relativeExpiryText({ expiry: "2027-02-23" }, nowS, "en"),
-  ).toBe("In 3 months");
-  expect(
-    relativeExpiryText({ expiry: "2027-02-23" }, nowS, "th"),
-  ).toBe("อีก 3 เดือน");
-  expect(
-    relativeExpiryText({ expiry: "2027-11-22" }, nowS, "en"),
-  ).toBe("In 1 year");
-  expect(
-    relativeExpiryText({ expiry: "2027-11-22" }, nowS, "th"),
-  ).toBe("อีก 1 ปี");
-  expect(
-    relativeExpiryText({ expiry: "2030-05-23" }, nowS, "en"),
-  ).toBe("In 4 years");
-  expect(
-    relativeExpiryText({ expiry: "2030-05-23" }, nowS, "th"),
-  ).toBe("อีก 4 ปี");
+  expect(relativeExpiryText({ expiry: "2026-12-13" }, nowS, "en")).toBe(
+    "In 3 weeks",
+  );
+  expect(relativeExpiryText({ expiry: "2026-12-13" }, nowS, "th")).toBe(
+    "อีก 3 สัปดาห์",
+  );
+  expect(relativeExpiryText({ expiry: "2027-02-23" }, nowS, "en")).toBe(
+    "In 3 months",
+  );
+  expect(relativeExpiryText({ expiry: "2027-02-23" }, nowS, "th")).toBe(
+    "อีก 3 เดือน",
+  );
+  expect(relativeExpiryText({ expiry: "2027-11-22" }, nowS, "en")).toBe(
+    "In 1 year",
+  );
+  expect(relativeExpiryText({ expiry: "2027-11-22" }, nowS, "th")).toBe(
+    "อีก 1 ปี",
+  );
+  expect(relativeExpiryText({ expiry: "2030-05-23" }, nowS, "en")).toBe(
+    "In 4 years",
+  );
+  expect(relativeExpiryText({ expiry: "2030-05-23" }, nowS, "th")).toBe(
+    "อีก 4 ปี",
+  );
 
   const key = foodIdentityKey("นม", "Milk", "Dairy");
   expect(key).toBe(foodIdentityKey(" นม ", "milk", "dairy"));
