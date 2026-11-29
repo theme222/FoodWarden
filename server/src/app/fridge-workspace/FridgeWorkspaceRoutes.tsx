@@ -139,7 +139,12 @@ export function FridgeWorkspaceRoutes({
         element={
           isOwner ? (
             <Suspense fallback={<output>{t.loading}</output>}>
-              <GatewaySimulatorPage fridgeId={fridge.id} language={language} />
+              <GatewaySimulatorPage
+                fridgeId={fridge.id}
+                fridgeName={fridge.name}
+                room={room}
+                language={language}
+              />
             </Suspense>
           ) : (
             <Navigate to={base} replace />

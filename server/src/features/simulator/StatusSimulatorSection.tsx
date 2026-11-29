@@ -1,91 +1,15 @@
 import { useId, useState, type FormEvent } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NodeStatusCard } from "./NodeStatusCard";
 import {
   parseOptionalNumber,
   resolveNodeLastSeen,
   type NodeStatusMode,
 } from "./simulator-helpers";
 import type { SimulatorSender } from "./useSimulatorSender";
-
-function NodeHeartbeatFields({
-  idPrefix,
-  idLabel,
-  modeLabel,
-  fallbackId,
-  midMode,
-  midLabel,
-  id,
-  mode,
-  offset,
-  th,
-  onIdChange,
-  onModeChange,
-  onOffsetChange,
-}: {
-  idPrefix: string;
-  idLabel: string;
-  modeLabel: string;
-  fallbackId: string;
-  midMode: "5m_ago" | "10m_ago";
-  midLabel: string;
-  id: string;
-  mode: NodeStatusMode;
-  offset: string;
-  th: boolean;
-  onIdChange: (value: string) => void;
-  onModeChange: (value: NodeStatusMode) => void;
-  onOffsetChange: (value: string) => void;
-}) {
-  return (
-    <>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${idPrefix}-id`}>{idLabel}</Label>
-        <Input
-          id={`${idPrefix}-id`}
-          value={id}
-          onChange={(e) => onIdChange(e.target.value)}
-          required
-          maxLength={128}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${idPrefix}-mode`}>{modeLabel}</Label>
-        <select
-          id={`${idPrefix}-mode`}
-          className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11"
-          value={mode}
-          onChange={(e) => onModeChange(e.target.value as NodeStatusMode)}
-        >
-          <option value="now">{th ? "ตอนนี้ (now)" : "Now"}</option>
-          <option value={midMode}>{midLabel}</option>
-          <option value="2h_ago">
-            {th ? "2 ชม.ก่อน / stale (-7200s)" : "2h ago / stale (-7200s)"}
-          </option>
-          <option value="null">null ({th ? "ไม่พบ" : "unreported"})</option>
-          <option value="custom">
-            {th ? "กำหนด offset (วินาที)" : "Custom offset (sec)"}
-          </option>
-        </select>
-      </div>
-      {mode === "custom" && (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${idPrefix}-offset`}>
-            {id || fallbackId} offset (sec)
-          </Label>
-          <Input
-            id={`${idPrefix}-offset`}
-            type="number"
-            step="1"
-            value={offset}
-            onChange={(e) => onOffsetChange(e.target.value)}
-          />
-        </div>
-      )}
-    </>
-  );
-}
 
 export function StatusSimulatorSection({
   sender,
@@ -111,14 +35,14 @@ export function StatusSimulatorSection({
     const parsedC0Offset = parseOptionalNumber(c0Offset);
     const f0Last = resolveNodeLastSeen(f0Mode, f0Offset, nowS);
     const d0Last = resolveNodeLastSeen(d0Mode, d0Offset, nowS);
-    const invalidMain =
+    if (
       parsedC0Offset === null ||
       parsedC0Offset === "invalid" ||
       !f0Id.trim() ||
       f0Last === "invalid" ||
       !d0Id.trim() ||
-      d0Last === "invalid";
-    if (invalidMain) {
+      d0Last === "invalid"
+    ) {
       sender.reportInvalid(
         th ? "ค่าสถานะโหนดไม่ถูกต้อง" : "Invalid node status values.",
       );
@@ -153,7 +77,7 @@ export function StatusSimulatorSection({
 
   return (
     <section
-      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/80 bg-muted/35 p-4"
+      className="flex min-w-0 flex-col gap-3"
       aria-labelledby="sim-status-title"
     >
       <h3
@@ -161,71 +85,152 @@ export function StatusSimulatorSection({
         className="m-0 text-sm font-bold text-foreground"
       >
         {th
-          ? "3. สถานะออนไลน์อุปกรณ์ (Node Heartbeat Status)"
-          : "3. Node Online Heartbeat Status"}
+          ? "จำลองสถานะออนไลน์อุปกรณ์ (Heartbeat)"
+          : "Node Online Heartbeat Status"}
       </h3>
+      <div className="flex flex-wrap gap-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setC0Offset("0");
+            setF0Mode("now");
+            setD0Mode("now");
+          }}
+        >
+          {th ? "ออนไลน์ครบทุกตัว" : "All online"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setC0Offset("0");
+            setF0Mode("2h_ago");
+            setD0Mode("now");
+          }}
+        >
+          {th ? "เซนเซอร์ F0 หลุด" : "F0 offline"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setC0Offset("0");
+            setF0Mode("now");
+            setD0Mode("2h_ago");
+          }}
+        >
+          {th ? "ประตู D0 หลุด" : "D0 offline"}
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setC0Offset("-300");
+            setF0Mode("now");
+            setD0Mode("now");
+          }}
+        >
+          {th ? "เกตเวย์ C0 หลุด" : "Gateway C0 offline"}
+        </Button>
+      </div>
+
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => void submit(event)}
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-c0`}>Gateway C0 offset (sec)</Label>
+        <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-card p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label htmlFor={`${formId}-c0`} className="font-bold">
+              Gateway C0 (Pi-top [4])
+            </Label>
+            <Badge variant={Number(c0Offset) < -180 ? "destructive" : "fresh"}>
+              {Number(c0Offset) < -180
+                ? th
+                  ? "ขาดการติดต่อ (>3 นาที)"
+                  : "Stale (>3m)"
+                : th
+                  ? "ออนไลน์"
+                  : "Online"}
+            </Badge>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { val: "0", label: th ? "ตอนนี้ (0s)" : "Now (0s)" },
+              {
+                val: "-300",
+                label: th ? "ขาดติดต่อ (-5 นาที)" : "Stale (-5m)",
+              },
+            ].map((item) => (
+              <Button
+                key={item.val}
+                type="button"
+                size="sm"
+                variant={c0Offset === item.val ? "primary" : "outline"}
+                onClick={() => setC0Offset(item.val)}
+              >
+                {item.label}
+              </Button>
+            ))}
             <Input
               id={`${formId}-c0`}
               type="number"
               step="1"
               value={c0Offset}
               onChange={(e) => setC0Offset(e.target.value)}
+              className="w-28 tabular-nums"
             />
           </div>
-          <NodeHeartbeatFields
-            idPrefix={`${formId}-f0`}
-            idLabel={th ? "รหัสโหนดเซนเซอร์ตู้เย็น" : "Sensor node ID"}
-            modeLabel={th ? "สถานะโหนดเซนเซอร์" : "Sensor last seen"}
-            fallbackId="F0"
-            midMode="5m_ago"
-            midLabel={th ? "5 นาทีก่อน (-300s)" : "5m ago (-300s)"}
-            id={f0Id}
-            mode={f0Mode}
-            offset={f0Offset}
-            th={th}
-            onIdChange={setF0Id}
-            onModeChange={setF0Mode}
-            onOffsetChange={setF0Offset}
-          />
-          <NodeHeartbeatFields
-            idPrefix={`${formId}-d0`}
-            idLabel={th ? "รหัสโหนดประตูปิดเอง" : "Door closer node ID"}
-            modeLabel={th ? "สถานะโหนดประตู" : "Door closer last seen"}
-            fallbackId="D0"
-            midMode="10m_ago"
-            midLabel={th ? "10 นาทีก่อน (-600s)" : "10m ago (-600s)"}
-            id={d0Id}
-            mode={d0Mode}
-            offset={d0Offset}
-            th={th}
-            onIdChange={setD0Id}
-            onModeChange={setD0Mode}
-            onOffsetChange={setD0Offset}
-          />
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-extra-id`}>
-              {th ? "โหนดเสริม (ไม่บังคับ)" : "Extra node ID (optional)"}
-            </Label>
-            <Input
-              id={`${formId}-extra-id`}
-              value={extraId}
-              onChange={(e) => setExtraId(e.target.value)}
-              placeholder="e.g. F1"
-              maxLength={128}
-            />
-          </div>
-          {extraId.trim() && (
+        </div>
+
+        <NodeStatusCard
+          idPrefix={`${formId}-f0`}
+          title={th ? "เซนเซอร์ตู้เย็น" : "Fridge Sensor"}
+          id={f0Id}
+          mode={f0Mode}
+          offset={f0Offset}
+          midMode="5m_ago"
+          midLabel={th ? "หลับ 5 นาที (-300s)" : "5m (-300s)"}
+          th={th}
+          onIdChange={setF0Id}
+          onModeChange={setF0Mode}
+          onOffsetChange={setF0Offset}
+        />
+        <NodeStatusCard
+          idPrefix={`${formId}-d0`}
+          title={th ? "ตัวปิดประตู" : "Door Closer"}
+          id={d0Id}
+          mode={d0Mode}
+          offset={d0Offset}
+          midMode="10m_ago"
+          midLabel={th ? "ช้า 10 นาที (-600s)" : "10m (-600s)"}
+          th={th}
+          onIdChange={setD0Id}
+          onModeChange={setD0Mode}
+          onOffsetChange={setD0Offset}
+        />
+
+        <details className="rounded-xl border border-border/80 bg-muted/30 p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+            {th ? "เพิ่มโหนดเสริม (ไม่บังคับ)" : "Optional extra node"}
+          </summary>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${formId}-extra-offset`}>
-                {extraId.trim()} offset (sec)
-              </Label>
+              <Label htmlFor={`${formId}-extra-id`}>node_id</Label>
+              <Input
+                id={`${formId}-extra-id`}
+                value={extraId}
+                onChange={(e) => setExtraId(e.target.value)}
+                placeholder="e.g. F1"
+                maxLength={128}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${formId}-extra-offset`}>offset (sec)</Label>
               <Input
                 id={`${formId}-extra-offset`}
                 type="number"
@@ -234,8 +239,9 @@ export function StatusSimulatorSection({
                 onChange={(e) => setExtraOffset(e.target.value)}
               />
             </div>
-          )}
-        </div>
+          </div>
+        </details>
+
         <div>
           <Button type="submit" variant="primary" disabled={sender.busy}>
             {th ? "ส่งสถานะอุปกรณ์ (Status)" : "Send Device Status"}

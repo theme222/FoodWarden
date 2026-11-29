@@ -12,6 +12,13 @@ export const DOOR_STATUSES = [
   "ABORTED",
 ] as const;
 
+export const DOOR_FAULT_STATUSES = new Set<string>([
+  "OBSTRUCTION_ERROR",
+  "TIMEOUT_ERROR",
+  "FAULT_LOCKOUT",
+  "CONTRADICTION_ERROR",
+]);
+
 export const RAW_ENDPOINTS = [
   "/api/telemetry",
   "/api/door_events",
@@ -25,6 +32,14 @@ export type RawEndpoint = (typeof RAW_ENDPOINTS)[number];
 export type NodeStatusMode =
   "now" | "5m_ago" | "10m_ago" | "2h_ago" | "null" | "custom";
 
+export interface TelemetrySamplePayload {
+  node_id: string;
+  timestamp_s: number;
+  temp_celsius: number | null;
+  voc_index: number | null;
+  light_ldr: number | null;
+}
+
 export function initialSimEnabled(): boolean {
   if (typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
@@ -37,10 +52,14 @@ export function initialSimEnabled(): boolean {
   }
 }
 
-export function defaultExpiryDate(): string {
-  return new Date(Date.now() + 3 * 86_400_000 + 7 * 3600_000)
+export function dateOffsetIso(daysOffset: number): string {
+  return new Date(Date.now() + daysOffset * 86_400_000 + 7 * 3600_000)
     .toISOString()
     .slice(0, 10);
+}
+
+export function defaultExpiryDate(): string {
+  return dateOffsetIso(3);
 }
 
 export function parseOptionalNumber(raw: string): number | null | "invalid" {
@@ -82,6 +101,47 @@ export function resolveNodeLastSeen(
       return Math.max(0, Math.round(nowS + offset));
     }
   }
+}
+
+/** 4 samples spanning 15 minutes (300s step <= 360s) to satisfy sustained LINE alert window. */
+export function buildSustainedTelemetryBatch(
+  nodeId: string,
+  temp: number | null,
+  voc: number | null,
+  light: number | null,
+  nowS: number,
+): TelemetrySamplePayload[] {
+  return [900, 600, 300, 0].map((backS) => ({
+    node_id: nodeId,
+    timestamp_s: Math.max(0, nowS - backS),
+    temp_celsius: temp,
+    voc_index: voc,
+    light_ldr: light,
+  }));
+}
+
+/** Smooth telemetry curve over the last `count * 300s` for rich chart demos. */
+export function buildHourlyTelemetryCurve(
+  nodeId: string,
+  temp: number | null,
+  voc: number | null,
+  light: number | null,
+  nowS: number,
+  count = 12,
+): TelemetrySamplePayload[] {
+  const samples: TelemetrySamplePayload[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const wave = i === 0 ? 0 : Math.sin(i * 0.85);
+    samples.push({
+      node_id: nodeId,
+      timestamp_s: Math.max(0, nowS - i * 300),
+      temp_celsius:
+        temp === null ? null : Number((temp + wave * 0.4).toFixed(1)),
+      voc_index: voc === null ? null : Math.max(0, Math.round(voc + wave * 12)),
+      light_ldr: light === null ? null : Math.max(0, Math.round(light)),
+    });
+  }
+  return samples;
 }
 
 export function sampleRawPayload(
@@ -152,6 +212,15 @@ export function sampleRawPayload(
     case "/api/inventory/checkout":
       return JSON.stringify({ item_id: "item_replace_me" }, null, 2);
   }
+}
+
+export function sampleSustainedTelemetryJson(): string {
+  const nowS = Math.floor(Date.now() / 1000);
+  return JSON.stringify(
+    { samples: buildSustainedTelemetryBatch("F0", 10.8, 320, 20, nowS) },
+    null,
+    2,
+  );
 }
 
 export function formatResponseBody(responseText: string): string {

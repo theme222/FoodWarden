@@ -3,8 +3,17 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { parseOptionalNumber, resolveTimestampS } from "./simulator-helpers";
+import {
+  buildHourlyTelemetryCurve,
+  buildSustainedTelemetryBatch,
+  parseOptionalNumber,
+  resolveTimestampS,
+} from "./simulator-helpers";
+import { telemetryPresets } from "./simulator-presets";
+import { TelemetryMetricControl } from "./TelemetryMetricControl";
 import type { SimulatorSender } from "./useSimulatorSender";
+
+type SendMode = "single" | "sustained" | "curve";
 
 export function TelemetrySimulatorSection({
   sender,
@@ -18,14 +27,9 @@ export function TelemetrySimulatorSection({
   const [temp, setTemp] = useState("4.2");
   const [voc, setVoc] = useState("95");
   const [light, setLight] = useState("20");
+  const [sendMode, setSendMode] = useState<SendMode>("single");
   const [timestampRaw, setTimestampRaw] = useState("");
   const [bypassCooldown, setBypassCooldown] = useState(false);
-
-  function applyPreset(tVal: string, vVal: string, lVal: string) {
-    setTemp(tVal);
-    setVoc(vVal);
-    setLight(lVal);
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,28 +51,57 @@ export function TelemetrySimulatorSection({
       );
       return;
     }
+    const samples =
+      sendMode === "sustained"
+        ? buildSustainedTelemetryBatch(
+            trimmedNode,
+            parsedTemp,
+            parsedVoc,
+            parsedLight,
+            ts,
+          )
+        : sendMode === "curve"
+          ? buildHourlyTelemetryCurve(
+              trimmedNode,
+              parsedTemp,
+              parsedVoc,
+              parsedLight,
+              ts,
+            )
+          : [
+              {
+                node_id: trimmedNode,
+                timestamp_s: ts,
+                temp_celsius: parsedTemp,
+                voc_index: parsedVoc,
+                light_ldr: parsedLight,
+              },
+            ];
     const endpoint = `/api/telemetry${bypassCooldown ? "?bypass_cooldown=1" : ""}`;
-    await sender.send(endpoint, {
-      samples: [
-        {
-          node_id: trimmedNode,
-          timestamp_s: ts,
-          temp_celsius: parsedTemp,
-          voc_index: parsedVoc,
-          light_ldr: parsedLight,
-        },
-      ],
-    });
+    await sender.send(endpoint, { samples });
   }
 
+  const presets = telemetryPresets(th);
+  const parsedT = parseOptionalNumber(temp);
+  const parsedV = parseOptionalNumber(voc);
+  const parsedL = parseOptionalNumber(light);
   const bypassId = `${formId}-bypass`;
   const bypassLabel = th
     ? "ข้าม Cooldown แจ้งเตือน LINE (เฉพาะ dev + สิทธิ์ owner)"
     : "Bypass LINE alert cooldown (dev only, owner session)";
+  const modeOptions: Array<{ value: SendMode; th: string; en: string }> = [
+    { value: "single", th: "ส่ง 1 ค่าตอนนี้", en: "Single now" },
+    {
+      value: "sustained",
+      th: "ต่อเนื่อง 15 นาที (4 จุด · ยิง LINE)",
+      en: "15m sustained (4 pts · triggers LINE)",
+    },
+    { value: "curve", th: "เติมกราฟ 1 ชม. (12 จุด)", en: "1h curve (12 pts)" },
+  ];
 
   return (
     <section
-      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border/80 bg-muted/35 p-4"
+      className="flex min-w-0 flex-col gap-3"
       aria-labelledby="sim-telemetry-title"
     >
       <h3
@@ -76,134 +109,144 @@ export function TelemetrySimulatorSection({
         className="m-0 text-sm font-bold text-foreground"
       >
         {th
-          ? "1. ค่าเซนเซอร์ (Telemetry: กราฟ + แจ้งเตือนร้อน/VOC)"
-          : "1. Sensor Telemetry (Charts + Heat/VOC Alerts)"}
+          ? "จำลองค่าเซนเซอร์ (อุณหภูมิ · คุณภาพอากาศ · แสง)"
+          : "Sensor Telemetry (Temperature · VOC · Light)"}
       </h3>
-      <div className="flex min-w-0 flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-11 max-w-full shrink py-2 text-left whitespace-normal sm:min-h-9"
-          onClick={() => applyPreset("4.0", "80", "20")}
-          disabled={sender.busy}
-        >
-          {th
-            ? "ปกติ (4.0°C · VOC 80 · LDR 20)"
-            : "Normal (4.0°C · VOC 80 · LDR 20)"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-11 max-w-full shrink py-2 text-left whitespace-normal sm:min-h-9"
-          onClick={() => applyPreset("10.5", "95", "20")}
-          disabled={sender.busy}
-        >
-          {th
-            ? "🔥 ตู้เย็นร้อน (10.5°C · แจ้งเตือน LINE)"
-            : "🔥 Warm Fridge (10.5°C · LINE Alert)"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-11 max-w-full shrink py-2 text-left whitespace-normal sm:min-h-9"
-          onClick={() => applyPreset("4.5", "320", "20")}
-          disabled={sender.busy}
-        >
-          {th
-            ? "🧪 VOC สูง/อาหารเสีย (VOC 320 · แจ้งเตือน LINE)"
-            : "🧪 High VOC / Spoilage (VOC 320 · LINE Alert)"}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-auto min-h-11 max-w-full shrink py-2 text-left whitespace-normal sm:min-h-9"
-          onClick={() => applyPreset("11.2", "350", "85")}
-          disabled={sender.busy}
-        >
-          {th
-            ? "🔥+🧪 ร้อน + VOC สูง (11.2°C · VOC 350)"
-            : "🔥+🧪 Warm + High VOC (11.2°C · VOC 350)"}
-        </Button>
+      <div className="flex flex-wrap gap-1.5">
+        {presets.map((preset) => (
+          <Button
+            key={preset.label}
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={sender.busy}
+            onClick={() => {
+              setTemp(preset.t);
+              setVoc(preset.v);
+              setLight(preset.l);
+            }}
+          >
+            {preset.label}
+          </Button>
+        ))}
       </div>
+
       <form
+        noValidate
         className="flex flex-col gap-3"
         onSubmit={(event) => void submit(event)}
       >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-node`}>node_id</Label>
-            <Input
-              id={`${formId}-node`}
-              value={nodeId}
-              onChange={(e) => setNodeId(e.target.value)}
-              required
-              maxLength={128}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-temp`}>
-              temp_celsius ({th ? "เว้นว่าง = null" : "blank = null"})
-            </Label>
-            <Input
-              id={`${formId}-temp`}
-              type="number"
-              step="any"
-              value={temp}
-              onChange={(e) => setTemp(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-voc`}>
-              voc_index ({th ? "≥250 แจ้งเตือน" : "≥250 alerts"})
-            </Label>
-            <Input
-              id={`${formId}-voc`}
-              type="number"
-              step="any"
-              value={voc}
-              onChange={(e) => setVoc(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-light`}>light_ldr</Label>
-            <Input
-              id={`${formId}-light`}
-              type="number"
-              step="any"
-              value={light}
-              onChange={(e) => setLight(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1">
-            <Label htmlFor={`${formId}-ts`}>
-              timestamp_s ({th ? "เว้นว่าง = ตอนนี้" : "blank = now"})
-            </Label>
-            <Input
-              id={`${formId}-ts`}
-              type="number"
-              step="1"
-              value={timestampRaw}
-              onChange={(e) => setTimestampRaw(e.target.value)}
-              placeholder={th ? "ค่าว่าง = เวลาปัจจุบัน" : "Blank = now"}
-            />
+        <TelemetryMetricControl
+          id={`${formId}-temp`}
+          label={th ? "อุณหภูมิ" : "Temperature"}
+          unit="°C"
+          value={temp}
+          min={-5}
+          max={25}
+          step={0.5}
+          sliderFallback={4.2}
+          alert={typeof parsedT === "number" && parsedT > 8}
+          alertLabel={th ? "เกิน 8°C (เตือนร้อน)" : "> 8°C (Warm alert)"}
+          okLabel={th ? "เย็นปกติ" : "Normal"}
+          th={th}
+          onChange={setTemp}
+        />
+        <TelemetryMetricControl
+          id={`${formId}-voc`}
+          label={th ? "คุณภาพอากาศ" : "Air Quality"}
+          unit="VOC"
+          value={voc}
+          min={0}
+          max={500}
+          step={5}
+          sliderFallback={95}
+          alert={typeof parsedV === "number" && parsedV >= 250}
+          alertLabel={th ? "≥ 250 (เตือนเสีย)" : "≥ 250 (Spoil alert)"}
+          okLabel={th ? "อากาศปกติ" : "Normal"}
+          th={th}
+          onChange={setVoc}
+        />
+        <TelemetryMetricControl
+          id={`${formId}-light`}
+          label={th ? "แสงในตู้เย็น" : "Light LDR"}
+          unit="LDR"
+          value={light}
+          min={0}
+          max={1600}
+          step={10}
+          sliderFallback={20}
+          alert={typeof parsedL === "number" && parsedL > 200}
+          alertLabel={th ? "> 200 (ประตูเปิด)" : "> 200 (Door open)"}
+          okLabel={th ? "ภายในมืด" : "Dark inside"}
+          th={th}
+          onChange={setLight}
+        />
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-semibold text-muted-foreground">
+            {th ? "รูปแบบการส่งข้อมูล" : "Batch send mode"}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {modeOptions.map((option) => (
+              <Button
+                key={option.value}
+                type="button"
+                size="sm"
+                variant={sendMode === option.value ? "primary" : "outline"}
+                aria-pressed={sendMode === option.value}
+                onClick={() => setSendMode(option.value)}
+              >
+                {th ? option.th : option.en}
+              </Button>
+            ))}
           </div>
         </div>
-        <label
-          htmlFor={bypassId}
-          className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-foreground"
-        >
-          <Checkbox
-            id={bypassId}
-            aria-label={bypassLabel}
-            checked={bypassCooldown}
-            onCheckedChange={(next) => setBypassCooldown(Boolean(next))}
-          />
-          <span className="leading-snug">{bypassLabel}</span>
-        </label>
+
+        <details className="rounded-xl border border-border/80 bg-muted/30 p-3">
+          <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+            {th
+              ? "ตั้งค่าขั้นสูง (node_id, timestamp, bypass cooldown)"
+              : "Advanced options (node_id, timestamp, bypass cooldown)"}
+          </summary>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${formId}-node`}>node_id</Label>
+              <Input
+                id={`${formId}-node`}
+                value={nodeId}
+                onChange={(e) => setNodeId(e.target.value)}
+                required
+                maxLength={128}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={`${formId}-ts`}>
+                timestamp_s ({th ? "เว้นว่าง = ตอนนี้" : "blank = now"})
+              </Label>
+              <Input
+                id={`${formId}-ts`}
+                type="number"
+                step="1"
+                value={timestampRaw}
+                onChange={(e) => setTimestampRaw(e.target.value)}
+                placeholder={th ? "ค่าว่าง = เวลาปัจจุบัน" : "Blank = now"}
+              />
+            </div>
+          </div>
+          <label
+            htmlFor={bypassId}
+            className="mt-3 flex min-h-10 cursor-pointer items-center gap-2.5 text-sm text-foreground"
+          >
+            <Checkbox
+              id={bypassId}
+              aria-label={bypassLabel}
+              checked={bypassCooldown}
+              onCheckedChange={(next) => setBypassCooldown(Boolean(next))}
+            />
+            <span className="leading-snug">{bypassLabel}</span>
+          </label>
+        </details>
+
         <div>
           <Button type="submit" variant="primary" disabled={sender.busy}>
             {th ? "ส่งค่า Telemetry" : "Send Telemetry"}
