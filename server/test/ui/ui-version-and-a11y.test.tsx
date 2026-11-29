@@ -1,9 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import axe from "axe-core";
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { ThemeLanguagePicker } from "@/features/account/ThemeLanguagePicker";
+import { SignInPanel } from "@/features/auth/SignInPage";
+import { FridgeSchematic } from "@/features/devices/FridgeSchematic";
+import { summarizeDeviceHealth } from "@/features/devices/device-health";
 import { Metrics } from "@/features/monitoring/Metrics";
+import { GatewaySimulator } from "@/features/simulator/GatewaySimulator";
 import { StatusAlert } from "@/components/status-alert";
 import type { ColorTheme } from "@/lib/types";
 
@@ -109,4 +114,88 @@ test("Metrics collapsed mobile strip surfaces VOC and door alerts even when temp
     name: /4\.2 °C · Possible spoilage · Last door event: Alert/,
   });
   expect(toggle.dataset.alert).toBe("true");
+});
+
+test("core UI components pass automated axe-core WCAG accessibility checks", async () => {
+  const now = 1_800_000_000;
+  const health = summarizeDeviceHealth(
+    {
+      receivedS: now - 10,
+      gatewaySeenS: now - 10,
+      nodes: [
+        {
+          id: "C0",
+          reported: true,
+          reportedS: now - 10,
+          lastKnownS: now - 10,
+        },
+        {
+          id: "F0",
+          reported: true,
+          reportedS: now - 40,
+          lastKnownS: now - 40,
+        },
+        {
+          id: "D0",
+          reported: true,
+          reportedS: now - 20,
+          lastKnownS: now - 20,
+        },
+      ],
+    },
+    now,
+  );
+  const { container } = render(
+    <MemoryRouter>
+      <SignInPanel
+        config={{ googleEnabled: true, devLoginEnabled: true }}
+        language="en"
+        signingIn={false}
+        onGoogle={async () => {}}
+        onDev={async () => {}}
+      />
+      <StatusAlert variant="destructive">High temp</StatusAlert>
+      <ThemeLanguagePicker
+        language="en"
+        colorTheme="green"
+        onLanguageChange={() => {}}
+        onColorThemeChange={() => {}}
+      />
+      <Metrics
+        fridgeId="kitchen"
+        now={now}
+        failed={false}
+        language="en"
+        latest={{
+          nodeId: "F0",
+          timeS: now - 30,
+          temperature: 4.2,
+          voc: 90,
+          light: 20,
+        }}
+      />
+      <FridgeSchematic
+        summary={health}
+        selectedId="C0"
+        onSelect={() => {}}
+        language="en"
+      />
+      <GatewaySimulator
+        fridgeId="kitchen"
+        gatewayToken="tok_test"
+        language="en"
+        defaultOpen
+      />
+    </MemoryRouter>,
+  );
+
+  const results = await axe.run(container, {
+    rules: {
+      "color-contrast": { enabled: false },
+      "landmark-one-main": { enabled: false },
+      "page-has-heading-one": { enabled: false },
+      region: { enabled: false },
+    },
+  });
+  expect(results.violations).toEqual([]);
 });

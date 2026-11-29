@@ -1,5 +1,71 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "react", "jsx-a11y"],
-  "ignorePatterns": ["workers/runtime.d.ts"]
+  "plugins": ["typescript", "react", "jsx-a11y", "promise", "import"],
+  "jsPlugins": ["@shadcn/lint"],
+  "ignorePatterns": ["workers/runtime.d.ts"],
+  "rules": {
+    "shadcn/no-unknown-classes": "error",
+    "shadcn/require-static-classes": "error",
+    "shadcn/no-raw-colors": "error",
+    "shadcn/no-arbitrary-values": ["error", { "allow": ["layout"] }],
+    "shadcn/no-inline-styles": [
+      "error",
+      {
+        "allow": ["width", "background", "borderColor", "boxShadow", "--*"]
+      }
+    ],
+    "shadcn/no-restyle": [
+      "error",
+      {
+        "allow": ["layout"],
+        "contracts": [
+          {
+            "pattern": "^Badge$",
+            "allow": ["layout", "font-mono", "tabular-nums"]
+          },
+          {
+            "pattern": "^Input$",
+            "allow": ["layout", "font-mono", "tabular-nums", "pl-9", "text-xs"]
+          },
+          {
+            "pattern": "^Label$",
+            "allow": [
+              "layout",
+              "typography",
+              "text-foreground",
+              "text-muted-foreground"
+            ]
+          },
+          {
+            "pattern": "^TableHead$",
+            "allow": ["layout", "typography", "tabular-nums"]
+          },
+          {
+            "pattern": "^TableCell$",
+            "allow": ["layout", "typography", "tabular-nums", "whitespace-*"]
+          },
+          {
+            "pattern": "^SelectTrigger$",
+            "allow": ["layout", "font-mono", "font-medium", "text-xs"]
+          },
+          {
+            "pattern": "^SelectItem$",
+            "allow": ["layout", "font-mono", "text-xs"]
+          },
+          {
+            "pattern": "^SelectValue$",
+            "allow": ["layout", "truncate"]
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/components/ui/**"],
+      "rules": {
+        "shadcn/no-restyle": "off"
+      }
+    }
+  ]
 }
