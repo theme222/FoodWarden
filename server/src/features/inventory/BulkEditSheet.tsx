@@ -8,6 +8,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { categories, categoryLabel } from "@/i18n/words";
 import type { InventoryView } from "./useInventory";
 
@@ -82,21 +89,39 @@ export function BulkEditSheet({ view }: { view: InventoryView }) {
               <Label htmlFor={`${formId}-category`}>
                 {th ? "หมวดอาหาร" : "Food type"}
               </Label>
-              <select
-                id={`${formId}-category`}
-                className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11"
-                value={patch.category}
-                onChange={(e) =>
-                  setPatch({ ...patch, category: e.target.value })
+              <Select
+                value={patch.category || "__keep__"}
+                onValueChange={(next) =>
+                  setPatch({
+                    ...patch,
+                    category: !next || next === "__keep__" ? "" : next,
+                  })
                 }
               >
-                <option value="">{th ? "คงเดิม" : "Keep as is"}</option>
-                {Object.keys(categories).map((value) => (
-                  <option key={value} value={value}>
-                    {categoryLabel(value, language)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  id={`${formId}-category`}
+                  aria-label={th ? "หมวดอาหาร" : "Food type"}
+                  className="w-full justify-between"
+                >
+                  <SelectValue>
+                    {patch.category
+                      ? categoryLabel(patch.category, language)
+                      : th
+                        ? "คงเดิม"
+                        : "Keep as is"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__keep__">
+                    {th ? "คงเดิม" : "Keep as is"}
+                  </SelectItem>
+                  {Object.keys(categories).map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {categoryLabel(value, language)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="pt-1">
               <Button type="submit" variant="primary" className="w-full">

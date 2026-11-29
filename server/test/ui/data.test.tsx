@@ -224,8 +224,10 @@ test("the four-item fridge navigation groups charts and history while keeping ol
     "/fridges/test-fridge/monitoring/history?kind=door#log",
   );
   expect(
-    screen.getByRole<HTMLSelectElement>("combobox", { name: "Type" }).value,
-  ).toBe("door");
+    screen
+      .getByRole("combobox", { name: "Type" })
+      .querySelector('[data-slot="select-value"]')?.textContent,
+  ).toBe("Door");
   for (const nav of screen.getAllByRole("navigation", {
     name: "Test fridge",
   })) {

@@ -254,7 +254,8 @@ test("charts keep sensor histories separate, support scrubbing and show the sele
   expect(
     container.querySelector('[data-slot="reading-selected"]')?.textContent,
   ).toContain("Temperature: 20");
-  await user.selectOptions(sensor, "F0");
+  await user.click(sensor);
+  await user.click(await screen.findByRole("option", { name: "F0" }));
   expect(
     container.querySelector('[data-slot="reading-selected"]')?.textContent,
   ).toContain("Temperature: 6");
@@ -432,7 +433,8 @@ test("bulk editing patches only supplied fields and preserves failed items for r
   );
   await user.click(screen.getByRole("button", { name: "Edit" }));
   const dialog = within(screen.getByRole("dialog"));
-  await user.selectOptions(dialog.getByLabelText("Food type"), "Meat");
+  await user.click(dialog.getByRole("combobox", { name: "Food type" }));
+  await user.click(await screen.findByRole("option", { name: "Meat" }));
   await user.click(dialog.getByRole("button", { name: "Save" }));
   await screen.findByText("1 selected");
   expect(reloads).toBe(1);
@@ -477,7 +479,7 @@ test("GatewaySimulator flag toggles panel and posts telemetry, door events, and 
     });
   }) as unknown as typeof fetch;
 
-  render(
+  const { container } = render(
     <GatewaySimulator
       fridgeId="fridge_sim_1"
       gatewayToken="tok_secret_sim"
@@ -495,17 +497,20 @@ test("GatewaySimulator flag toggles panel and posts telemetry, door events, and 
   await user.click(screen.getByRole("button", { name: "Send Telemetry" }));
   await screen.findByText(/200 POST \/api\/telemetry(?!\?)/);
 
-  await user.click(screen.getByRole("button", { name: "Send Door Event" }));
-  await screen.findByText(/200 POST \/api\/door_events(?!\?)/);
-
-  const bypassCheckboxes = screen.getAllByRole("checkbox", {
-    name: /Bypass LINE alert cooldown/i,
-  });
-  expect(bypassCheckboxes.length).toBe(2);
-  await user.click(bypassCheckboxes[0]!);
+  const telemetryDetails = container.querySelector("details");
+  if (telemetryDetails) telemetryDetails.open = true;
+  await user.click(
+    screen.getByRole("checkbox", { name: /Bypass LINE alert cooldown/i }),
+  );
+  await user.click(screen.getByRole("button", { name: /15m sustained/i }));
   await user.click(screen.getByRole("button", { name: "Send Telemetry" }));
   await screen.findByText(/200 POST \/api\/telemetry\?bypass_cooldown=1/);
 
+  await user.click(screen.getByRole("tab", { name: "Door" }));
+  await user.click(screen.getByRole("button", { name: "Send Door Event" }));
+  await screen.findByText(/200 POST \/api\/door_events(?!\?)/);
+
+  await user.click(screen.getByRole("tab", { name: "Devices" }));
   await user.click(screen.getByRole("button", { name: "Send Device Status" }));
   await screen.findByText(/200 POST \/api\/status/);
 
@@ -517,13 +522,16 @@ test("GatewaySimulator flag toggles panel and posts telemetry, door events, and 
     credentials: "same-origin",
   });
   expect(calls[1]).toMatchObject({
-    url: "/api/door_events",
+    url: "/api/telemetry?bypass_cooldown=1",
     method: "POST",
     auth: "Bearer tok_secret_sim",
     credentials: "same-origin",
   });
+  expect(
+    (calls[1]?.body as { samples?: unknown[] } | null)?.samples?.length,
+  ).toBe(4);
   expect(calls[2]).toMatchObject({
-    url: "/api/telemetry?bypass_cooldown=1",
+    url: "/api/door_events",
     method: "POST",
     auth: "Bearer tok_secret_sim",
     credentials: "same-origin",

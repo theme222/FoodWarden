@@ -3,6 +3,13 @@ import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { categories, categoryLabel, words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -21,19 +28,28 @@ export function AddFoodCategoryField({
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={selectId}>{t.category}</Label>
-      <select
-        id={selectId}
-        name="category"
-        className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11"
+      <input type="hidden" name="category" value={category} />
+      <Select
         value={category}
-        onChange={(e) => onChange(e.target.value)}
+        onValueChange={(next) => {
+          if (next) onChange(next);
+        }}
       >
-        {Object.keys(categories).map((cat) => (
-          <option key={cat} value={cat}>
-            {categoryLabel(cat, language)}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger
+          id={selectId}
+          aria-label={t.category}
+          className="w-full justify-between"
+        >
+          <SelectValue>{categoryLabel(category, language)}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {Object.keys(categories).map((cat) => (
+            <SelectItem key={cat} value={cat}>
+              {categoryLabel(cat, language)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

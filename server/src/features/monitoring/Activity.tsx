@@ -7,6 +7,13 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, swrOptions } from "@/lib/api";
 import { expiryLabel } from "@/lib/format";
@@ -142,7 +149,7 @@ export function Activity({
           </Link>
         )}
       </div>
-      <Card className="flex-row flex-wrap items-end gap-3 p-4">
+      <Card size="compact" className="flex-row flex-wrap items-end">
         <div className="flex min-w-[9rem] flex-1 flex-col gap-1.5 sm:flex-none">
           <Label
             htmlFor={`${filterId}-kind`}
@@ -150,18 +157,27 @@ export function Activity({
           >
             {th ? "ประเภท" : "Type"}
           </Label>
-          <select
-            id={`${filterId}-kind`}
-            className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11 sm:w-40"
+          <Select
             value={kind}
-            onChange={(event) => updateFilter("kind", event.target.value)}
+            onValueChange={(next) => {
+              if (next) updateFilter("kind", next);
+            }}
           >
-            {ACTIVITY_KINDS.map((value) => (
-              <option key={value} value={value}>
-                {labels[value]}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              id={`${filterId}-kind`}
+              aria-label={th ? "ประเภท" : "Type"}
+              className="w-full justify-between sm:w-40"
+            >
+              <SelectValue>{labels[kind]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {ACTIVITY_KINDS.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {labels[value]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex min-w-[11rem] flex-1 flex-col gap-1.5 sm:flex-none">
           <Label

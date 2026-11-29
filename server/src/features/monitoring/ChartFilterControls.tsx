@@ -1,6 +1,13 @@
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { CHART_PERIODS, readoutMetricName } from "./chart-helpers";
@@ -28,7 +35,10 @@ export function ChartFilterControls({
   const th = language === "th";
 
   return (
-    <Card className="grid grid-cols-1 gap-3.5 p-4 lg:grid-cols-[auto_auto_minmax(140px,auto)] lg:items-end lg:justify-between lg:gap-x-6">
+    <Card
+      size="compact"
+      className="grid grid-cols-1 lg:grid-cols-[auto_auto_minmax(140px,auto)] lg:items-end lg:justify-between"
+    >
       <fieldset className="m-0 flex min-w-0 flex-col items-start gap-1.5 border-0 p-0">
         <legend className="text-xs font-semibold text-muted-foreground">
           {th ? "ค่าที่แสดง" : "Metrics"}
@@ -112,19 +122,32 @@ export function ChartFilterControls({
           >
             {th ? "เซนเซอร์" : "Sensor"}
           </Label>
-          <select
-            id="chart-sensor-select"
-            className="h-10 min-w-[7.5rem] rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11"
-            value={activeNode ?? ""}
-            onChange={(event) => onChangeNode(event.target.value)}
+          <Select
+            value={activeNode ?? "__auto__"}
+            onValueChange={(next) =>
+              onChangeNode(!next || next === "__auto__" ? "" : next)
+            }
           >
-            <option value="">{th ? "อัตโนมัติ" : "Automatic"}</option>
-            {nodes.map((id) => (
-              <option key={id} value={id}>
-                {id}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              id="chart-sensor-select"
+              aria-label={th ? "เซนเซอร์" : "Sensor"}
+              className="min-w-30 justify-between"
+            >
+              <SelectValue>
+                {activeNode || (th ? "อัตโนมัติ" : "Automatic")}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__auto__">
+                {th ? "อัตโนมัติ" : "Automatic"}
+              </SelectItem>
+              {nodes.map((id) => (
+                <SelectItem key={id} value={id}>
+                  {id}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
     </Card>

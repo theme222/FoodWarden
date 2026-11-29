@@ -1,10 +1,17 @@
-import { useId, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { categories, categoryLabel, words } from "@/i18n/words";
 import { localTimestamp } from "@/lib/format";
 import type { Food, Language } from "@/lib/types";
@@ -90,6 +97,7 @@ export function FoodEditForm({
   const defaultCategory = Object.hasOwn(categories, food.category)
     ? food.category
     : "Other";
+  const [category, setCategory] = useState(defaultCategory);
 
   return (
     <form
@@ -132,18 +140,28 @@ export function FoodEditForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${formId}-category`}>{t.category}</Label>
-          <select
-            id={`${formId}-category`}
-            name="category"
-            className="h-10 w-full rounded-lg border border-border bg-card px-3 text-sm font-normal text-foreground shadow-xs outline-none focus-visible:outline-2 focus-visible:outline-ring max-md:h-11"
-            defaultValue={defaultCategory}
+          <input type="hidden" name="category" value={category} />
+          <Select
+            value={category}
+            onValueChange={(next) => {
+              if (next) setCategory(next);
+            }}
           >
-            {Object.keys(categories).map((category) => (
-              <option key={category} value={category}>
-                {categoryLabel(category, language)}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              id={`${formId}-category`}
+              aria-label={t.category}
+              className="w-full justify-between"
+            >
+              <SelectValue>{categoryLabel(category, language)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {Object.keys(categories).map((itemCategory) => (
+                <SelectItem key={itemCategory} value={itemCategory}>
+                  {categoryLabel(itemCategory, language)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </fieldset>
       <div className="flex flex-wrap items-center gap-2">
