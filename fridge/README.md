@@ -39,6 +39,9 @@ pio run
 
 # Upload firmware to KidBright32 and open 115200 baud serial monitor
 pio run --target upload && pio device monitor
+
+# Standalone Wemos battery-shield keep-alive bench tuning mode (edits in src/bench_tune.h)
+pio run -e bench_tune --target upload && pio device monitor
 ```
 
 ### Static Analysis / Type & Lint Check (`pio check`)
@@ -92,6 +95,12 @@ This runs the Unity suites in `test/`, a simulation of the real Sensirion VOC al
 | `-DFRIDGE_LOG_PACKETS` | Print each encrypted packet as `packet=<hex>` |
 | `-DFRIDGE_LED_OFF_LEVEL=0` | Wi-Fi LED (`GPIO 2`) "off" level, if the board's LED is active-HIGH (default `1`) |
 | `-DMATRIX_RAM_LAYOUT=1` / `2` | Alternative LED matrix RAM mappings (default `3`, KidBright32) |
+| `-DFRIDGE_BENCH_TUNE=1` | Run standalone keep-alive bench tuning mode instead of main firmware (enabled automatically by `-e bench_tune`) |
+
+### Battery-shield keep-alive constants
+To prevent the Wemos 18650 Battery Shield V3 (Normal mode) from cutting 5 V after ~32 s of light load, the firmware pulses the onboard 16×8 LED matrix at brightness `15/15` for `800 ms` every 4 wakes (`20 s`). Tune or disable directly in code (no build flags required):
+* `NODE_KEEPALIVE_INTERVAL_WAKES` in [`src/node_state.h`](src/node_state.h) (default `4` = 20 s; set `0` to disable)
+* `KEEPALIVE_BRIGHTNESS` (`15`) and `KEEPALIVE_PULSE_MS` (`800`) in [`src/tasks.cpp`](src/tasks.cpp)
 
 ### Debugging the encrypted packet
 ```bash

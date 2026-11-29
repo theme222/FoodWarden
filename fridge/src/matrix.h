@@ -35,4 +35,10 @@ void matrixScrollText(const char *text, uint16_t step_ms);
 // Blank the display and put the HT16K33 oscillator in standby to save power.
 void matrixOff();
 
+// Light all 16x8 LEDs at `brightness` (0..15) for `duration_ms`, then blank
+// and return the HT16K33 to standby. Used as a short keep-alive load pulse for
+// battery shields with light-load auto-shutoff (e.g. Wemos V3 in Normal mode).
+// Returns false if the HT16K33 does not answer.
+bool matrixPulseLoad(uint8_t brightness, uint32_t duration_ms);
+
 #endif // MATRIX_H_

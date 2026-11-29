@@ -235,9 +235,13 @@ inline bool readBusVoltageV(Adafruit_INA219& ina, float& out_volts) {
  */
 inline void initDigitalInputs() {
   pinMode(door_config::PIN_IR_DOOR_CLOSED, INPUT);
+  // ESP32 GPIO 34-39 are input-only and lack internal pull-up/pull-down resistors.
   pinMode(door_config::PIN_LIMIT_SWITCH,
-          (door_config::LIMIT_SWITCH_ACTIVE_LEVEL == HIGH) ? INPUT_PULLDOWN
-                                                           : INPUT_PULLUP);
+          (door_config::PIN_LIMIT_SWITCH >= 34)
+              ? INPUT
+              : ((door_config::LIMIT_SWITCH_ACTIVE_LEVEL == HIGH)
+                     ? INPUT_PULLDOWN
+                     : INPUT_PULLUP));
   pinMode(door_config::PIN_BTN_EMERGENCY_ABORT, INPUT_PULLUP);
   pinMode(door_config::PIN_BTN_DEBUG_CLOSE, INPUT_PULLUP);
 }
@@ -248,14 +252,14 @@ inline void initDigitalInputs() {
 inline bool readActiveLowPin(int pin) { return digitalRead(pin) == LOW; }
 
 /**
- * @brief Returns true when TCRT5000 (IO32) detects the door is closed (LOW).
+ * @brief Returns true when TCRT5000 (IO34) detects the door is closed (LOW).
  */
 inline bool isIrDoorClosed() {
   return readActiveLowPin(door_config::PIN_IR_DOOR_CLOSED);
 }
 
 /**
- * @brief Returns true when the Home Limit Switch (IO33, active HIGH) is depressed.
+ * @brief Returns true when the Home Limit Switch (IO35, active HIGH) is depressed.
  */
 inline bool isLimitSwitchHomed() {
   return digitalRead(door_config::PIN_LIMIT_SWITCH) ==

@@ -37,25 +37,32 @@
 static const uint32_t BLE_ADVERTISING_TIMEOUT_MS = 5000; // GOAL.md: 5 s then give up
 static const uint32_t BLE_STARTUP_MARGIN_MS = 2000;      // NimBLE init + encryption, generous
 static const uint32_t DISPLAY_IDLE_WINDOW_MS = 300;      // time to catch a button press
+// Wemos 18650 Battery Shield V3 (Normal mode) keep-alive pulse: all 16x8 LEDs
+// at brightness 15/15 for 800 ms every 4 wakes (20 s, see node_state.h).
+static const uint8_t KEEPALIVE_BRIGHTNESS = 15;
+static const uint32_t KEEPALIVE_PULSE_MS = 800;
+static const uint32_t KEEPALIVE_WAIT_MARGIN_MS = 2000;
 // Max wait for the S1 readout to finish. Worst case "T-30.0C", "V500", "L1000"
 // at 100 ms/column is about 147 steps = 14.7 s, plus two 0.4 s gaps.
 static const uint32_t DISPLAY_SLEEP_GATE_MS = 18000;
 
 enum {
-  EVT_READING_READY = 1 << 0, // sensor task published g_last_reading
-  EVT_FORCE_BLE = 1 << 1,     // S2: send now
-  EVT_BLE_DONE = 1 << 2,      // BLE task finished the requested session
-  EVT_DISPLAY_DONE = 1 << 3,  // display task is idle, OK to sleep
+  EVT_READING_READY = 1 << 0,  // sensor task published g_last_reading
+  EVT_FORCE_BLE = 1 << 1,      // S2: send now
+  EVT_BLE_DONE = 1 << 2,       // BLE task finished the requested session
+  EVT_DISPLAY_DONE = 1 << 3,   // display task is idle, OK to sleep
+  EVT_KEEPALIVE_DONE = 1 << 4, // display task finished the keep-alive pulse
 };
 
-enum { NOTIFY_S1 = 1 << 0, NOTIFY_S2 = 1 << 1 };
+enum { NOTIFY_S1 = 1 << 0, NOTIFY_S2 = 1 << 1, NOTIFY_KEEPALIVE = 1 << 2 };
 
 static NodeState *g_state = nullptr;
 static EventGroupHandle_t g_events = nullptr;
 static QueueHandle_t g_bleRequests = nullptr;
 static TaskHandle_t g_displayTask = nullptr;
-static SensorReading g_last_reading;          // written before EVT_READING_READY is set
+static SensorReading g_last_reading;                 // written before EVT_READING_READY is set
 static volatile SendOutcome g_ble_outcome = SEND_OK; // written before EVT_BLE_DONE is set
+static volatile bool g_s1_ran_this_wake = false;     // S1 already drove the LED matrix this wake
 
 struct BleRequest {
   bool unused;
@@ -121,15 +128,26 @@ static void vDisplayTask(void *) {
   // S1 cannot wake the chip, so a held S1 is picked up by polling at boot.
   uint32_t pending = 0;
   if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) pending |= NOTIFY_S2;
-  if (digitalRead(PIN_BUTTON_S1) == LOW) pending |= NOTIFY_S1;
+  if (digitalRead(PIN_BUTTON_S1) == LOW) {
+    pending |= NOTIFY_S1;
+    g_s1_ran_this_wake = true;
+  }
 
+  bool idle_window_done = false;
   for (;;) {
     uint32_t bits = 0;
     if (pending == 0) {
-      // Wait a short window for a press, then report idle so the node can sleep.
-      if (xTaskNotifyWait(0, UINT32_MAX, &bits, pdMS_TO_TICKS(DISPLAY_IDLE_WINDOW_MS)) != pdTRUE) {
+      if (!idle_window_done) {
+        // Wait a short window for a press, then report idle so the node can sleep.
+        if (xTaskNotifyWait(0, UINT32_MAX, &bits, pdMS_TO_TICKS(DISPLAY_IDLE_WINDOW_MS)) != pdTRUE) {
+          idle_window_done = true;
+          xEventGroupSetBits(g_events, EVT_DISPLAY_DONE);
+          // Keep listening until the sensor task puts the chip to sleep.
+          xTaskNotifyWait(0, UINT32_MAX, &bits, portMAX_DELAY);
+          xEventGroupClearBits(g_events, EVT_DISPLAY_DONE);
+        }
+      } else {
         xEventGroupSetBits(g_events, EVT_DISPLAY_DONE);
-        // Keep listening until the sensor task puts the chip to sleep.
         xTaskNotifyWait(0, UINT32_MAX, &bits, portMAX_DELAY);
         xEventGroupClearBits(g_events, EVT_DISPLAY_DONE);
       }
@@ -139,7 +157,18 @@ static void vDisplayTask(void *) {
     }
 
     if (bits & NOTIFY_S2) xEventGroupSetBits(g_events, EVT_FORCE_BLE);
-    if (bits & NOTIFY_S1) showLiveReading();
+    if (bits & NOTIFY_S1) {
+      g_s1_ran_this_wake = true;
+      showLiveReading();
+    }
+    if (bits & NOTIFY_KEEPALIVE) {
+      // Skip if S1 already drove the matrix on this wake; otherwise run the load pulse.
+      if (!g_s1_ran_this_wake && !matrixPulseLoad(KEEPALIVE_BRIGHTNESS, KEEPALIVE_PULSE_MS)) {
+        Serial.println("WARNING: keep-alive matrix pulse failed (HT16K33 did not ACK)");
+      }
+      idle_window_done = true;
+      xEventGroupSetBits(g_events, EVT_KEEPALIVE_DONE);
+    }
   }
 }
 
@@ -226,6 +255,24 @@ static void vSensorTask(void *) {
   const bool force =
       (xEventGroupWaitBits(g_events, EVT_FORCE_BLE, pdFALSE, pdFALSE, pdMS_TO_TICKS(20)) &
        EVT_FORCE_BLE) != 0;
+
+  // Battery-shield keep-alive pulse (every 4 wakes = 20 s): runs strictly after
+  // sensorsRead() (so the onboard LDR and SGP40 are never affected) and before
+  // BLE (so the LED matrix load and BLE TX peak never overlap on a cold battery).
+  const bool keepalive_due = nodeStateTickKeepalive(node);
+  if (g_s1_ran_this_wake) {
+    // S1 readout already drives the LED matrix for several seconds.
+    nodeStateResetKeepalive(node);
+  } else if (keepalive_due) {
+    const uint64_t ka_start_us = (uint64_t)esp_timer_get_time();
+    xEventGroupClearBits(g_events, EVT_KEEPALIVE_DONE);
+    xTaskNotify(g_displayTask, NOTIFY_KEEPALIVE, eSetBits);
+    xEventGroupWaitBits(g_events, EVT_KEEPALIVE_DONE, pdFALSE, pdFALSE,
+                        pdMS_TO_TICKS(KEEPALIVE_PULSE_MS + KEEPALIVE_WAIT_MARGIN_MS));
+    const uint64_t ka_done_us = (uint64_t)esp_timer_get_time();
+    Serial.printf("[TIMING] node=%s evt=KEEPALIVE_DONE t_us=%llu pulse_us=%llu\n", FRIDGE_NODE_ID,
+                  (unsigned long long)ka_done_us, (unsigned long long)(ka_done_us - ka_start_us));
+  }
 
   if (nodeStateShouldSend(node, force)) {
     const uint64_t ble_start_us = (uint64_t)esp_timer_get_time();
