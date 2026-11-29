@@ -1,18 +1,20 @@
 import * as React from "react";
+import { badgeVariants } from "./badge-variants";
 import { type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
-import { badgeVariants } from "./badge-variants";
 
 function Badge({
   className,
   variant = "default",
+  size = "default",
   ...props
 }: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
   return (
     <span
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant }), className)}
+      data-size={size}
+      className={cn(badgeVariants({ variant, size }), className)}
       {...props}
     />
   );

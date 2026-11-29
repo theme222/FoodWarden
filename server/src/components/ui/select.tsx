@@ -38,7 +38,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "group/select flex w-fit max-w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 font-sans font-normal whitespace-nowrap text-foreground shadow-xs transition-colors outline-none select-none hover:bg-secondary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:bg-bad-soft data-placeholder:text-muted-foreground data-popup-open:bg-secondary data-[size=default]:h-10 data-[size=default]:text-base data-[size=sm]:h-9 data-[size=sm]:text-sm *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden max-md:data-[size=default]:h-11 max-md:data-[size=sm]:h-11 pointer-coarse:data-[size=default]:h-11 pointer-coarse:data-[size=sm]:h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "group/select flex w-fit max-w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 font-sans font-normal whitespace-nowrap text-foreground shadow-xs transition-colors outline-none select-none hover:bg-secondary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:bg-bad-soft data-placeholder:text-muted-foreground data-popup-open:bg-secondary data-[size=default]:h-10 data-[size=default]:text-base data-[size=sm]:h-9 data-[size=sm]:text-sm *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden max-md:data-[size=default]:h-11 max-md:data-[size=sm]:h-11 pointer-coarse:data-[size=default]:h-11 pointer-coarse:data-[size=sm]:h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -81,7 +81,7 @@ function SelectContent({
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "relative max-h-(--available-height) w-max max-w-(--available-width) min-w-[min(max(10rem,var(--anchor-width)),var(--available-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1 font-sans text-popover-foreground shadow-md transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none motion-reduce:transition-none",
+            "relative max-h-(--available-height) w-max max-w-(--available-width) min-w-[min(max(10rem,var(--anchor-width)),var(--available-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1 font-sans text-popover-foreground shadow-md transition-all duration-150 ease-out data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none motion-reduce:transition-none",
             className,
           )}
           {...props}

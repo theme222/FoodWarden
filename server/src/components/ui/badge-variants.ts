@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority";
 
 export const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent px-3 py-1 text-xs leading-[1.4] font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3.5",
+  "inline-flex w-fit shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-xs leading-normal font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3.5",
   {
     variants: {
       variant: {
@@ -15,9 +15,14 @@ export const badgeVariants = cva(
         expired: "border-bad-border bg-bad-surface text-bad-ink",
         neutral: "bg-secondary text-muted-foreground",
       },
+      size: {
+        default: "px-3 py-1",
+        compact: "px-1.5 py-0.5",
+      },
     },
     defaultVariants: {
       variant: "default",
+      size: "default",
     },
   },
 );

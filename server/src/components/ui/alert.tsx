@@ -57,7 +57,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "min-w-0 flex-1 text-[0.96rem] leading-snug font-medium",
+        "min-w-0 flex-1 text-base leading-snug font-medium",
         className,
       )}
       {...props}

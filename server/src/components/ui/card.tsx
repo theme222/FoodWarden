@@ -1,19 +1,48 @@
 import * as React from "react";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
+
+const cardVariants = cva(
+  "group/card flex flex-col rounded-xl border text-card-foreground",
+  {
+    variants: {
+      variant: {
+        default: "border-border bg-card shadow-xs",
+        muted: "border-border bg-muted/35 shadow-xs",
+        empty:
+          "items-center border-dashed border-border bg-card/70 text-center text-muted-foreground shadow-xs",
+        danger: "border-bad-border bg-bad-surface/35 shadow-xs",
+        interactive:
+          "h-full border-border bg-card shadow-xs transition-colors hover:border-leaf/40",
+        flush: "overflow-hidden border-border bg-card shadow-xs",
+      },
+      size: {
+        default: "gap-4 p-5",
+        sm: "gap-3 p-4 sm:p-5",
+        compact: "gap-3 p-4",
+        spacious: "gap-3 px-5 py-10",
+        none: "gap-0 p-0",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+      size: "default",
+    },
+  },
+);
 
 function Card({
   className,
+  variant = "default",
   size = "default",
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & VariantProps<typeof cardVariants>) {
   return (
     <div
       data-slot="card"
+      data-variant={variant}
       data-size={size}
-      className={cn(
-        "group/card flex flex-col gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-xs data-[size=sm]:gap-3 data-[size=sm]:p-4",
-        className,
-      )}
+      className={cn(cardVariants({ variant, size }), className)}
       {...props}
     />
   );
@@ -37,7 +66,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "text-[1.2rem] leading-snug font-semibold text-foreground",
+        "text-xl leading-snug font-semibold text-foreground",
         className,
       )}
       {...props}
@@ -49,7 +78,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-[0.94rem] text-muted-foreground", className)}
+      className={cn("text-sm text-muted-foreground", className)}
       {...props}
     />
   );
