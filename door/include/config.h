@@ -16,7 +16,7 @@ namespace door_config {
 //    - true:  Boot into standalone interactive Serial CLI (serial_cli.h) + S2 close test.
 //    - false: Boot full FreeRTOS + MQTTS production firmware.
 // ------------------------------------------------------------------------------
-constexpr bool DEBUG = false;
+constexpr bool DEBUG = true;
 
 // ------------------------------------------------------------------------------
 // 1. I2C Bus Pin Allocations
@@ -53,9 +53,9 @@ constexpr uint8_t PWM_LEDC_CHANNEL    = 0;
 constexpr uint32_t PWM_FREQ_HZ        = 20000;  // 20 kHz (ultrasonic, silent PWM)
 constexpr uint8_t PWM_RESOLUTION_BITS = 8;      // 0 - 255 duty cycle
 
-constexpr uint8_t PWM_DUTY_CLOSING    = 220;    // Forward push speed (0-255)
-constexpr uint8_t PWM_DUTY_RETRACTING = 200;    // Reverse retraction speed (0-255)
-constexpr uint8_t PWM_DUTY_HOMING     = 150;    // Slower boot homing speed (0-255)
+constexpr uint8_t PWM_DUTY_CLOSING    = 110;    // Forward push speed (0-255, halved from 220)
+constexpr uint8_t PWM_DUTY_RETRACTING = 100;    // Reverse retraction speed (0-255, halved from 200)
+constexpr uint8_t PWM_DUTY_HOMING     = 75;     // Slower boot homing speed (0-255, halved from 150)
 constexpr uint16_t PWM_SOFT_START_MS  = 250;    // Ramp duration to reduce inrush spike
 
 // Pre-motion audible warning pattern (3 x 120 ms beeps = 720 ms before motor starts)
@@ -70,10 +70,11 @@ constexpr uint32_t POST_IR_SEAL_DELAY_MS = 75;
 // 3. Door & Position Sensors + KidBright32 Onboard Peripherals
 // ------------------------------------------------------------------------------
 // TCRT5000 Digital IR Obstacle Sensor (LOW = Door Closed / Reflection <= 5mm)
-constexpr int PIN_IR_DOOR_CLOSED = 32;  // Bottom Header Pin 1 / Screw Terminal IN2
+constexpr int PIN_IR_DOOR_CLOSED = 34;  // Input-only GPIO34 (IN3)
 
-// Mechanical Roller Lever Microswitch (COM -> 3.3V, NO -> IO33/IN1 + 1k pulldown to GND; HIGH = Homed)
-constexpr int PIN_LIMIT_SWITCH              = 33;    // Bottom Header Pin 2 / Screw Terminal IN1
+// Mechanical Roller Lever Microswitch (COM -> 3.3V, NO -> IO35 + 1k ext. pulldown to GND; HIGH = Homed)
+// Note: GPIO35 is input-only with no internal pull-up/pull-down; external 1k pulldown is required.
+constexpr int PIN_LIMIT_SWITCH              = 35;    // Input-only GPIO35 (IN4)
 constexpr uint8_t LIMIT_SWITCH_ACTIVE_LEVEL = HIGH;  // Active HIGH when pressed to 3.3V
 
 // KidBright32 Onboard Pushbuttons (Active LOW with INPUT_PULLUP)

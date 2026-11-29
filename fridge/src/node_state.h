@@ -16,6 +16,12 @@
 // attempts in total (3 x 5 s = 15 s), after which the batch schedule takes over.
 #define NODE_DOOR_ALERT_ATTEMPTS 3
 
+// Wemos 18650 Battery Shield V3 (Normal mode) cuts 5 V after ~32 s of light load.
+// Trigger a short LED matrix load pulse every N wakes (4 x 5 s = 20 s) to reset
+// its auto-shutoff timer with margin for 4 C cold drift and 5 s BLE timeouts.
+// Set to 0 to disable.
+#define NODE_KEEPALIVE_INTERVAL_WAKES 4
+
 // State kept in RTC_DATA_ATTR memory so it survives deep sleep. Wiped on a cold
 // boot (power loss / brown-out / battery change), which also re-seeds the salt.
 // Pure logic, no Arduino dependencies, so it can be unit tested on a host.
@@ -27,6 +33,7 @@ struct NodeState {
   bool door_was_open;       // Door state on the previous wake (detects door edges)
   uint8_t door_alert_attempts; // Immediate-send attempts left for the last door change
   uint8_t retry_holdoff;    // Wakes to wait before retrying a failed-to-connect send
+  uint8_t wakes_since_keepalive; // Wakes since last battery-shield keep-alive pulse
   VocAlgorithmState voc;
   uint8_t sample_count;
   SensorSample samples[NODE_BATCH_SIZE];
@@ -108,5 +115,22 @@ static inline void nodeStateOnSendResult(NodeState &s, SendOutcome outcome) {
 // Take the next counter value for a transmission. Counter starts at 1 so the
 // (salt, counter) IV pair is unique for every packet in a session.
 static inline uint32_t nodeStateNextCounter(NodeState &s) { return ++s.counter; }
+
+// Advance the keep-alive counter once per wake. Returns true every
+// NODE_KEEPALIVE_INTERVAL_WAKES wakes (4 x 5 s = 20 s) when a battery-shield
+// load pulse is due. Returns false when disabled (0).
+static inline bool nodeStateTickKeepalive(NodeState &s) {
+  if (NODE_KEEPALIVE_INTERVAL_WAKES == 0) return false;
+  s.wakes_since_keepalive++;
+  if (s.wakes_since_keepalive >= NODE_KEEPALIVE_INTERVAL_WAKES) {
+    s.wakes_since_keepalive = 0;
+    return true;
+  }
+  return false;
+}
+
+// Reset the keep-alive counter (e.g. after an S1 diagnostic readout already
+// drove the LED matrix for several seconds on this wake).
+static inline void nodeStateResetKeepalive(NodeState &s) { s.wakes_since_keepalive = 0; }
 
 #endif // NODE_STATE_H_

@@ -216,6 +216,35 @@ void test_door_open_edge_ignores_holdoff() {
   TEST_ASSERT_TRUE(nodeStateShouldSend(s, false));
 }
 
+void test_keepalive_fires_every_fourth_wake() {
+  NodeState s;
+  nodeStateColdBoot(s, SALT);
+  TEST_ASSERT_EQUAL_UINT8(4, NODE_KEEPALIVE_INTERVAL_WAKES);
+  TEST_ASSERT_EQUAL_UINT8(0, s.wakes_since_keepalive);
+
+  for (int cycle = 0; cycle < 2; cycle++) {
+    for (int i = 0; i < NODE_KEEPALIVE_INTERVAL_WAKES - 1; i++) {
+      TEST_ASSERT_FALSE(nodeStateTickKeepalive(s));
+    }
+    TEST_ASSERT_TRUE(nodeStateTickKeepalive(s));
+    TEST_ASSERT_EQUAL_UINT8(0, s.wakes_since_keepalive);
+  }
+}
+
+void test_keepalive_reset_restarts_cadence() {
+  NodeState s;
+  nodeStateColdBoot(s, SALT);
+  TEST_ASSERT_FALSE(nodeStateTickKeepalive(s));
+  TEST_ASSERT_FALSE(nodeStateTickKeepalive(s));
+  TEST_ASSERT_EQUAL_UINT8(2, s.wakes_since_keepalive);
+  nodeStateResetKeepalive(s);
+  TEST_ASSERT_EQUAL_UINT8(0, s.wakes_since_keepalive);
+  for (int i = 0; i < NODE_KEEPALIVE_INTERVAL_WAKES - 1; i++) {
+    TEST_ASSERT_FALSE(nodeStateTickKeepalive(s));
+  }
+  TEST_ASSERT_TRUE(nodeStateTickKeepalive(s));
+}
+
 void setup() {
   delay(2000);
   UNITY_BEGIN();
@@ -236,6 +265,8 @@ void setup() {
   RUN_TEST(test_ok_and_failed_results_discard_buffer);
   RUN_TEST(test_no_connection_retains_buffer_and_holds_off_a_full_batch);
   RUN_TEST(test_door_open_edge_ignores_holdoff);
+  RUN_TEST(test_keepalive_fires_every_fourth_wake);
+  RUN_TEST(test_keepalive_reset_restarts_cadence);
   UNITY_END();
 }
 

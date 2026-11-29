@@ -1,6 +1,9 @@
 #include <Arduino.h>
 #include <esp_system.h>
 
+#ifdef FRIDGE_BENCH_TUNE
+#include "bench_tune.h"
+#endif
 #include "node_state.h"
 #include "tasks.h"
 
@@ -27,6 +30,11 @@ static void checkSecrets() {
 
 void setup() {
   Serial.begin(115200);
+
+#ifdef FRIDGE_BENCH_TUNE
+  benchTuneRun();
+  return;
+#endif
 
   if (!node.initialised) {
     uint8_t salt[8];

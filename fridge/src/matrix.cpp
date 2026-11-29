@@ -108,3 +108,29 @@ void matrixOff() {
   releaseBus();
   started = false;
 }
+
+bool matrixPulseLoad(uint8_t brightness, uint32_t duration_ms) {
+  Wire.begin(PIN_I2C0_SDA, PIN_I2C0_SCL, I2C_CLOCK_HZ);
+  Wire.setTimeOut(I2C_TIMEOUT_MS);
+
+  Wire.beginTransmission(MATRIX_I2C_ADDRESS);
+  if (Wire.endTransmission() != 0) {
+    releaseBus();
+    return false;
+  }
+
+  uint8_t full[MATRIX_COLS];
+  memset(full, 0xFF, sizeof(full));
+  const bool ok = sendCommand(CMD_OSCILLATOR_ON) && writeFrame(full) &&
+                  sendCommand((uint8_t)(CMD_BRIGHTNESS | (brightness & 0x0F))) &&
+                  sendCommand(CMD_DISPLAY_ON);
+  if (ok) {
+    vTaskDelay(pdMS_TO_TICKS(duration_ms));
+    uint8_t blank[MATRIX_COLS] = {0};
+    writeFrame(blank);
+    sendCommand(CMD_DISPLAY_OFF);
+    sendCommand(CMD_OSCILLATOR_STANDBY);
+  }
+  releaseBus();
+  return ok;
+}
