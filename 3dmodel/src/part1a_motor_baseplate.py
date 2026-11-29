@@ -53,14 +53,17 @@ def build_part1a():
                 RectangleRounded(base_w, base_d, P.BASE_CORNER_R)
         extrude(amount=P.BASE_GEARBOX_FLOOR_Z)
 
-        # 2. Barrel overhang relief channel (cuts down from Z = 5.0 to Z = 2.0 mm under the 24 mm barrel)
-        # Generous 28 mm width absorbs any lateral barrel offset
-        barrel_cut_w = P.BARREL_DIA + 4.0  # 28.0 mm
+        # 2. Barrel overhang relief channel (cuts down from Z = 5.0 to Z = 2.0 mm under the off-center 24.2 mm barrel)
+        # Real barrel spans X = [-14.3, +9.9]; channel opens full [-16.25, +12.5] -> ~2.0+ mm clearance on BOTH sides!
+        barrel_cut_x0 = -pocket_w / 2.0            # -16.25 mm (flush with left pocket wall, 1.95 mm clear of barrel!)
+        barrel_cut_x1 = 12.5                       # +12.5 mm (2.6 mm clear of barrel's +9.9 mm right edge!)
+        barrel_cut_w = barrel_cut_x1 - barrel_cut_x0  # 28.75 mm
+        barrel_cut_cx = (barrel_cut_x0 + barrel_cut_x1) / 2.0
         barrel_cut_y0 = P.GEARBOX_Y_BACK - 0.5
         barrel_cut_y1 = P.BASE_Y_BACK + 1.0  # Open to back edge
         barrel_cut_l = barrel_cut_y1 - barrel_cut_y0
         barrel_cut_cy = (barrel_cut_y0 + barrel_cut_y1) / 2.0
-        with Locations((0, barrel_cut_cy, P.BASE_BARREL_FLOOR_Z)):
+        with Locations((barrel_cut_cx, barrel_cut_cy, P.BASE_BARREL_FLOOR_Z)):
             Box(
                 barrel_cut_w,
                 barrel_cut_l,
@@ -88,17 +91,16 @@ def build_part1a():
                     cradle_wall_h,
                     align=(Align.CENTER, Align.CENTER, Align.MIN),
                 )
-        # Rear corner stops (left & right of barrel cutout, keeps gearbox from sliding back)
-        stop_w = (pocket_w + 2 * wall_t - barrel_cut_w) / 2.0  # (38.5 - 28.0)/2 = 5.25 mm
-        for sx in (-1, 1):
-            st_x = sx * (barrel_cut_w / 2.0 + stop_w / 2.0)
-            with Locations((st_x, P.GEARBOX_Y_BACK + P.CLEARANCE_POCKET / 2.0 + wall_t / 2.0, P.BASE_GEARBOX_FLOOR_Z)):
-                Box(
-                    stop_w,
-                    wall_t,
-                    cradle_wall_h,
-                    align=(Align.CENTER, Align.CENTER, Align.MIN),
-                )
+        # Rear corner stop on +X side (6.1 mm gap on +X side of barrel leaves plenty of room for a sturdy stop!)
+        stop_x0 = barrel_cut_x1                    # +12.5 mm
+        stop_x1 = pocket_w / 2.0 + wall_t          # +19.25 mm
+        with Locations(((stop_x0 + stop_x1) / 2.0, P.GEARBOX_Y_BACK + P.CLEARANCE_POCKET / 2.0 + wall_t / 2.0, P.BASE_GEARBOX_FLOOR_Z)):
+            Box(
+                stop_x1 - stop_x0,
+                wall_t,
+                cradle_wall_h,
+                align=(Align.CENTER, Align.CENTER, Align.MIN),
+            )
 
         # 4. Twin Hold-Down Towers (X = +-21.75 mm, Z = 5.0 to 28.8 mm)
         # Flush with gearbox's raised M3 bosses so Part 1B bolts solidly onto BOTH motor & baseplate!
@@ -209,10 +211,6 @@ def build_part1a():
             # Shallow 2.0 mm bottom groove connecting each slot pair so the 1.2 mm zip-tie sits flush inside!
             with Locations((-31.0, ty, -0.1)):
                 Box(10.5, 5.5, 2.1, align=(Align.CENTER, Align.CENTER, Align.MIN), mode=Mode.SUBTRACT)
-
-        # 7. Weight-reduction shallow pocket on front-left wing (saves ~2-3 g while keeping full tape area)
-        with Locations((-33.0, -6.0, 2.5)):
-            Box(14.0, 16.0, P.BASE_GEARBOX_FLOOR_Z - 2.5 + 1.0, align=(Align.CENTER, Align.CENTER, Align.MIN), mode=Mode.SUBTRACT)
 
     return part.part
 

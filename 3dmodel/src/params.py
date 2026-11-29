@@ -57,20 +57,30 @@ GEARBOX_L = 46.0             # Along Y (front-to-back)
 GEARBOX_W = 32.0             # Along X (left-to-right)
 GEARBOX_H = 21.8             # Along Z
 
-BARREL_DIA = 24.0
-BARREL_L = MOTOR_TOTAL_L - GEARBOX_L  # 30.8 mm
+BARREL_DIA = 24.2            # Caliper verified
+BARREL_L = 31.0              # Caliper approx
 BARREL_OVERHANG_Z = 2.2      # Barrel hangs 2.2 mm below gearbox bottom
+# Looking from back (wire side) forward toward shaft: 6.0 mm from left (+X), 1.7 mm from right (-X)
+# -> Barrel spans X = [-14.3, +9.9] inside gearbox [-16.0, +16.0], centered at X = -2.2 mm!
+BARREL_OFFSET_X = -2.2
 
 # Top gearbox features (relative to shaft center at X=0, Y=0)
-SHAFT_FROM_FRONT = 14.5      # Caliper approx: distance from front gearbox edge to shaft
-GEARBOX_Y_FRONT = -SHAFT_FROM_FRONT                # -14.5 mm
-GEARBOX_Y_BACK = GEARBOX_Y_FRONT + GEARBOX_L       # +31.5 mm
-GEARBOX_Y_CENTER = (GEARBOX_Y_FRONT + GEARBOX_Y_BACK) / 2.0  # +8.5 mm
+# Caliper verified:
+#   D_boss = 7.5 mm, Outer_X = 25.5 -> c2c X = 18.0 mm; Outer_Y = 40.5 -> c2c Y = 33.0 mm
+#   Front edge to front M3 center = 6.0 mm; back edge to rear M3 center = 7.0 mm (6 + 33 + 7 = 46.0 mm!)
+#   Front edge to back (round) side of 6 mm shaft = 18.0 mm -> shaft center = 15.0 mm from front!
+SHAFT_FROM_FRONT = 15.0      # Caliper verified (18.0 mm to far side of 6 mm shaft - 3.0 mm)
+GEARBOX_Y_FRONT = -SHAFT_FROM_FRONT                # -15.0 mm
+GEARBOX_Y_BACK = GEARBOX_Y_FRONT + GEARBOX_L       # +31.0 mm
+GEARBOX_Y_CENTER = (GEARBOX_Y_FRONT + GEARBOX_Y_BACK) / 2.0  # +8.0 mm
 
 M3_PATTERN_X = 18.0          # c2c across width (X = +-9.0 mm)
-M3_PATTERN_Y = 33.0          # c2c along length (Y = 8.5 +- 16.5 -> -8.0, +25.0)
+M3_PATTERN_Y = 33.0          # c2c along length (33.0 mm)
+M3_FRONT_FROM_EDGE = 6.0     # Asymmetric! 6.0 mm from front edge, 7.0 mm from back edge
+M3_Y_FRONT = GEARBOX_Y_FRONT + M3_FRONT_FROM_EDGE  # -9.0 mm relative to shaft
+M3_Y_BACK = M3_Y_FRONT + M3_PATTERN_Y              # +24.0 mm relative to shaft
 M3_BOSS_H = 2.0              # Caliper approx: 4 raised circular M3 bosses
-M3_BOSS_DIA = 6.2            # Approx OD of raised M3 bosses
+M3_BOSS_DIA = 7.5            # Caliper verified OD of raised M3 bosses
 
 SHAFT_DIA = 6.0
 SHAFT_FLAT = 5.5             # Across flat
@@ -148,26 +158,26 @@ ARM_BOTTOM_Z = CAP_TOP_Z + ARM_CLEARANCE_Z               # 35.8 mm
 ARM_HUB_H = 10.0                                         # Z = 35.8 to 45.8 mm
 ARM_TOP_Z = ARM_BOTTOM_Z + ARM_HUB_H                     # 45.8 mm
 # Shaft engagement inside D-hub: 42.8 - 35.8 = 7.0 mm; top retention cap = 3.0 mm
-ARM_LENGTH_C2C = 160.0
+ARM_LENGTH_C2C = 180.0       # Bumped from 160 -> 180 mm for better leverage & gentler door angle (total 211.5 mm <= 250 mm bed!)
 
 # =============================================================================
 # 8. Part 1A Footprint & Feature Layout (Relative to Shaft X=0, Y=0)
 # =============================================================================
-BASE_Y_FRONT = -18.0                                     # 3.5 mm wall in front of gearbox
-BASE_Y_BACK = 60.0                                       # Total Y = 78.0 mm (<= 78 mm safe!)
+BASE_Y_FRONT = -18.5                                     # 3.25 mm wall in front of gearbox pocket
+BASE_Y_BACK = 59.5                                       # Total Y = 78.0 mm (<= 78 mm safe!)
 BASE_X_LEFT = -44.0                                      # Wide flat wing for tape + zip ties
 BASE_X_RIGHT = 38.0                                      # Total X = 82.0 mm (<= 100 mm safe!)
 BASE_CORNER_R = 4.0
 
 # Twin Hold-Down Towers on Part 1A (bolts Part 1B down using 2x spare M3x20 + M3 locknuts)
-TOWER_Y_CENTER = GEARBOX_Y_CENTER                        # +8.5 mm (centered on gearbox)
-TOWER_L = 16.0                                           # Along Y (Y = +0.5 to +16.5)
+TOWER_Y_CENTER = GEARBOX_Y_CENTER                        # +8.0 mm (centered on gearbox)
+TOWER_L = 16.0                                           # Along Y (Y = 0.0 to +16.0)
 TOWER_W = 11.0                                           # Along X outside pocket
 TOWER_HOLE_X = GEARBOX_W / 2.0 + CLEARANCE_POCKET / 2.0 + TOWER_W / 2.0  # 16.25 + 5.5 = 21.75 mm
 TOWER_TOP_Z = M3_BOSS_TOP_Z                              # 28.8 mm (flush with M3 bosses)
 # M3x20 screw stack: 4.0 mm cap floor + 11.0 mm tower top-to-nut + 4.0 mm locknut = 19.0 mm (1 mm spare!)
 TOWER_NUT_SLOT_TOP_Z = TOWER_TOP_Z - 11.0                # 17.8 mm
-TOWER_NUT_SLOT_H = 4.8                                   # Fits 4.0 mm M3 locknut easily
+TOWER_NUT_SLOT_H = 5.0                                   # Fits 4.0 mm M3 locknut smoothly even w/ bridge droop
 
 # Limit Switch Vertical Mounting Ear on Part 1A (+X right side, +Y behind parked 180° arm)
 # Switch mounts with 20 mm length along Z, roller facing -Y (forward), wires exiting +Y (back)!
@@ -186,6 +196,6 @@ IR_BASE_W = 30.0             # Along X (parallel to door lip)
 IR_BASE_D = 26.0             # Along Y (front-to-back)
 IR_BASE_H = 5.2              # 0.8 mm solid bottom skin + 4.4 mm top-drop-in magnet pocket
 IR_MAGNET_FLOOR_T = 0.8      # Scratch shield + zero-support bottom skin
-IR_WALL_T = 2.5              # Wall thickness (M3x10: 1.4 PCB + 2.0 standoff + 2.5 wall + 4.0 nut = 9.9 mm!)
-IR_STANDOFF_H = 2.0          # Clears 1.8 mm rear solder spikes
+IR_WALL_T = 2.8              # Clean flat wall (no protruding bosses; spacer washers/nuts clear rear solder pins!)
+IR_STANDOFF_H = 0.0          # Flat front face (user sets exact standoff with M3 washers / locknut)
 IR_WALL_H = IR_OPTICAL_Z + IR_PCB_W / 2.0 + 1.5          # 14.0 + 5.25 + 1.5 = 20.75 mm

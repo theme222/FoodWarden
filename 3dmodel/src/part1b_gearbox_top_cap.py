@@ -24,6 +24,7 @@ from build123d import (
     Mode,
     Plane,
     RectangleRounded,
+    SlotCenterToCenter,
     extrude,
 )
 import params as P
@@ -37,7 +38,7 @@ def build_part1b():
     wing_l = P.TOWER_L                                       # 16.0 mm
 
     m3_clear_r = (3.0 + P.CLEARANCE_HOLE_M3) / 2.0           # 1.725 mm
-    cbore_r = (P.M3_HEAD_DIA + 1.0) / 2.0                    # 3.3 mm (fits 5.6 mm head + screwdriver clearance)
+    cbore_r = (P.M3_HEAD_DIA + 1.2) / 2.0                    # 3.4 mm (fits 5.6 mm head + wiggle room)
 
     with BuildPart() as part:
         # 1. Main gearbox cap body (Z = 0 to CAP_THICKNESS in local print frame)
@@ -58,19 +59,30 @@ def build_part1b():
                 mode=Mode.SUBTRACT,
             )
 
-        # 3. 4x Gearbox M3 through-holes + top counterbores
+        # 3. 4x Gearbox M3 holes (asymmetric caliper-verified Y = -9.0, +24.0 mm)
+        # Micro-slotted by +-0.5 mm along Y (3.45 x 4.45 mm) with matching counterbore so
+        # any +-0.5 mm casting variance drops straight in while the 5.6 mm pan head seats solidly!
         gearbox_holes = [
-            (sx * P.M3_PATTERN_X / 2.0, P.GEARBOX_Y_CENTER + sy * P.M3_PATTERN_Y / 2.0)
+            (sx * P.M3_PATTERN_X / 2.0, hy)
             for sx in (-1, 1)
-            for sy in (-1, 1)
+            for hy in (P.M3_Y_FRONT, P.M3_Y_BACK)
         ]
+        for hx, hy in gearbox_holes:
+            with BuildSketch(Plane.XY.offset(-0.5)):
+                with Locations((hx, hy)):
+                    SlotCenterToCenter(1.0, 2.0 * m3_clear_r, rotation=90)
+            extrude(amount=P.CAP_THICKNESS + 1.0, mode=Mode.SUBTRACT)
+            with BuildSketch(Plane.XY.offset(P.CAP_FLOOR_UNDER_HEAD)):
+                with Locations((hx, hy)):
+                    SlotCenterToCenter(1.0, 2.0 * cbore_r, rotation=90)
+            extrude(amount=P.CAP_CBORE_DEPTH + 1.0, mode=Mode.SUBTRACT)
+
         # 4. 2x Outer hold-down tower M3 through-holes + top counterbores
         tower_holes = [
             (sx * P.TOWER_HOLE_X, P.TOWER_Y_CENTER)
             for sx in (-1, 1)
         ]
-
-        for hx, hy in gearbox_holes + tower_holes:
+        for hx, hy in tower_holes:
             with Locations((hx, hy, -0.5)):
                 Cylinder(
                     radius=m3_clear_r,

@@ -237,7 +237,7 @@ def render_topdown_sweep_diagram(out_path: Path):
         facecolor="#85929e", edgecolor="#2c3e50", linewidth=1.4, label="JGY-370 Motor"
     ))
     ax.add_patch(patches.Rectangle(
-        (-P.BARREL_DIA / 2, P.GEARBOX_Y_BACK), P.BARREL_DIA, P.BARREL_L,
+        (P.BARREL_OFFSET_X - P.BARREL_DIA / 2, P.GEARBOX_Y_BACK), P.BARREL_DIA, P.BARREL_L,
         facecolor="#aeb6bf", edgecolor="#2c3e50", linewidth=1.2
     ))
     ax.add_patch(patches.Circle((0, 0), 3.0, facecolor="#1b2631", zorder=10))
@@ -257,7 +257,7 @@ def render_topdown_sweep_diagram(out_path: Path):
     # In math angles: 0 deg = 180 deg math (-X); 25 deg = 205 deg math; 90 deg = 270 deg (-Y); 183 deg = 363 deg (+X)
     sweep_thetas = np.linspace(math.radians(205), math.radians(363), 120)
     ax.plot(P.ARM_LENGTH_C2C * np.cos(sweep_thetas), P.ARM_LENGTH_C2C * np.sin(sweep_thetas),
-            linestyle="--", color="#27ae60", linewidth=1.6, label="160 mm Arm Sweep Arc (CW Close / CCW Retract)")
+            linestyle="--", color="#27ae60", linewidth=1.6, label=f"{P.ARM_LENGTH_C2C:.0f} mm Arm Sweep Arc (CW Close / CCW Retract)")
 
     # Draw arm at Closed Door Contact (~25 deg), Mid-Push (90 deg = -Y), and Parked (~183 deg)
     for door_deg, col, lbl, ls in [
@@ -296,8 +296,8 @@ def render_topdown_sweep_diagram(out_path: Path):
     ax.text(-110, hinge_y_front - 40, "Closed Fridge Door (approx position, pushes front glass face)",
             ha="center", va="center", fontsize=8.5, color="#566573")
 
-    ax.set_xlim(-200, 215)
-    ax.set_ylim(-185, 130)
+    ax.set_xlim(-220, 235)
+    ax.set_ylim(-205, 130)
     ax.set_xlabel("X — Left (-) to Right (+) [mm]   |   Standing in front of fridge looking DOWN", fontsize=10)
     ax.set_ylabel("Y — Front / Door (-) to Back / Wall (+) [mm]", fontsize=10)
     ax.set_title("Node D0 Top-Down Layout, Arm Sweep & Tall Side Cabinet Clearance Check", fontsize=13, fontweight="bold")
@@ -351,6 +351,24 @@ def main():
 
     assert max(c1, c2, c3, c4, c5, c6, c7, c8, c9) <= 0.05, "Detected solid-body collision!"
 
+    print("\n--- 2b. Exporting Combined PrintJai PETG Plate (Parts 1A + 1B + 3 in ONE 3MF/STL!) ---")
+    # Arrange 1A, 1B, and 3 flat on Z=0 with >=10 mm gap so PrintJai prices them as ONE combined item!
+    # 1A occupies X=[-44, +38], Y=[-18.5, +59.5]
+    # Place 1B to the right of 1A: X_center = +38 + 10 + 27.25 = +75.25, Y aligned near front (Y_offset = 0)
+    # Place 3 behind 1B: X_center = +75.25, Y_offset = +31 + 10 = +41 -> Y=[+41, +67]
+    p1b_plate = p1b.moved(Location((76.0, 0.0, 0.0)))
+    p3_plate = p3.moved(Location((76.0, 41.0, 0.0)))
+    plate1_mesher = Mesher()
+    plate1_mesher.add_shape(p1a)
+    plate1_mesher.add_shape(p1b_plate)
+    plate1_mesher.add_shape(p3_plate)
+    plate1_mesher.write(str(OUT_DIR / "plate1_housings_1a_1b_3.3mf"))
+    plate1_compound = Compound(children=[p1a, p1b_plate, p3_plate])
+    export_stl(plate1_compound, str(OUT_DIR / "plate1_housings_1a_1b_3.stl"), tolerance=0.01, angular_tolerance=0.05)
+    plate1_mesh = trimesh.load(str(OUT_DIR / "plate1_housings_1a_1b_3.stl"), force="mesh")
+    pdims = plate1_mesh.bounds[1] - plate1_mesh.bounds[0]
+    print(f"  [plate1_housings_1a_1b_3   ] size={pdims[0]:.1f}x{pdims[1]:.1f}x{pdims[2]:.1f} mm (fits <=250 mm bed!) | est={g1a+g1b+g3:.1f} g PETG")
+
     print("\n--- 3. Exporting Colored 3D Assemblies (GLB for 3dviewer.net + STEP) ---")
     import copy
     def colored(shape, rgba, label):
@@ -381,7 +399,7 @@ def main():
     print("\n--- 4. Generating Multi-Angle Verification Renders ---")
     render_single_part(m1a, f"Part 1A: Motor Baseplate + Cradle + Switch Mount (PETG, ~{g1a:.1f} g)", "#3498db", RENDER_DIR / "part1a_overview.png")
     render_single_part(m1b, f"Part 1B: Gearbox Top Hold-Down Cap (PETG, ~{g1b:.1f} g)", "#1abc9c", RENDER_DIR / "part1b_overview.png")
-    render_single_part(m2, f"Part 2: 160 mm Flat Lever Arm (ABS ~{g2_abs:.1f} g / PETG ~{g2_petg:.1f} g)", "#e67e22", RENDER_DIR / "part2_overview.png")
+    render_single_part(m2, f"Part 2: {P.ARM_LENGTH_C2C:.0f} mm Flat Lever Arm (PETG ~{g2_petg:.1f} g / ABS ~{g2_abs:.1f} g)", "#e67e22", RENDER_DIR / "part2_overview.png")
     render_single_part(m3, f"Part 3: Magnetic TCRT5000 IR Stand (PETG, ~{g3:.1f} g)", "#9b59b6", RENDER_DIR / "part3_overview.png")
 
     render_assembly(

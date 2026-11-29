@@ -30,20 +30,19 @@ def build_ghost_motor():
                 P.GEARBOX_H,
                 align=(Align.CENTER, Align.CENTER, Align.MIN),
             )
-        # 2. Cylindrical motor barrel (24 mm dia, overhangs 2.2 mm below gearbox bottom!)
+        # 2. Cylindrical motor barrel (24.2 mm dia, off-center X = -2.2 mm, overhangs 2.2 mm below gearbox!)
         barrel_center_z = P.BASE_GEARBOX_FLOOR_Z - P.BARREL_OVERHANG_Z + P.BARREL_DIA / 2.0
-        with Locations((0, P.GEARBOX_Y_BACK, barrel_center_z)):
+        with Locations((P.BARREL_OFFSET_X, P.GEARBOX_Y_BACK, barrel_center_z)):
             Cylinder(
                 radius=P.BARREL_DIA / 2.0,
                 height=P.BARREL_L,
                 rotation=(-90, 0, 0),
                 align=(Align.CENTER, Align.CENTER, Align.MIN),
             )
-        # 3. Four raised circular M3 bosses (2.0 mm tall above gearbox top)
+        # 3. Four raised circular M3 bosses (2.0 mm tall, 7.5 mm OD, asymmetric Y = -9.0 & +24.0 mm)
         for sx in (-1, 1):
-            for sy in (-1, 1):
+            for hy in (P.M3_Y_FRONT, P.M3_Y_BACK):
                 hx = sx * P.M3_PATTERN_X / 2.0
-                hy = P.GEARBOX_Y_CENTER + sy * P.M3_PATTERN_Y / 2.0
                 with Locations((hx, hy, P.GEARBOX_TOP_Z)):
                     Cylinder(
                         radius=P.M3_BOSS_DIA / 2.0,
@@ -125,11 +124,11 @@ def build_ghost_drop_bolt_and_wheel(arm_angle_deg: float = 0.0):
 
 def build_ghost_ir_pcb():
     """TCRT5000 slim PCB mounted horizontally on Part 3's -Y standoffs."""
-    # PCB back face sits at Y = -IR_STANDOFF_H (-2.0 mm); front face at Y = -3.4 mm
+    # PCB spaced 2.0 mm forward of the flat Y=0 wall via M3 washers/nut spacer
     sensor_x = -2.0
     pcb_x0 = sensor_x - P.IR_SENSOR_FROM_END       # -11.8 mm (short end near hole 1)
     pcb_cx = pcb_x0 + P.IR_PCB_L / 2.0             # +9.1 mm (extends to +30.0 mm)
-    pcb_y_back = -P.IR_STANDOFF_H                  # -2.0 mm
+    pcb_y_back = -2.0                              # 2.0 mm spacer gap for 1.8 mm rear solder pins
     pcb_cy = pcb_y_back - P.IR_PCB_T / 2.0         # -2.7 mm
 
     with BuildPart() as pcb:

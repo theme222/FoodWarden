@@ -85,14 +85,17 @@ def build_part2():
         # Round vertical outer corners of the pinch-clamp ears slightly? Keep flat outer +-Y faces
         # for M3x9x0.8 washers! Only fillet the -X end vertical edges (safe & clean).
 
-        # 2. Top-side lightweighting pockets along the beam (keeps 3.4 mm bottom web + 3.0 mm side walls)
-        # 4 clean pockets between X = 24 mm and X = 142 mm separated by 4.0 mm cross-ribs
+        # 2. Top-side lightweighting pockets along the beam (keeps 3.4 mm bottom web + 3.2 mm side walls)
+        # Parametric pockets from X = 24 mm to ARM_LENGTH_C2C - 19 mm separated by 5.0 mm cross-ribs
         pocket_depth = 6.6       # Leaves 3.4 mm solid floor web (10.0 - 6.6 = 3.4 mm)
+        p_start = 24.0
+        p_end = P.ARM_LENGTH_C2C - 19.0
+        n_pockets = 5 if P.ARM_LENGTH_C2C >= 175.0 else 4
+        rib_w = 5.0
+        seg_len = (p_end - p_start - (n_pockets - 1) * rib_w) / n_pockets
         pocket_segments = [
-            (24.0, 50.0),
-            (55.0, 81.0),
-            (86.0, 112.0),
-            (117.0, 141.0),
+            (p_start + i * (seg_len + rib_w), p_start + i * (seg_len + rib_w) + seg_len)
+            for i in range(n_pockets)
         ]
         wall_side = 3.2
         for x0, x1 in pocket_segments:

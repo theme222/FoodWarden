@@ -98,41 +98,25 @@ def build_part3():
                 mode=Mode.SUBTRACT,
             )
 
-        # 5. Self-supporting 2.0 mm raised PCB standoff bosses on the front (-Y) face!
-        # Instead of circular overhang cylinders, each boss has a 45-deg sloped teardrop/ramp underside
-        # so it prints 100% cleanly upright with ZERO supports!
-        boss_r = 3.4  # 6.8 mm wide flat pad for PCB seating
-        for bx, extra_x in ((hole1_x, 0.0), (hole2_x, 1.6)):
-            half_w = boss_r + extra_x / 2.0
-            # Profile in YZ plane extruded along X -> 45-deg bottom ramp from Y=0 to Y=-standoff_h!
-            with BuildSketch(Plane.YZ.offset(bx - half_w)):
-                with BuildLine():
-                    Polyline(
-                        (0.0, hole_z - boss_r - standoff_h),   # 45 deg start at Y=0
-                        (-standoff_h, hole_z - boss_r),        # Front face bottom
-                        (-standoff_h, hole_z + boss_r),        # Front face top
-                        (0.0, hole_z + boss_r),                # Flush top back to wall
-                        close=True,
-                    )
-                make_face()
-            extrude(amount=2.0 * half_w)
+        # 5. Clean flat front wall (no protruding standoffs — user sets exact spacing with M3 washers/nuts
+        #    so dense rear solder pins near the mounting holes never hit plastic bosses!)
 
-        # 6. Round M3 hole at hole1_x (along Y, cutting through standoff + wall)
-        with Locations((hole1_x, 0, hole_z)):
+        # 6. Round M3 hole at hole1_x (along Y, cutting cleanly through flat wall)
+        with Locations((hole1_x, wall_t / 2.0, hole_z)):
             Cylinder(
                 radius=m3_r,
-                height=wall_t + standoff_h + 6.0,
+                height=wall_t + 4.0,
                 rotation=(90, 0, 0),
                 mode=Mode.SUBTRACT,
             )
 
-        # 7. Horizontal forgiving M3 slot (3.45 x 5.0 mm) at hole2_x (along Y, cutting through standoff + wall)
-        # Note: Plane.XZ normal points in -Y, so Plane.XZ.offset(standoff_h + 1.0) is at Y = -(standoff_h + 1.0),
-        # and extrude(amount=-(...)) cuts in +Y straight through both standoff and wall!
-        with BuildSketch(Plane.XZ.offset(standoff_h + 1.0)):
+        # 7. Horizontal forgiving M3 slot (3.45 x 5.0 mm) at hole2_x (along Y, cutting through flat wall)
+        # Note: Plane.XZ normal points in -Y, so Plane.XZ.offset(1.0) is at Y = -1.0,
+        # and extrude(amount=-(wall_t + 2.0)) cuts in +Y cleanly through the entire wall!
+        with BuildSketch(Plane.XZ.offset(1.0)):
             with Locations((hole2_x, hole_z)):
                 SlotCenterToCenter(5.0 - 2.0 * m3_r, 2.0 * m3_r)
-        extrude(amount=-(wall_t + standoff_h + 4.0), mode=Mode.SUBTRACT)
+        extrude(amount=-(wall_t + 2.0), mode=Mode.SUBTRACT)
 
     return part.part
 
