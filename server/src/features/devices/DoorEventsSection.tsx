@@ -38,10 +38,7 @@ export function DoorEventsSection({
   const t = words[language];
   const Heading = headingLevel === 4 ? "h4" : "h2";
   return (
-    <Card
-      className="flex flex-col gap-3 p-4 sm:p-5"
-      aria-labelledby="door-title"
-    >
+    <Card size="sm" aria-labelledby="door-title">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Heading
           id="door-title"
@@ -111,7 +108,7 @@ export function DoorEventsSection({
                   </strong>
                   <Badge
                     variant={isAlert ? "expired" : "neutral"}
-                    className="font-mono text-xs"
+                    className="font-mono"
                   >
                     {event.nodeId}
                   </Badge>

@@ -95,10 +95,7 @@ export function DeviceUptime({
     }).format(value);
 
   return (
-    <Card
-      className="grid gap-3 p-4 sm:p-5"
-      aria-labelledby="device-uptime-title"
-    >
+    <Card size="sm" aria-labelledby="device-uptime-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="device-uptime-title"

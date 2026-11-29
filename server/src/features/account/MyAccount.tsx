@@ -49,7 +49,10 @@ export function MyAccount({
       />
       <LineConnection language={language} />
       <NotificationPreferences language={language} />
-      <Card className="flex-row flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+      <Card
+        size="sm"
+        className="flex-row flex-wrap items-center justify-between"
+      >
         <div className="min-w-0 flex-1">
           <h2 className="m-0 text-base font-bold text-foreground">
             {words[language].apiReference}

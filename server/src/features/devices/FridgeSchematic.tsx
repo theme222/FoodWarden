@@ -19,9 +19,9 @@ function tierTextColor(tier: DeviceHealthTier): string {
 
 function chipDotClass(tier: DeviceHealthTier, selected: boolean): string {
   if (selected) {
-    if (tier === "ok") return "bg-[#7ae582] ring-1 ring-white/75";
-    if (tier === "late") return "bg-[#fbbf24] ring-1 ring-white/75";
-    if (tier === "off") return "bg-[#ff8585] ring-1 ring-white/75";
+    if (tier === "ok") return "bg-status-ok-bright ring-1 ring-white/75";
+    if (tier === "late") return "bg-status-late-bright ring-1 ring-white/75";
+    if (tier === "off") return "bg-status-off-bright ring-1 ring-white/75";
     return "bg-card/90 ring-1 ring-white/75";
   }
   if (tier === "ok") return "bg-fresh";
@@ -107,7 +107,7 @@ export function FridgeSchematic({
             cy="28"
             r="6.5"
             fill={tierColor(c0?.tier ?? "unknown")}
-            stroke="#ffffff"
+            stroke="var(--color-surface-contrast)"
             strokeOpacity="0.4"
             strokeWidth="1.25"
           />
@@ -203,7 +203,7 @@ export function FridgeSchematic({
             cy="101"
             r="6"
             fill={tierColor(d0?.tier ?? "unknown")}
-            stroke="#ffffff"
+            stroke="var(--color-surface-contrast)"
             strokeOpacity="0.4"
             strokeWidth="1.25"
           />

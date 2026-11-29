@@ -107,7 +107,7 @@ export function NotificationPreferences({ language }: { language: Language }) {
 
   if (profile.error) {
     return (
-      <Card className="flex flex-col gap-3 p-4 sm:p-5">
+      <Card size="sm">
         <h2 className="m-0 flex items-center gap-2 text-base font-bold text-foreground">
           <Clock
             size={19}
@@ -138,7 +138,7 @@ export function NotificationPreferences({ language }: { language: Language }) {
 
   if (!profile.data) {
     return (
-      <Card className="flex flex-col gap-3 p-4 sm:p-5">
+      <Card size="sm">
         <h2 className="m-0 flex items-center gap-2 text-base font-bold text-foreground">
           <Clock
             size={19}
@@ -161,7 +161,7 @@ export function NotificationPreferences({ language }: { language: Language }) {
   const morningTimeId = `${formId}-morning-time`;
 
   return (
-    <Card className="p-4 sm:p-5">
+    <Card size="sm">
       <form
         onSubmit={(event) => void save(event)}
         className="flex flex-col gap-4"

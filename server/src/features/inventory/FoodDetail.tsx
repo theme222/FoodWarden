@@ -148,7 +148,7 @@ function FoodDetailEditor({
   }
 
   return (
-    <Card className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+    <Card className="mx-auto w-full max-w-2xl">
       <FoodDetailHeader
         fridgeId={fridgeId}
         food={targetFood}

@@ -43,7 +43,7 @@ export function AppHeader({
   const th = language === "th";
   const initial = (user?.name || user?.email || "F").slice(0, 1).toUpperCase();
   const iconButtonClass =
-    "inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-foreground transition-colors hover:bg-secondary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring";
+    "inline-grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-foreground transition-colors hover:bg-secondary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
   return (
     <header className="sticky top-0 z-30 w-full border-b border-border/80 bg-background/95 backdrop-blur-sm">
@@ -80,7 +80,7 @@ export function AppHeader({
                   }
                   control={
                     <Link
-                      className="group/account inline-grid size-11 shrink-0 place-items-center rounded-full no-underline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      className="group/account inline-grid size-11 shrink-0 place-items-center rounded-full no-underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       to="/me"
                     >
                       <span

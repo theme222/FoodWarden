@@ -2,7 +2,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import type { AuthConfig } from "./auth-client";
 
 export function SignInPanel({
@@ -27,8 +26,8 @@ export function SignInPanel({
 
   if (!config?.googleEnabled && !config?.devLoginEnabled) {
     return (
-      <Card className="mx-auto max-w-lg text-muted-foreground">
-        <p>{t.setup}</p>
+      <Card className="mx-auto max-w-lg">
+        <p className="text-muted-foreground">{t.setup}</p>
       </Card>
     );
   }
@@ -58,7 +57,7 @@ export function SignInPanel({
   return (
     <div className="grid min-w-0 grid-cols-1 items-stretch gap-5 py-2 sm:py-6 md:grid-cols-[1.15fr_0.85fr] md:gap-6">
       <section className="flex min-w-0 flex-col justify-center gap-4 rounded-2xl border border-border bg-hero p-6 text-lime-foreground shadow-xs sm:p-8 md:p-10">
-        <HeroHeading className="text-2xl leading-[1.35] font-bold tracking-tight text-balance sm:text-3xl lg:text-[2.15rem]">
+        <HeroHeading className="text-2xl leading-snug font-bold tracking-tight text-balance sm:text-3xl lg:text-4xl">
           {heroTitle}
         </HeroHeading>
         <p className="max-w-[44ch] text-base leading-relaxed opacity-90 sm:text-lg">
@@ -80,15 +79,16 @@ export function SignInPanel({
         </ul>
       </section>
 
-      <Card className="flex min-w-0 flex-col justify-center gap-4 rounded-2xl border-primary bg-primary p-6 text-primary-foreground shadow-sm sm:p-8 md:p-10">
+      <section className="flex min-w-0 flex-col justify-center gap-4 rounded-2xl border border-primary bg-primary p-6 text-primary-foreground shadow-sm sm:p-8 md:p-10">
         <SignInHeading className="text-xl leading-snug font-bold sm:text-2xl">
           {th ? "เข้าสู่ระบบเพื่อเริ่มต้น" : "Sign in to your fridge"}
         </SignInHeading>
         {config.googleEnabled && (
           <Button
             type="button"
-            size="lg"
-            className="h-auto min-h-13 w-full bg-white py-3 text-base font-bold whitespace-normal text-[#161a12] shadow-xs hover:bg-lime hover:text-lime-foreground"
+            variant="hero"
+            size="wrapLg"
+            className="w-full"
             onClick={() => void onGoogle()}
             disabled={signingIn}
           >
@@ -98,13 +98,9 @@ export function SignInPanel({
         {config.devLoginEnabled && (
           <Button
             type="button"
-            size="lg"
-            className={cn(
-              "h-auto min-h-13 w-full py-3 text-base font-bold whitespace-normal shadow-xs",
-              config.googleEnabled
-                ? "bg-white/15 text-primary-foreground hover:bg-white/25"
-                : "bg-white text-[#161a12] hover:bg-lime hover:text-lime-foreground",
-            )}
+            variant={config.googleEnabled ? "heroGhost" : "hero"}
+            size="wrapLg"
+            className="w-full"
             onClick={() => void onDev()}
             disabled={signingIn}
           >
@@ -118,7 +114,7 @@ export function SignInPanel({
               : "Use your Google account to view fridges shared with your household."}
           </p>
         )}
-      </Card>
+      </section>
     </div>
   );
 }

@@ -119,30 +119,24 @@ export function ActivityTable({
   const th = language === "th";
   if (rows.length === 0) {
     return (
-      <Card className="border-dashed bg-card/70 py-10 text-center text-sm text-muted-foreground">
-        {th ? "ไม่มีรายการในช่วงนี้" : "No activity for this selection."}
+      <Card variant="empty" size="spacious">
+        <p className="text-sm">
+          {th ? "ไม่มีรายการในช่วงนี้" : "No activity for this selection."}
+        </p>
       </Card>
     );
   }
   const Icon = icons[kind];
   return (
-    <Card className="overflow-hidden p-0">
+    <Card variant="flush" size="none">
       <Table
-        className="[&_th:last-child]:min-w-[9rem]"
+        className="[&_th:last-child]:min-w-36"
         scrollLabel={th ? "ตารางประวัติ" : "Activity table"}
       >
         <TableHeader>
           <TableRow>
-            <TableHead
-              scope="col"
-              className="px-4 text-xs font-semibold text-muted-foreground"
-            >
-              {th ? "เหตุการณ์" : "Activity"}
-            </TableHead>
-            <TableHead
-              scope="col"
-              className="px-4 text-xs font-semibold text-muted-foreground"
-            >
+            <TableHead scope="col">{th ? "เหตุการณ์" : "Activity"}</TableHead>
+            <TableHead scope="col">
               {th ? "เวลา (ไทย)" : "Time (Bangkok)"}
             </TableHead>
           </TableRow>
@@ -150,7 +144,7 @@ export function ActivityTable({
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.id}>
-              <TableCell className="px-4 py-3 whitespace-normal">
+              <TableCell className="whitespace-normal">
                 <span className="flex items-start gap-2">
                   <Icon
                     aria-hidden="true"
@@ -162,7 +156,7 @@ export function ActivityTable({
                   </span>
                 </span>
               </TableCell>
-              <TableCell className="px-4 py-3 whitespace-nowrap tabular-nums">
+              <TableCell className="whitespace-nowrap tabular-nums">
                 <time dateTime={new Date(row.time * 1000).toISOString()}>
                   {localTimestamp(row.time, language)}
                 </time>

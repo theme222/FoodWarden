@@ -42,18 +42,11 @@ export function ReadingTable({
         >
           <TableHeader>
             <TableRow>
-              <TableHead
-                scope="col"
-                className="text-xs font-semibold text-muted-foreground"
-              >
+              <TableHead scope="col">
                 {th ? "เวลา (ไทย)" : "Time (Bangkok)"}
               </TableHead>
               {series.map((entry) => (
-                <TableHead
-                  key={entry.key}
-                  scope="col"
-                  className="text-xs font-semibold text-muted-foreground"
-                >
+                <TableHead key={entry.key} scope="col">
                   {entry.key === "voc"
                     ? "VOC"
                     : `${readoutMetricName(entry, language)} (${entry.unit})`}

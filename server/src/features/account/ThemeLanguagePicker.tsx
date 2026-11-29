@@ -25,10 +25,7 @@ export function ThemeLanguagePicker({
   if (!onLanguageChange && !onColorThemeChange) return null;
 
   return (
-    <Card
-      className="flex flex-col gap-3 p-4 sm:p-5"
-      aria-labelledby="display-settings-title"
-    >
+    <Card size="sm" aria-labelledby="display-settings-title">
       <h2
         id="display-settings-title"
         className="m-0 text-base font-bold text-foreground"

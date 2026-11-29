@@ -99,8 +99,7 @@ function LinkedLineActions({ view }: { view: LineView }) {
       </Button>
       <Button
         type="button"
-        variant="ghost"
-        className="text-bad-ink hover:bg-bad-soft hover:text-bad-ink"
+        variant="dangerGhost"
         disabled={busy}
         onClick={() => void action("disconnect")}
       >

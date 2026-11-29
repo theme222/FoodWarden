@@ -26,10 +26,7 @@ export function MemberSettings({ view }: { view: SettingsView }) {
   const formId = useId();
   const ownerCount = settings.members.filter((m) => m.role === "owner").length;
   return (
-    <Card
-      className="flex flex-col gap-4 p-4 sm:p-5"
-      aria-labelledby="members-title"
-    >
+    <Card size="sm" aria-labelledby="members-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-[13rem] flex-1 flex-col gap-1">
           <h2
@@ -94,9 +91,8 @@ export function MemberSettings({ view }: { view: SettingsView }) {
               </div>
               <Button
                 type="button"
-                variant="ghost"
+                variant="dangerGhost"
                 size="sm"
-                className="text-bad-ink hover:bg-bad-soft hover:text-bad-ink"
                 disabled={busy || isLastOwner}
                 onClick={() => void removeMember(member.email)}
               >

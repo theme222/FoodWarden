@@ -85,7 +85,7 @@ export function FridgeHub({
       </div>
 
       {fridges.length === 0 ? (
-        <Card className="items-center py-10 text-center text-muted-foreground">
+        <Card variant="empty" size="spacious">
           <p>{t.emptyFridges}</p>
         </Card>
       ) : (
@@ -107,10 +107,10 @@ export function FridgeHub({
             return (
               <Link
                 key={fridge.id}
-                className="group block h-full rounded-xl no-underline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="group block h-full rounded-xl no-underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 to={"/fridges/" + encodeURIComponent(fridge.id)}
               >
-                <Card className="h-full gap-4 p-4 transition-colors hover:border-leaf/40 sm:p-5">
+                <Card variant="interactive" size="sm">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
                       <h2 className="truncate text-lg leading-snug font-bold text-foreground">
@@ -157,7 +157,7 @@ export function FridgeHub({
                       </span>
                       <span
                         className={cn(
-                          "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
+                          "text-sm leading-snug font-semibold break-words tabular-nums sm:text-base",
                           warm ? "text-bad-ink" : "text-foreground",
                         )}
                       >
@@ -170,7 +170,7 @@ export function FridgeHub({
                       </span>
                       <span
                         className={cn(
-                          "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
+                          "text-sm leading-snug font-semibold break-words tabular-nums sm:text-base",
                           spoil ? "text-soon-ink" : "text-foreground",
                         )}
                       >
@@ -189,7 +189,7 @@ export function FridgeHub({
                       <span className="text-xs font-medium text-muted-foreground">
                         {th ? "อาหารทั้งหมด" : "Food items"}
                       </span>
-                      <span className="text-[0.95rem] leading-snug font-semibold break-words text-foreground tabular-nums sm:text-base">
+                      <span className="text-sm leading-snug font-semibold break-words text-foreground tabular-nums sm:text-base">
                         {fridge.inventoryCount ?? 0}
                       </span>
                     </div>
@@ -199,7 +199,7 @@ export function FridgeHub({
                       </span>
                       <span
                         className={cn(
-                          "text-[0.95rem] leading-snug font-semibold break-words tabular-nums sm:text-base",
+                          "text-sm leading-snug font-semibold break-words tabular-nums sm:text-base",
                           fridge.expiringSoonCount
                             ? "text-soon-ink"
                             : "text-foreground",

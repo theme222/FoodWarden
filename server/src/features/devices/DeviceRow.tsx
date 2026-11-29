@@ -73,7 +73,8 @@ export function DeviceRow({
         </span>
         <Badge
           variant={deviceBadgeVariants[tier]}
-          className="col-start-2 row-start-2 px-2 @sm:col-start-3 @sm:row-start-1"
+          size="compact"
+          className="col-start-2 row-start-2 @sm:col-start-3 @sm:row-start-1"
         >
           {tierBadge(tier, language)}
         </Badge>

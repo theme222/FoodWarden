@@ -114,7 +114,7 @@ export function AddFood({
   ] as const;
 
   return (
-    <Card className="mx-auto flex w-full max-w-2xl flex-col gap-5">
+    <Card className="mx-auto w-full max-w-2xl">
       <div className="flex flex-col gap-1">
         <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
           {t.addFood}

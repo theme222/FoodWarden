@@ -80,7 +80,7 @@ function ChartResultsView({
   const th = language === "th";
   if (!series.length) {
     return (
-      <Card className="flex flex-col items-center gap-3 border-dashed bg-card/70 py-10 text-center">
+      <Card variant="empty" size="spacious">
         <span
           className="grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"
           aria-hidden="true"
@@ -98,7 +98,7 @@ function ChartResultsView({
   if (!selected) {
     if (hasError || isLoading) return null;
     return (
-      <Card className="flex flex-col items-center gap-3 border-dashed bg-card/70 py-10 text-center">
+      <Card variant="empty" size="spacious">
         <span
           className="grid size-11 place-items-center rounded-full bg-muted text-muted-foreground"
           aria-hidden="true"

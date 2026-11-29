@@ -35,7 +35,7 @@ export function FoodMissingNotice({
   const th = language === "th";
   const t = words[language];
   return (
-    <Card className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+    <Card className="mx-auto w-full max-w-2xl">
       <output className="text-sm text-muted-foreground">{t.itemMissing}</output>
       <div>
         <Link

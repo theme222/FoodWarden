@@ -114,12 +114,11 @@ function FavoriteFoodRow({
       </div>
       <Button
         type="button"
-        variant="ghost"
+        variant="star"
         size="icon"
         disabled={preferences.busy}
         aria-label={t.remove + name}
         onClick={() => void preferences.remove(item.item_key)}
-        className="text-star-on hover:text-star-ink"
       >
         <Star fill="currentColor" size={18} aria-hidden="true" />
       </Button>
@@ -222,7 +221,7 @@ export function FridgeFavorites({
   const preferences = useFavoritePreferences(fridgeId, language);
   const t = copy[language];
   return (
-    <Card className="flex flex-col gap-3">
+    <Card size="sm">
       <h2 className="m-0 flex items-center gap-2 text-base font-bold text-foreground">
         <Heart size={19} className="text-primary" aria-hidden="true" />{" "}
         {t.favorites}

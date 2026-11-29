@@ -43,7 +43,7 @@ export function FamilySetupGuide({ view }: { view: SettingsView }) {
   ];
 
   return (
-    <Card className="flex flex-col gap-3 p-4 sm:p-5">
+    <Card size="sm">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 className="m-0 text-base font-bold text-foreground">
@@ -64,7 +64,7 @@ export function FamilySetupGuide({ view }: { view: SettingsView }) {
         aria-hidden="true"
       >
         <div
-          className="h-full rounded-full bg-fresh transition-[width] duration-200"
+          className="h-full rounded-full bg-fresh transition-all duration-200"
           style={{ width: `${progress.percent}%` }}
         />
       </div>
@@ -97,10 +97,7 @@ export function GeneralSettings({ view }: { view: SettingsView }) {
   const th = view.language === "th";
   const inputId = useId();
   return (
-    <Card
-      className="flex flex-col gap-3 p-4 sm:p-5"
-      aria-labelledby="general-title"
-    >
+    <Card size="sm" aria-labelledby="general-title">
       <h2
         id="general-title"
         className="m-0 text-base font-bold text-foreground"
@@ -133,10 +130,7 @@ export function GeneralSettings({ view }: { view: SettingsView }) {
 export function DangerZone({ view }: { view: SettingsView }) {
   const { t, busy, removeFridge, language } = view;
   return (
-    <Card
-      className="flex flex-col gap-3 border-bad-border bg-bad-surface/35 p-4 sm:p-5"
-      aria-labelledby="danger-title"
-    >
+    <Card variant="danger" size="sm" aria-labelledby="danger-title">
       <h2 id="danger-title" className="m-0 text-base font-bold text-bad-ink">
         {t.dangerZone}
       </h2>

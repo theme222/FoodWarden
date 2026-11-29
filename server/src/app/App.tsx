@@ -238,7 +238,7 @@ export function App() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-6 outline-none max-md:has-[nav[data-slot=bottom-nav]]:pb-0 sm:px-6 md:pb-10"
+          className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-6 outline-none has-[[data-slot=simulator-workspace]]:max-w-7xl max-md:has-[nav[data-slot=bottom-nav]]:pb-0 sm:px-6 md:pb-10"
         >
           <PageErrorBoundary key={location.pathname} language={language}>
             {(failed || auth.error) && (

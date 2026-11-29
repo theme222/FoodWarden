@@ -103,9 +103,8 @@ function GatewayTokenAccordionItem({
             </Button>
             <Button
               type="button"
-              variant="ghost"
+              variant="dangerGhost"
               size="sm"
-              className="text-bad-ink hover:bg-bad-soft hover:text-bad-ink"
               disabled={busy}
               onClick={() => void rotateToken()}
             >
@@ -205,9 +204,8 @@ function GeminiKeyAccordionItem({
             {settings.hasGeminiApiKey && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="dangerGhost"
                 size="sm"
-                className="text-bad-ink hover:bg-bad-soft hover:text-bad-ink"
                 disabled={busy}
                 onClick={() => void clearGeminiKey()}
               >
@@ -226,7 +224,7 @@ export function ConnectionsAccordion({ view }: { view: SettingsView }) {
   const [openKey, setOpenKey] = useState<"gateway" | "gemini" | null>(null);
 
   return (
-    <Card className="flex flex-col gap-3 p-4 sm:p-5">
+    <Card size="sm">
       <div className="flex flex-col gap-0.5">
         <h2 className="m-0 text-base font-bold text-foreground">
           {th ? "การเชื่อมต่ออุปกรณ์และ AI" : "Connections"}
