@@ -1,6 +1,6 @@
 """Digital PIR Motion Sensor and Display Sleep Manager (Rubric M1 Gateway Sensor #2).
 
-Monitors HC-SR501 / AM312 PIR sensor connected to Pi-top GPIO 22.
+Monitors DFRobot SEN0018 PIR sensor connected to Pi-top GPIO 22.
 Wakes the 5-inch LCD display and webcam stream upon motion detection, and blanks
 the display after 10 minutes (600s) of continuous inactivity per SUMMARY.md §5.
 """
