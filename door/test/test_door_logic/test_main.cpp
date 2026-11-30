@@ -230,21 +230,21 @@ void test_soft_start_ramp_and_stall_blanking() {
                           door_protocol::computeSoftStartDuty(0, 220, 0));
 
   uint8_t count = 0;
-  // During 150 ms inrush blanking, even 500 mA must not trip
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(100, 500, count));
+  // During 150 ms inrush blanking, even 900 mA must not trip
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(100, 900, count));
   TEST_ASSERT_EQUAL_UINT8(0, count);
 
-  // First sample >= 225 mA after blanking increments count to 1 (no trip yet)
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(150, 225, count));
+  // First sample >= 750 mA after blanking increments count to 1 (no trip yet)
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(150, 750, count));
   TEST_ASSERT_EQUAL_UINT8(1, count);
 
-  // Dropping below 225 mA resets consecutive count
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(160, 224, count));
+  // Dropping below 750 mA resets consecutive count
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(160, 749, count));
   TEST_ASSERT_EQUAL_UINT8(0, count);
 
-  // Two consecutive >= 225 mA samples trip cutoff
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(170, 225, count));
-  TEST_ASSERT_TRUE(door_protocol::evaluateStallSample(180, 240, count));
+  // Two consecutive >= 750 mA samples trip cutoff
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(170, 750, count));
+  TEST_ASSERT_TRUE(door_protocol::evaluateStallSample(180, 780, count));
   TEST_ASSERT_EQUAL_UINT8(2, count);
 }
 
