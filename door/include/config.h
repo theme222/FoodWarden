@@ -16,7 +16,7 @@ namespace door_config {
 //    - true:  Boot into standalone interactive Serial CLI (serial_cli.h) + S2 close test.
 //    - false: Boot full FreeRTOS + MQTTS production firmware.
 // ------------------------------------------------------------------------------
-constexpr bool DEBUG = true;
+constexpr bool DEBUG = false;
 
 // ------------------------------------------------------------------------------
 // 1. I2C Bus Pin Allocations

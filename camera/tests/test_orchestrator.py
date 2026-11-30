@@ -274,10 +274,16 @@ def test_pir_sleep_and_wake_controls_camera(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     invoked_cmds: list[list[str]] = []
+    wayland_wakes: list[bool] = []
     monkeypatch.setattr(
         test_orchestrator,
         "_run_x11_commands",
         lambda cmds: invoked_cmds.extend(cmds),
+    )
+    monkeypatch.setattr(
+        test_orchestrator.display_keepalive,
+        "prevent_wayland_sleep",
+        lambda *, force_on=True: wayland_wakes.append(force_on),
     )
 
     test_orchestrator._on_pir_sleep()
@@ -288,6 +294,36 @@ def test_pir_sleep_and_wake_controls_camera(
     test_orchestrator._on_pir_wake()
     test_orchestrator.camera.start.assert_called_once()
     assert test_orchestrator.window.is_display_sleeping is False
+    assert invoked_cmds.index(["xset", "-dpms"]) > invoked_cmds.index(
+        ["xset", "dpms", "force", "on"]
+    )
+    assert wayland_wakes == [True]
+
+
+def test_button_and_pir_motion_ensure_hdmi_awake_even_when_ui_already_awake(
+    test_orchestrator: GatewayOrchestrator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wake_calls: list[bool] = []
+    monkeypatch.setattr(
+        test_orchestrator.display_keepalive,
+        "ensure_awake",
+        lambda *, force=False: wake_calls.append(force),
+    )
+
+    assert test_orchestrator.pir.is_display_awake is True
+
+    # Physical button press must still poke OS HDMI keep-alive
+    test_orchestrator.buttons.emit_button_press(ButtonType.SELECT)
+    assert len(wake_calls) == 1
+
+    # PIR motion detection must also poke OS HDMI keep-alive
+    test_orchestrator._on_pir_motion_change(True, 0.0)
+    assert len(wake_calls) == 2
+
+    # No-motion status tick should not trigger wake
+    test_orchestrator._on_pir_motion_change(False, 5.0)
+    assert len(wake_calls) == 2
 
 
 def test_dark_box_ble_does_not_reset_active_door_ir_and_indicators_update(

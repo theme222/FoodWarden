@@ -3,10 +3,13 @@
 import asyncio
 import os
 import struct
+import subprocess
+import sys
 from typing import Any, Self
 from unittest.mock import MagicMock, patch
 
 import pytest
+from bleak.exc import BleakError
 
 import foodwarden_camera.ble.receiver as receiver_module
 from foodwarden_camera.ble.receiver import (
@@ -157,3 +160,69 @@ def test_ble_connect_and_listen_notify_avoids_duplicate_replay(
     assert fake_client.read_called is False
     assert receiver.pdr_tracker.received_count == 1
     assert receiver.pdr_tracker.replay_dropped_count == 0
+
+
+def test_ensure_adapter_powered_runs_bluetoothctl_on_linux(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(
+        "shutil.which",
+        lambda name: f"/usr/bin/{name}" if name in {"rfkill", "bluetoothctl"} else None,
+    )
+    ran_cmds: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        ran_cmds.append(cmd)
+        return subprocess.CompletedProcess(
+            cmd, 0, stdout="Changing power on succeeded\n", stderr=""
+        )
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+
+    assert BLEReceiver.ensure_adapter_powered() is True
+    assert ran_cmds == [
+        ["rfkill", "unblock", "bluetooth"],
+        ["bluetoothctl", "power", "on"],
+    ]
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    ran_cmds.clear()
+    assert BLEReceiver.ensure_adapter_powered() is False
+    assert ran_cmds == []
+
+
+def test_run_loop_powers_on_adapter_at_startup_and_on_powered_off_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    key = bytes.fromhex("bf067af927bc016b2947c25fe9544b45")
+    receiver = BLEReceiver(aes_key=key)
+
+    power_on_calls = 0
+
+    def fake_power_on() -> bool:
+        nonlocal power_on_calls
+        power_on_calls += 1
+        return True
+
+    attempts = 0
+
+    async def fake_connect_and_listen(_timeout_s: float = 4.0) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise BleakError("No powered Bluetooth adapters found. POWERED_OFF")
+        receiver._running = False
+
+    async def fast_sleep(_delay: float) -> None:
+        return None
+
+    monkeypatch.setattr(receiver, "ensure_adapter_powered", fake_power_on)
+    monkeypatch.setattr(receiver, "connect_and_listen", fake_connect_and_listen)
+    monkeypatch.setattr(asyncio, "sleep", fast_sleep)
+
+    asyncio.run(receiver.run_loop())
+
+    # Called once on startup + once automatically upon POWERED_OFF error
+    assert power_on_calls == 2
+    assert attempts == 2

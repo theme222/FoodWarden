@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
 import struct
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -299,9 +302,57 @@ class BLEReceiver:
                 self._client = None
                 logger.info("Disconnected from Node 'F'")
 
+    @staticmethod
+    def ensure_adapter_powered() -> bool:
+        """Best-effort power-on for Linux BlueZ adapters (e.g. USB dongles after reboot/reset)."""
+        if not sys.platform.startswith("linux"):
+            return False
+
+        if shutil.which("rfkill") is not None:
+            try:
+                subprocess.run(
+                    ["rfkill", "unblock", "bluetooth"],
+                    check=False,
+                    timeout=3.0,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                logger.debug("rfkill unblock bluetooth failed: %s", exc)
+
+        if shutil.which("bluetoothctl") is None:
+            return False
+
+        try:
+            res = subprocess.run(
+                ["bluetoothctl", "power", "on"],
+                check=False,
+                timeout=5.0,
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode == 0:
+                logger.info("Ensured Bluetooth adapter is powered on via bluetoothctl")
+                return True
+            output = (res.stdout or res.stderr or "").strip()
+            logger.warning(
+                "bluetoothctl power on returned %d%s",
+                res.returncode,
+                f": {output}" if output else "",
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("Failed to run bluetoothctl power on: %s", exc)
+        return False
+
+    @staticmethod
+    def _is_powered_off_error(exc: BaseException) -> bool:
+        msg = f"{type(exc).__name__} {exc}".lower()
+        return "powered_off" in msg or "powered bluetooth" in msg or "power" in msg
+
     async def run_loop(self) -> None:
         """Continuous background loop scanning and connecting with backoff."""
         self._running = True
+        await asyncio.to_thread(self.ensure_adapter_powered)
         backoff_s = 1.0
         while self._running:
             try:
@@ -313,6 +364,8 @@ class BLEReceiver:
                     type(exc).__name__,
                     exc or repr(exc),
                 )
+                if self._is_powered_off_error(exc):
+                    await asyncio.to_thread(self.ensure_adapter_powered)
                 await asyncio.sleep(backoff_s)
                 backoff_s = min(backoff_s * 1.5, 10.0)
             except Exception as exc:  # noqa: BLE001
@@ -321,6 +374,8 @@ class BLEReceiver:
                     type(exc).__name__,
                     exc or repr(exc),
                 )
+                if self._is_powered_off_error(exc):
+                    await asyncio.to_thread(self.ensure_adapter_powered)
                 await asyncio.sleep(backoff_s)
                 backoff_s = min(backoff_s * 1.5, 10.0)
             await asyncio.sleep(0.5)

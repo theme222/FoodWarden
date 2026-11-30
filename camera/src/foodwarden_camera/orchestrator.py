@@ -7,8 +7,6 @@ Cloud HTTPS client, PIR motion power manager, and PyQt6 bilingual user interface
 from __future__ import annotations
 
 import logging
-import subprocess
-import sys
 import threading
 import time
 import uuid
@@ -20,6 +18,7 @@ from foodwarden_camera.cloud.client import CloudClient, CloudErrorKind, classify
 from foodwarden_camera.cloud.sync_manager import CloudSyncManager
 from foodwarden_camera.config import GatewaySettings
 from foodwarden_camera.hardware.buttons import ButtonController
+from foodwarden_camera.hardware.display import DisplayKeepAlive
 from foodwarden_camera.hardware.pir import PIRController
 from foodwarden_camera.models.ble_fuc import SensorPacket
 from foodwarden_camera.models.cloud_cbs import (
@@ -67,6 +66,7 @@ class GatewayOrchestrator:
 
         # 1. Hardware Abstractions
         self.buttons = ButtonController()
+        self.display_keepalive = DisplayKeepAlive()
         self.pir = PIRController(
             gpio_pin=settings.pir_gpio_pin,
             inactivity_timeout_s=float(settings.sleep_timeout_s),
@@ -74,9 +74,9 @@ class GatewayOrchestrator:
             on_sleep=self._on_pir_sleep,
             on_motion_change=self._on_pir_motion_change,
         )
-        # Any physical button press also wakes display & resets inactivity timer
+        # Any physical button press wakes both the UI sleep cover and OS HDMI output
         for btn in self.buttons._callbacks:
-            self.buttons.register_callback(btn, self.pir.wake)
+            self.buttons.register_callback(btn, self._on_user_activity_wake)
 
         # 2. Vision Pipeline
         self.camera = WebcamCapture(device_index=settings.webcam_index)
@@ -119,7 +119,7 @@ class GatewayOrchestrator:
             on_save_settings=self.apply_settings,
             on_save_pir_pin=self.apply_pir_pin,
             on_save_door_close_timeout=self.apply_door_close_timeout,
-            on_wake_requested=self.pir.wake,
+            on_wake_requested=self._on_user_activity_wake,
             initial_token=settings.gateway_token,
             autocomplete_timeout_s=settings.autocomplete_timeout_s,
             sleep_timeout_s=settings.sleep_timeout_s,
@@ -158,7 +158,7 @@ class GatewayOrchestrator:
             return
         self._running = True
         logger.info("Starting FoodWarden Gateway Orchestrator...")
-        self._configure_x11_keep_display_signal()
+        self.display_keepalive.start()
 
         # Start Camera & PIR (0.25s poll keeps quick SEN0018 motion pulses responsive)
         self.camera.start()
@@ -197,6 +197,7 @@ class GatewayOrchestrator:
 
         self.camera.stop()
         self.pir.stop_monitor()
+        self.display_keepalive.stop()
         self.sync_manager.stop_background_sync()
         self.mqtt.stop()
         self.ble.stop()
@@ -315,42 +316,27 @@ class GatewayOrchestrator:
 
     def _run_x11_commands(self, commands: list[list[str]]) -> None:
         """Runs best-effort X11 display utility commands on Linux without raising."""
-        if not sys.platform.startswith("linux"):
+        if not DisplayKeepAlive.is_active_linux_display():
             return
+        env = DisplayKeepAlive.build_display_env()
         for cmd in commands:
-            try:
-                subprocess.run(
-                    cmd,
-                    check=False,
-                    timeout=3.0,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-            except (OSError, subprocess.SubprocessError) as exc:
-                logger.debug("Could not invoke %s: %s", " ".join(cmd), exc)
+            DisplayKeepAlive._run_cmd(cmd, env)
 
     def _configure_x11_keep_display_signal(self) -> None:
-        """Prevents OS X11 DPMS/screensaver from cutting HDMI signal to a No-Signal screen."""
-        self._run_x11_commands(
-            [
-                ["xset", "s", "off"],
-                ["xset", "-dpms"],
-                ["xset", "s", "noblank"],
-                ["xset", "dpms", "force", "on"],
-                ["xset", "s", "reset"],
-            ]
-        )
+        """Prevents OS X11/Wayland screen blanking from cutting HDMI to a No-Signal screen."""
+        self._run_x11_commands(DisplayKeepAlive.x11_keepalive_commands(force_on=True))
+        self.display_keepalive.prevent_wayland_sleep(force_on=True)
+
+    def _on_user_activity_wake(self) -> None:
+        """Wakes both the PyQt sleep cover and OS HDMI output on physical button/UI activity."""
+        self.pir.wake()
+        self.display_keepalive.ensure_awake()
 
     def _on_pir_wake(self) -> None:
         logger.info("PIR detected human: waking display and starting camera")
         self.window.set_display_sleep(False)
         self.camera.start()
-        self._run_x11_commands(
-            [
-                ["xset", "s", "reset"],
-                ["xset", "dpms", "force", "on"],
-            ]
-        )
+        self._configure_x11_keep_display_signal()
 
     def _on_pir_sleep(self) -> None:
         logger.info("PIR timeout reached: blanking display via UI sleep cover and stopping camera")
@@ -403,6 +389,8 @@ class GatewayOrchestrator:
             self.window.update_door_state(is_door_open, float(ajar_s))
 
     def _on_pir_motion_change(self, has_motion: bool, idle_duration_s: float) -> None:
+        if has_motion:
+            self.display_keepalive.ensure_awake()
         self.window.update_motion_state(
             has_motion,
             idle_duration_s,
