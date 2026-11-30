@@ -53,7 +53,7 @@ constexpr uint8_t PWM_LEDC_CHANNEL    = 0;
 constexpr uint32_t PWM_FREQ_HZ        = 20000;  // 20 kHz (ultrasonic, silent PWM)
 constexpr uint8_t PWM_RESOLUTION_BITS = 8;      // 0 - 255 duty cycle
 
-constexpr uint8_t PWM_DUTY_CLOSING    = 110;    // Forward push speed (0-255, halved from 220)
+constexpr uint8_t PWM_DUTY_CLOSING    = 200;    // Forward push speed (0-255)
 constexpr uint8_t PWM_DUTY_RETRACTING = 100;    // Reverse retraction speed (0-255, halved from 200)
 constexpr uint8_t PWM_DUTY_HOMING     = 75;     // Slower boot homing speed (0-255, halved from 150)
 constexpr uint16_t PWM_SOFT_START_MS  = 250;    // Ramp duration to reduce inrush spike
@@ -97,7 +97,7 @@ constexpr uint32_t ISR_DEBOUNCE_MS = 50;
 // ------------------------------------------------------------------------------
 constexpr uint16_t CURRENT_NORMAL_MIN_MA     = 20;
 constexpr uint16_t CURRENT_WARNING_MA        = 150;
-constexpr uint16_t CURRENT_STALL_LIMIT_MA    = 225;
+constexpr uint16_t CURRENT_STALL_LIMIT_MA    = 750;
 constexpr uint16_t CURRENT_FAULT_SENTINEL_MA = 0xFFFF;
 
 // Ignore startup DC motor inrush current for the first 150 ms of movement
