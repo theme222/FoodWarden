@@ -241,32 +241,90 @@ def test_ble_telemetry_handling(test_orchestrator: GatewayOrchestrator) -> None:
     test_orchestrator.sync_manager.send_or_enqueue_telemetry.assert_called_once()
 
 
-def test_ir_light_mismatch_alert(test_orchestrator: GatewayOrchestrator) -> None:
-    # 1. Node 'F' reports internal light is ON (light_ldr = 250 >= 100)
-    sample = SensorSample.from_raw(1729930000, 400, 100, 250)
-    header = TelemetryHeader(version=1, node_id="F0", session_salt=b"12345678", counter=1)
-    packet = SensorPacket(header=header, samples=[sample])
-    test_orchestrator._on_ble_telemetry(packet)
-    assert test_orchestrator._latest_ldr_light == 250
+def test_ir_light_mismatch_alert(
+    test_orchestrator: GatewayOrchestrator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: fake_now[0])
 
-    # 2. Node 'D' reports door is closed via IR sensor (ir_closed = True)
-    test_orchestrator.mqtt.is_door_open = False
-    test_orchestrator.mqtt.door_ajar_duration_s = 0.0
-    telem = DoorTelemetryPayload(
-        node_id="D0",
-        timestamp=1729930005,
-        state="IDLE_CLOSED",
-        limit_switch_home=True,
-        ir_closed=True,
-        current_ma=0,
-    )
-    test_orchestrator._on_door_telemetry(telem)
+    assert test_orchestrator.settings.ldr_light_open_threshold == 50
+    assert test_orchestrator.settings.contradiction_duration_s == 60
 
-    # 3. Verify IR_LIGHT_MISMATCH_ERROR event was alerted upstream
+    def send_door(ir_closed: bool, ts: int = 1729930005) -> None:
+        test_orchestrator.mqtt.is_door_open = not ir_closed
+        test_orchestrator.mqtt.door_ajar_duration_s = 0.0
+        telem = DoorTelemetryPayload(
+            node_id="D0",
+            timestamp=ts,
+            state="IDLE_CLOSED" if ir_closed else "IDLE_OPEN",
+            limit_switch_home=True,
+            ir_closed=ir_closed,
+            current_ma=0,
+        )
+        test_orchestrator._on_door_telemetry(telem)
+
+    def send_fridge(ldr_values: list[int], counter: int, ts: int = 1729930000) -> None:
+        samples = [SensorSample.from_raw(ts + i * 5, 400, 100, v) for i, v in enumerate(ldr_values)]
+        header = TelemetryHeader(version=1, node_id="F0", session_salt=b"12345678", counter=counter)
+        test_orchestrator._on_ble_telemetry(SensorPacket(header=header, samples=samples))
+
+    # 1. Door telemetry alone must NEVER emit CONTRADICTION_ERROR (even with stale high LDR)
+    send_fridge([80], counter=1)
+    send_door(ir_closed=True)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    # 2. Live fridge reading below threshold (< 50) must not start contradiction
+    fake_now[0] = 1005.0
+    send_door(ir_closed=True)
+    send_fridge([49], counter=2)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    # 3. Live fridge reading >= 50 starts the 60s timer; must NOT alert before 60s elapses
+    fake_now[0] = 1010.0
+    send_door(ir_closed=True)
+    send_fridge([80], counter=3)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    fake_now[0] = 1069.0
+    send_door(ir_closed=True)
+    send_fridge([90], counter=4)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    # 4. Door opening briefly resets the 60s timer
+    fake_now[0] = 1070.0
+    send_door(ir_closed=False)
+    send_door(ir_closed=True)
+    send_fridge([80], counter=5)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    # 5. Continuous contradiction for >= 60s on live fridge data fires CONTRADICTION_ERROR once
+    fake_now[0] = 1130.0
+    send_door(ir_closed=True)
+    send_fridge([80], counter=6, ts=1729930130)
     test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_called_once()
     call_kwargs = test_orchestrator.sync_manager.send_or_enqueue_door_event.call_args.kwargs
-    assert call_kwargs["event_type"] == "IR_LIGHT_MISMATCH_ERROR"
-    assert call_kwargs["details"]["ldr_light"] == 250
+    assert call_kwargs["event_type"] == "CONTRADICTION_ERROR"
+    assert call_kwargs["details"]["ldr_light"] == 80
+    assert call_kwargs["details"]["ldr_threshold"] == 50
+
+    # 6. Subsequent packets during the same unresolved contradiction must NOT spam alerts
+    fake_now[0] = 1135.0
+    send_door(ir_closed=True)
+    send_fridge([85], counter=7, ts=1729930135)
+    assert test_orchestrator.sync_manager.send_or_enqueue_door_event.call_count == 1
+
+    # 7. Clearing via dark reading and contradicting for another 60s alerts again
+    fake_now[0] = 1140.0
+    send_door(ir_closed=True)
+    send_fridge([10], counter=8)
+    fake_now[0] = 1145.0
+    send_door(ir_closed=True)
+    send_fridge([70], counter=9)
+    fake_now[0] = 1205.0
+    send_door(ir_closed=True)
+    send_fridge([70], counter=10)
+    assert test_orchestrator.sync_manager.send_or_enqueue_door_event.call_count == 2
 
 
 def test_pir_sleep_and_wake_controls_camera(

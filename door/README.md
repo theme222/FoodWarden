@@ -30,11 +30,14 @@ cp secrets.h.example secrets.h
 
 ### Build & Run (Flash + Serial Monitor)
 ```bash
-# Compile firmware
+# Compile production FreeRTOS + MQTTS firmware
 pio run
 
-# Upload firmware to KidBright32 and open 115200 baud serial monitor
+# Upload production firmware to KidBright32 and open 115200 baud serial monitor
 pio run --target upload && pio device monitor
+
+# Standalone interactive Serial CLI + S2 close-test debug mode (-DDOOR_DEBUG=1)
+pio run -e debug --target upload && pio device monitor
 ```
 
 ### Static Analysis / Type & Lint Check (`pio check`)

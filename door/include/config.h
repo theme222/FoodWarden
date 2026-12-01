@@ -13,10 +13,16 @@ namespace door_config {
 
 // ------------------------------------------------------------------------------
 // 0. Firmware Mode Toggle
-//    - true:  Boot into standalone interactive Serial CLI (serial_cli.h) + S2 close test.
-//    - false: Boot full FreeRTOS + MQTTS production firmware.
+//    - Select standalone interactive Serial CLI + S2 close test via PlatformIO:
+//        pio run -e debug --target upload
+//      which defines DOOR_DEBUG=1.
+//    - Default env (`pio run`) boots full FreeRTOS + MQTTS production firmware.
 // ------------------------------------------------------------------------------
+#ifdef DOOR_DEBUG
+constexpr bool DEBUG = true;
+#else
 constexpr bool DEBUG = false;
+#endif
 
 // ------------------------------------------------------------------------------
 // 1. I2C Bus Pin Allocations

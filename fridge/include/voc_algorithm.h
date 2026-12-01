@@ -7,7 +7,8 @@ extern "C" { // the Sensirion C header has no C++ guard of its own
 #include <algorithm/sensirion_gas_index_algorithm.h>
 }
 
-#include "sensors.h"
+#include "config.h"
+#include "telemetry_types.h"
 
 // Sensirion VOC Gas Index Algorithm across deep sleep.
 //
@@ -20,7 +21,7 @@ extern "C" { // the Sensirion C header has no C++ guard of its own
 // No Arduino dependencies, so the real algorithm can be exercised on a host
 // (tools/host_test/sim.cpp).
 
-static_assert(sizeof(GasIndexAlgorithmParams) <= VOC_ALGORITHM_STATE_BYTES,
+static_assert(sizeof(GasIndexAlgorithmParams) <= fridge_config::VOC_ALGORITHM_STATE_BYTES,
               "VocAlgorithmState::params is too small for GasIndexAlgorithmParams");
 
 // Initialise `state` for a fresh start (cold boot) unless it already holds a

@@ -7,8 +7,8 @@
 #include "door_voc_filter.h"
 #include "voc_algorithm.h"
 static int fails=0;
-static const uint16_t LIGHT_CLOSED = 0;                               // dark fridge
-static const uint16_t LIGHT_OPEN = LDR_DOOR_OPEN_THRESHOLD + 100;    // lamp on
+static const uint16_t LIGHT_CLOSED = 0;                                             // dark fridge
+static const uint16_t LIGHT_OPEN = fridge_config::LDR_DOOR_OPEN_THRESHOLD + 100;    // lamp on
 #define CHECK(c,msg) do{ if(!(c)){printf("FAIL: %s\n",msg);fails++;} else printf("ok:   %s\n",msg);}while(0)
 int main(){
   const float dt=5.0f;
@@ -23,7 +23,7 @@ int main(){
   // 2. door opens: sraw drops (humid air -> VOC spike), light high for 3 samples
   int masked=0, leaked=0;
   int32_t peak=0;
-  for(int i=0;i<3;i++){ voc=algo.process(sraw_clean-3000); if(voc>peak)peak=voc; uint16_t tx=doorVocFilter(cd,LIGHT_OPEN,(uint16_t)voc); if(tx==VOC_NULL_SENTINEL)masked++; else leaked++; }
+  for(int i=0;i<3;i++){ voc=algo.process(sraw_clean-3000); if(voc>peak)peak=voc; uint16_t tx=doorVocFilter(cd,LIGHT_OPEN,(uint16_t)voc); if(tx==fridge_config::VOC_NULL_SENTINEL)masked++; else leaked++; }
   printf("door open: peak voc=%d masked=%d leaked=%d\n",(int)peak,masked,leaked);
   CHECK(peak>150,"spike is real in the algorithm output");
   CHECK(masked==3 && leaked==0,"all door-open packets are masked");
@@ -33,12 +33,12 @@ int main(){
     int32_t s = i<5 ? sraw_clean-2000 : sraw_clean;
     voc=algo.process(s);
     uint16_t tx=doorVocFilter(cd,LIGHT_CLOSED,(uint16_t)voc);
-    if(tx==VOC_NULL_SENTINEL) mc++; else if(firstReal<0) firstReal=i;
+    if(tx==fridge_config::VOC_NULL_SENTINEL) mc++; else if(firstReal<0) firstReal=i;
   }
   printf("closed: masked=%d firstReal at packet %d\n",mc,firstReal);
   CHECK(mc==12,"exactly 12 closed-door packets masked (60 s)");
   CHECK(firstReal==12,"13th closed packet transmits real VOC");
-  // 4. deep sleep, as the firmware does it (src/voc_algorithm.h): every wake is
+  // 4. deep sleep, as the firmware does it (include/voc_algorithm.h): every wake is
   //    a fresh boot that processes ONE sample, with the state carried in "RTC".
   VocAlgorithmState rtc; memset(&rtc,0,sizeof rtc);   // cold boot: RTC memory zeroed
   VOCGasIndexAlgorithm ref(dt);                         // never sleeps, for comparison

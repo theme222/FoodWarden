@@ -25,12 +25,14 @@ void test_render_never_overflows_buffer() {
 void test_unknown_character_uses_placeholder() {
   uint8_t cols[6];
   matrixRenderText("#", cols, sizeof(cols));
-  TEST_ASSERT_EQUAL_UINT8_ARRAY(MATRIX_UNKNOWN_GLYPH, cols, MATRIX_FONT_WIDTH);
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(MATRIX_UNKNOWN_GLYPH, cols, fridge_config::MATRIX_FONT_WIDTH);
 }
 
 void test_all_font_glyphs_fit_in_seven_rows() {
   for (size_t i = 0; i < sizeof(MATRIX_FONT) / sizeof(MATRIX_FONT[0]); i++) {
-    for (int c = 0; c < MATRIX_FONT_WIDTH; c++) TEST_ASSERT_EQUAL_UINT8(0, MATRIX_FONT[i].cols[c] & 0x80);
+    for (size_t c = 0; c < fridge_config::MATRIX_FONT_WIDTH; c++) {
+      TEST_ASSERT_EQUAL_UINT8(0, MATRIX_FONT[i].cols[c] & 0x80);
+    }
   }
 }
 
@@ -55,7 +57,7 @@ void test_format_shows_errors_as_E() {
 }
 
 void test_items_one_per_sensor() {
-  char items[MATRIX_READING_ITEMS][MATRIX_READING_ITEM_LEN];
+  char items[fridge_config::MATRIX_READING_ITEMS][fridge_config::MATRIX_READING_ITEM_LEN];
   matrixFormatReadingItems(items, 342, 100, 512);
   TEST_ASSERT_EQUAL_STRING("T3.4C", items[0]);
   TEST_ASSERT_EQUAL_STRING("V100", items[1]);
