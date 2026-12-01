@@ -95,10 +95,69 @@ def test_checkin_screen_workflow_and_cancellation(qapp: QApplication) -> None:
     assert window.stack.currentIndex() == 1
     assert window.checkin_screen.name_th.text() == "ไข่ไก่สด"
 
-    # Press 'X' -> cancels and returns to Idle screen (index 0)
+    # Press 'X' on Day segment -> cancels and returns to Idle screen (index 0)
     button_ctrl.emit_button_press(ButtonType.CANCEL)
     assert window.stack.currentIndex() == 0
     assert committed_date == ""
+
+
+def test_checkin_date_segment_select_and_back_navigation(qapp: QApplication) -> None:
+    from PyQt6.QtWidgets import QLabel
+
+    button_ctrl = ButtonController()
+    window = FoodWardenMainWindow(button_controller=button_ctrl)
+    screen = window.checkin_screen
+
+    draft = CheckInDraftResult(
+        name_th="นมสด",
+        name_en="Fresh Milk",
+        category="Dairy",
+        category_th="นม",
+        estimated_shelf_life_days=7,
+        estimated_expiry_date="2099-01-10",
+        storage_recommendation_th="แช่เย็น",
+        storage_recommendation_en="Keep cold",
+        image_storage_path="milk.jpg",
+        confidence=0.95,
+    )
+
+    window.show_checkin_draft(draft, b"")
+    pill_x_lbl = screen.pill_x.findChild(QLabel, "CheckInPillXLabel")
+    assert pill_x_lbl is not None
+
+    # Starts on Day (0): X says Cancel
+    assert screen._selected_segment == 0
+    assert pill_x_lbl.text() == "ยกเลิก"
+
+    # O advances Day (0) -> Month (1) -> Year (2), X pill changes to Back
+    button_ctrl.emit_button_press(ButtonType.SELECT)
+    assert window.stack.currentIndex() == 1
+    assert screen._selected_segment == 1
+    assert pill_x_lbl.text() == "ย้อนกลับ"
+
+    button_ctrl.emit_button_press(ButtonType.SELECT)
+    assert window.stack.currentIndex() == 1
+    assert screen._selected_segment == 2
+    assert pill_x_lbl.text() == "ย้อนกลับ"
+
+    # X steps back Year (2) -> Month (1) -> Day (0) without cancelling
+    for _ in range(5):
+        screen._tick_countdown()
+    button_ctrl.emit_button_press(ButtonType.CANCEL)
+    assert window.stack.currentIndex() == 1
+    assert screen._selected_segment == 1
+    assert screen._countdown_seconds == 30
+    assert pill_x_lbl.text() == "ย้อนกลับ"
+
+    button_ctrl.emit_button_press(ButtonType.CANCEL)
+    assert window.stack.currentIndex() == 1
+    assert screen._selected_segment == 0
+    assert screen._countdown_seconds == 30
+    assert pill_x_lbl.text() == "ยกเลิก"
+
+    # Pressing X on Day (0) cancels and returns to Idle (0)
+    button_ctrl.emit_button_press(ButtonType.CANCEL)
+    assert window.stack.currentIndex() == 0
 
 
 def test_checkout_screen_fefo_navigation(qapp: QApplication) -> None:

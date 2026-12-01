@@ -74,10 +74,12 @@ class CheckInScreen(QWidget):
     Countdown rules (every expiry SAVES the item, then the result card shows it):
       * No button pressed → ``autocomplete_timeout_s`` (default 10 s) runs out →
         saved directly (``on_confirm``), no confirmation step.
-      * Any button pressed (↑/↓/O) → countdown switches to ``EDIT_TIMEOUT_S``
-        (30 s) and restarts on every press; expiry saves the edited date directly.
-      * O on the Year segment → confirmation screen (``on_review``), which has its
-        own 7 s countdown.
+      * Any button pressed (↑/↓/O, or X on Month/Year) → countdown switches to
+        ``EDIT_TIMEOUT_S`` (30 s) and restarts on every press; expiry saves the
+        edited date directly.
+      * O advances Day → Month → Year → confirmation screen (``on_review``),
+        which has its own 7 s countdown.
+      * X steps back Year → Month → Day → cancel (``on_cancel``).
     """
 
     def __init__(
@@ -195,12 +197,12 @@ class CheckInScreen(QWidget):
             self,
             border_color=COLOR_RULE,
         )
-        pill_x = create_key_guide(
+        self.pill_x = create_key_guide(
             "CheckInPillX", "X", "common.cancel", COLOR_BAD, COLOR_ON_BAD, self
         )
         nav_bar.addWidget(self.pill_o, stretch=1)
         nav_bar.addWidget(pill_arrows, stretch=1)
-        nav_bar.addWidget(pill_x, stretch=1)
+        nav_bar.addWidget(self.pill_x, stretch=1)
         root_layout.addLayout(nav_bar)
 
         self._set_name_style(COLOR_WARN_TEXT)
@@ -314,7 +316,10 @@ class CheckInScreen(QWidget):
         self._countdown_timer.stop()
         self._is_loading = True
         self._draft = None
+        self._selected_segment = 0
         self._manual = False
+        self._set_select_hint(t("common.next"))
+        self._set_cancel_hint(t("common.cancel"))
         self.countdown_label.setStyleSheet(countdown_style())
         self._set_preview_image(image_bytes)
 
@@ -407,12 +412,20 @@ class CheckInScreen(QWidget):
             pill_style(bg, fg, font_px=FS_LABEL - 1, pad_v=3, pad_h=10, radius=10)
         )
 
-        # O advances through Day → Month → Year, then opens the confirm step.
+        # O advances Day → Month → Year → confirm; X steps back Year → Month → Day → cancel.
         is_last = self._selected_segment >= 2
         self._set_select_hint(t("common.done") if is_last else t("common.next"))
+        self._set_cancel_hint(
+            t("common.back") if self._selected_segment > 0 else t("common.cancel")
+        )
 
     def _set_select_hint(self, text: str) -> None:
         label = self.pill_o.findChild(QLabel, "CheckInPillOLabel")
+        if label is not None:
+            label.setText(text)
+
+    def _set_cancel_hint(self, text: str) -> None:
+        label = self.pill_x.findChild(QLabel, "CheckInPillXLabel")
         if label is not None:
             label.setText(text)
 
@@ -468,7 +481,12 @@ class CheckInScreen(QWidget):
         return pixmap if pixmap is not None and not pixmap.isNull() else None
 
     def handle_cancel(self) -> None:
-        """Cancels check-in without committing."""
+        """Steps back Year → Month → Day while editing, or cancels from Day / loading."""
+        if not self._is_loading and self._draft is not None and self._selected_segment > 0:
+            self._on_user_interaction()
+            self._selected_segment -= 1
+            self._refresh_date_display()
+            return
         self._is_loading = False
         self._countdown_timer.stop()
         self.on_cancel()

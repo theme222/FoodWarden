@@ -1,4 +1,4 @@
-// Host-only AES-GCM behind the mbedtls_gcm_* names used by src/crypto.cpp.
+// Host-only AES-GCM behind the mbedtls_gcm_* names used by include/crypto.h.
 // Windows: CNG (BCrypt, built into the OS). Linux / macOS: OpenSSL (libcrypto).
 #include <string.h>
 

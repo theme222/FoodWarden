@@ -30,6 +30,7 @@ DEFAULT_LANGUAGE: Lang = "th"
 STRINGS: dict[str, tuple[str, str]] = {
     # --- Shared ---------------------------------------------------------------
     "common.cancel": ("ยกเลิก", "Cancel"),
+    "common.back": ("ย้อนกลับ", "Back"),
     "common.next": ("ถัดไป", "Next"),
     "common.done": ("เสร็จ", "Done"),
     "common.preparing_image": ("เตรียมภาพ...", "Preparing image..."),

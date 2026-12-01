@@ -23,10 +23,10 @@ The Wemos 18650 Battery Shield V3 has two output modes:
 * **`HOLD` mode:** Engages an always-on dummy load resistor (~62 Ω, ~80 mA continuous on 5 V), which drains an 18650 pack in a few days and is unusable for multi-week operation.
 * **`NORMAL` mode:** Cuts 5 V output automatically if load current stays below its internal threshold (~50–80 mA) for ~32 s. Deep sleep (`3.0 mA`) and sample wakes (`46.5 mA`) stay below cutoff, and BLE sessions occur every 30 s with borderline average current (`53.5 mA`, brief 160 mA RF cal peak), causing intermittent shutoffs.
 
-Empirical bench + cold-fridge (4 °C) tuning using `[env:bench_tune]` (`src/bench_tune.h`):
+Empirical bench + cold-fridge (4 °C) tuning using `[env:bench_tune]` ([`include/bench_tune.h`](include/bench_tune.h)):
 * Brightness `8/15` (measured `95 mA` on the 5 V rail) for `250 ms` every `15 s`: failed (~32 s shutoff after 3 blinks).
 * Brightness `8/15` (`95 mA`) for `500 ms`: worked at room temperature (~25 °C), but shut off overnight at 4 °C inside the fridge (cold MOSFET `R_DS(on)` drop raises the shield's effective current threshold and shifts its internal RC debounce window).
-* **Brightness `15/15` (measured `224.33 ± 0.52 mA` on 5 V) for `800 ms` every `20 s` (4 wakes):** clears a ~50–80 mA IP5306 threshold by ~3×–4× and stayed alive reliably inside the 4 °C fridge. Adopted in the main firmware (`NODE_KEEPALIVE_INTERVAL_WAKES = 4` in `src/node_state.h`, `KEEPALIVE_BRIGHTNESS = 15` and `KEEPALIVE_PULSE_MS = 800` in `src/tasks.cpp`).
+* **Brightness `15/15` (measured `224.33 ± 0.52 mA` on 5 V) for `800 ms` every `20 s` (4 wakes):** clears a ~50–80 mA IP5306 threshold by ~3×–4× and stayed alive reliably inside the 4 °C fridge. Adopted in [`include/config.h`](include/config.h) (`KEEPALIVE_INTERVAL_WAKES = 4`, `KEEPALIVE_BRIGHTNESS = 15`, `KEEPALIVE_PULSE_MS = 800`).
 
 ---
 
@@ -44,9 +44,9 @@ Empirical bench + cold-fridge (4 °C) tuning using `[env:bench_tune]` (`src/benc
 | **Elevated Active / BLE (all)** | 6 | `51.0` | `55.0` | `53.50` | `1.52` | `53.5` | Includes W15 tail (`53 mA`) and W18 lead-in (`55 mA`) |
 | **LED Matrix Keep-Alive (clean)** | 6 | `224.0` | `225.0` | `224.33` | `0.52` | `224.0` | Brightness `15/15`, `800 ms` every 20 s; ~3×–4× above shield cutoff |
 | **LED Matrix Keep-Alive (+W15 ramp)** | 7 | `173.0` | `225.0` | `217.00` | `19.41` | `224.0` | W15 (`173 mA`) was a meter transition sample during ramp/overlap, not a true current drop |
-| **Lingering Low-Active (W5, W15, W24)** | 4 | `7.0` | `22.0` | `13.75` | `6.18` | `13.0` | Extended `10–20 mA` periods during 5 s BLE advertising timeouts while Pi-top was offline; followed by 100 ms clamped sleep (`tasks.cpp`) into the next wake |
+| **Lingering Low-Active (W5, W15, W24)** | 4 | `7.0` | `22.0` | `13.75` | `6.18` | `13.0` | Extended `10–20 mA` periods during 5 s BLE advertising timeouts while Pi-top was offline; followed by 100 ms clamped sleep (`include/tasks.h`) into the next wake |
 
-* **Firmware verification of offline BLE behavior:** On `SEND_NO_CONNECTION`, `BLE_ADVERTISING_TIMEOUT_MS` caps each attempt at `5.0 s` (`src/tasks.cpp`) and `retry_holdoff` holds off for a full `6` wakes (`30 s`, `src/node_state.h`), preventing an unreachable Gateway from keeping the radio active every 5 s while the door is closed.
+* **Firmware verification of offline BLE behavior:** On `SEND_NO_CONNECTION`, `BLE_ADVERTISING_TIMEOUT_MS` caps each attempt at `5.0 s` (`include/config.h`) and `retry_holdoff` holds off for a full `6` wakes (`30 s`, `include/node_state.h`), preventing an unreachable Gateway from keeping the radio active every 5 s while the door is closed.
 
 ---
 

@@ -1,5 +1,5 @@
 // Host-only stand-in for <mbedtls/gcm.h>. Declarations copied from the ESP32
-// mbedtls header (same names, argument order and types) so fridge/src/crypto.cpp
+// mbedtls header (same names, argument order and types) so fridge/include/crypto.h
 // compiles unchanged; implemented in gcm_host.cpp (Windows BCrypt or OpenSSL).
 #ifndef HOST_STUB_MBEDTLS_GCM_H
 #define HOST_STUB_MBEDTLS_GCM_H

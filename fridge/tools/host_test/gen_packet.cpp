@@ -5,8 +5,8 @@ int main(){
   uint8_t key[16]; for(int i=0;i<16;i++) key[i]=i;
   uint8_t salt[8]={0xA1,0xB2,0xC3,0xD4,0xE5,0xF6,0x07,0x18};
   SensorSample s[6];
-  for(int i=0;i<6;i++){ s[i].timestamp_s=1767225600ULL+i*5; s[i].temp_cdeg=(int16_t)(342+i); s[i].voc_index=(i==2)?VOC_NULL_SENTINEL:(uint16_t)(100+i); s[i].light_ldr=(uint16_t)(10+i); }
-  s[5].temp_cdeg=SENSOR_TEMP_ERROR;
+  for(int i=0;i<6;i++){ s[i].timestamp_s=1767225600ULL+i*5; s[i].temp_cdeg=(int16_t)(342+i); s[i].voc_index=(i==2)?fridge_config::VOC_NULL_SENTINEL:(uint16_t)(100+i); s[i].light_ldr=(uint16_t)(10+i); }
+  s[5].temp_cdeg=fridge_config::SENSOR_TEMP_ERROR;
   const uint8_t counts[]={1,6};
   for(uint8_t c: counts){
     uint8_t out[TELEMETRY_MAX_PACKET_LEN]; size_t n=buildEncryptedPacket(key,"F0",salt,0x01020304u,s,c,out,sizeof out);

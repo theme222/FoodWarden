@@ -127,6 +127,7 @@ class GatewayOrchestrator:
             initial_door_close_timeout_s=settings.door_close_timeout_s,
             on_save_language=self.apply_language,
             initial_language=settings.ui_language,
+            ldr_light_open_threshold=settings.ldr_light_open_threshold,
         )
 
         # Safety & State Tracking
@@ -134,6 +135,12 @@ class GatewayOrchestrator:
         self._last_abort_at: float | None = None
         self._last_person_seen_at: float | None = None
         self._latest_ldr_light: int | None = None
+        self._latest_door_ir_closed: bool | None = None
+        self._latest_door_node_id: str = "D0"
+        self._latest_door_telem_at: float | None = None
+        self._contradiction_started_at: float | None = None
+        self._contradiction_reported: bool = False
+        self._contradiction_lock = threading.Lock()
         self._last_person_detected: bool = False
         self._last_person_conf: float = 0.0
         self._last_person_boxes: list[tuple[int, int, int, int]] = []
@@ -229,15 +236,20 @@ class GatewayOrchestrator:
             latest_sample.light_ldr,
         )
 
-        # Update door open tracking if light sensor reports lit (LDR >= 100), without
-        # clearing an active Node 'D' IR-open timer when 'F' stays inside a dark box.
+        # Update door open tracking if light sensor reports lit (LDR >= configured threshold),
+        # without clearing an active Node 'D' IR-open timer when 'F' stays inside a dark box.
+        ldr_threshold = self.settings.ldr_light_open_threshold
         if latest_sample.light_ldr is not None:
             self._latest_ldr_light = latest_sample.light_ldr
-            is_door_light_on = latest_sample.light_ldr >= 100
+            is_door_light_on = latest_sample.light_ldr >= ldr_threshold
             last_d_seen = self._safe_contact_time(self.mqtt, "D0")
             d_recently_active = last_d_seen is not None and (time.time() - last_d_seen) <= 10.0
             if is_door_light_on or not d_recently_active:
                 self.mqtt.set_door_state(is_door_light_on)
+
+        # Evaluate IR vs. LDR contradiction ONLY on live Node 'F' fridge data (never on Node 'D'
+        # 1 Hz door telemetry) and require continuous contradiction for contradiction_duration_s.
+        self._evaluate_fridge_contradiction(packet)
 
         self.refresh_connection_indicators()
 
@@ -246,6 +258,97 @@ class GatewayOrchestrator:
             self.sync_manager.send_or_enqueue_telemetry_batch(packet.header.node_id, packet.samples)
         else:
             self.sync_manager.send_or_enqueue_telemetry(packet.header.node_id, latest_sample)
+
+    def _evaluate_fridge_contradiction(
+        self,
+        packet: SensorPacket,
+        now_monotonic: float | None = None,
+    ) -> bool:
+        """Checks live Node 'F' LDR data against Node 'D' IR closed state.
+
+        Emits ``CONTRADICTION_ERROR`` once when Node 'F' reports interior light ON
+        (``light_ldr >= ldr_light_open_threshold``) while Node 'D' live IR reports
+        ``ir_closed=True`` continuously for ``contradiction_duration_s`` seconds (default 60s).
+        """
+        if not packet.samples:
+            return False
+
+        now_m = time.monotonic() if now_monotonic is None else float(now_monotonic)
+        threshold = self.settings.ldr_light_open_threshold
+        required_s = max(0.0, float(self.settings.contradiction_duration_s))
+        latest_sample = packet.samples[-1]
+
+        dispatch_args: tuple[str, int, dict[str, Any]] | None = None
+        with self._contradiction_lock:
+            door_ir_fresh = (
+                self._latest_door_telem_at is not None
+                and (now_m - self._latest_door_telem_at) <= 10.0
+            )
+            light_on = (
+                latest_sample.light_ldr is not None and latest_sample.light_ldr >= threshold
+            )
+            is_contradicting = (
+                door_ir_fresh and self._latest_door_ir_closed is True and light_on
+            )
+
+            if not is_contradicting:
+                self._contradiction_started_at = None
+                self._contradiction_reported = False
+                return False
+
+            # If an earlier sample in the same batch dropped below threshold, continuity broke.
+            batch_went_dark = any(
+                s.light_ldr is not None and s.light_ldr < threshold for s in packet.samples[:-1]
+            )
+            if self._contradiction_started_at is None or batch_went_dark:
+                self._contradiction_started_at = now_m
+                self._contradiction_reported = False
+                logger.info(
+                    "Sensor contradiction started (Node 'D' ir_closed=True, "
+                    "Node 'F' light_ldr=%d >= %d); waiting %.0fs before alerting.",
+                    latest_sample.light_ldr,
+                    threshold,
+                    required_s,
+                )
+                return False
+
+            elapsed_s = now_m - self._contradiction_started_at
+            if elapsed_s >= required_s and not self._contradiction_reported:
+                self._contradiction_reported = True
+                dispatch_args = (
+                    self._latest_door_node_id,
+                    latest_sample.timestamp_s,
+                    {
+                        "ir_closed": True,
+                        "ldr_light": latest_sample.light_ldr,
+                        "ldr_threshold": threshold,
+                        "contradiction_duration_s": round(elapsed_s, 1),
+                        "reason": (
+                            f"Internal fridge light ON (>= {threshold}) while IR sensor "
+                            f"reported door closed for {elapsed_s:.0f}s"
+                        ),
+                    },
+                )
+
+        if dispatch_args is None:
+            return False
+
+        door_node_id, sample_ts, details = dispatch_args
+        logger.error(
+            "Sensor contradiction confirmed for %.1fs: Node 'D' (%s) ir_closed=True "
+            "while Node 'F' light_ldr=%s (>= %d). Alerting Server 'S'.",
+            details["contradiction_duration_s"],
+            door_node_id,
+            details["ldr_light"],
+            threshold,
+        )
+        self.sync_manager.send_or_enqueue_door_event(
+            node_id=door_node_id,
+            event_type="CONTRADICTION_ERROR",
+            timestamp=sample_ts,
+            details=details,
+        )
+        return True
 
     def _on_door_event(self, envelope: DoorEventEnvelope) -> None:
         """Triggered upon discrete actuation state changes from Node 'D'."""
@@ -281,35 +384,20 @@ class GatewayOrchestrator:
     def _on_door_telemetry(self, telem: DoorTelemetryPayload) -> None:
         """Triggered upon 1 Hz periodic telemetry from Node 'D'."""
         self.sync_manager.record_node_seen(telem.node_id, telem.timestamp)
+        with self._contradiction_lock:
+            self._latest_door_ir_closed = telem.ir_closed
+            self._latest_door_node_id = telem.node_id
+            self._latest_door_telem_at = time.monotonic()
+            if not telem.ir_closed:
+                # Door opened: break any in-progress contradiction timer.
+                self._contradiction_started_at = None
+                self._contradiction_reported = False
+
         self.window.update_door_state(
             is_open=self.mqtt.is_door_open,
             ajar_duration_s=self.mqtt.door_ajar_duration_s,
         )
         self.refresh_connection_indicators()
-
-        # IR vs. Light Sensor Mismatch check (GOAL.md §3):
-        # If Node 'D' IR sensor thinks door is closed (ir_closed=True) while
-        # Node 'F' LDR sensor reports internal light is still ON (>= 100), alert upstream.
-        if (
-            telem.ir_closed is True
-            and self._latest_ldr_light is not None
-            and self._latest_ldr_light >= 100
-        ):
-            logger.error(
-                "IR Light Mismatch: Node 'D' reports door closed (ir_closed=True), "
-                "but Node 'F' LDR light is still on (light=%d). Alerting Server 'S'.",
-                self._latest_ldr_light,
-            )
-            self.sync_manager.send_or_enqueue_door_event(
-                node_id=telem.node_id,
-                event_type="IR_LIGHT_MISMATCH_ERROR",
-                timestamp=telem.timestamp,
-                details={
-                    "ir_closed": telem.ir_closed,
-                    "ldr_light": self._latest_ldr_light,
-                    "reason": "Internal fridge light ON while IR sensor reports door closed",
-                },
-            )
 
     def _on_mqtt_connection_change(self, connected: bool) -> None:
         logger.info("Mosquitto broker connection changed: %s", connected)

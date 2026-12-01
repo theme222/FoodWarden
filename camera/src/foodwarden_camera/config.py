@@ -12,6 +12,10 @@ from pydantic import BaseModel, Field
 env_path = Path(__file__).resolve().parent.parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
+# Calibrated LDR door-open threshold matching Node 'F' (`LDR_DOOR_OPEN_THRESHOLD = 50`).
+LIGHT_OPEN_LDR: int = 50
+DEFAULT_CONTRADICTION_DURATION_S: int = 60
+
 
 class GatewaySettings(BaseModel):
     """Central configuration for Gateway Node 'C' loaded from environment."""
@@ -104,6 +108,19 @@ class GatewaySettings(BaseModel):
     door_close_timeout_s: int = Field(
         default=int(os.getenv("DOOR_CLOSE_TIMEOUT_S", "60")),
         description="Seconds door remains open with no human before sending CLOSE_DOOR",
+    )
+    ldr_light_open_threshold: int = Field(
+        default=int(os.getenv("LDR_LIGHT_OPEN_THRESHOLD", str(LIGHT_OPEN_LDR))),
+        description="Node 'F' LDR threshold (>= value means interior fridge light ON / door open)",
+    )
+    contradiction_duration_s: int = Field(
+        default=int(
+            os.getenv("CONTRADICTION_DURATION_S", str(DEFAULT_CONTRADICTION_DURATION_S))
+        ),
+        description=(
+            "Continuous seconds Node 'F' LDR and Node 'D' IR must contradict "
+            "before sending CONTRADICTION_ERROR"
+        ),
     )
 
     ui_language: str = Field(

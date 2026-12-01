@@ -7,9 +7,9 @@ void setUp() {}
 void tearDown() {}
 
 void test_bench_constants() {
-  TEST_ASSERT_EQUAL_UINT8(15, BENCH_BRIGHTNESS);
-  TEST_ASSERT_EQUAL_UINT32(800, BENCH_PULSE_MS);
-  TEST_ASSERT_EQUAL_UINT32(20, BENCH_INTERVAL_S);
+  TEST_ASSERT_EQUAL_UINT8(15, fridge_config::BENCH_BRIGHTNESS);
+  TEST_ASSERT_EQUAL_UINT32(800, fridge_config::BENCH_PULSE_MS);
+  TEST_ASSERT_EQUAL_UINT32(20, fridge_config::BENCH_INTERVAL_S);
 }
 
 void test_format_settings() {

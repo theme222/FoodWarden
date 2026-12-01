@@ -3,6 +3,10 @@
 
 #include "node_state.h"
 
+using fridge_config::KEEPALIVE_INTERVAL_WAKES;
+using fridge_config::NODE_BATCH_SIZE;
+using fridge_config::NODE_DOOR_ALERT_ATTEMPTS;
+
 static const uint8_t SALT[8] = {1, 2, 3, 4, 5, 6, 7, 8};
 
 static SensorSample makeSample(uint64_t ts) {
@@ -219,11 +223,11 @@ void test_door_open_edge_ignores_holdoff() {
 void test_keepalive_fires_every_fourth_wake() {
   NodeState s;
   nodeStateColdBoot(s, SALT);
-  TEST_ASSERT_EQUAL_UINT8(4, NODE_KEEPALIVE_INTERVAL_WAKES);
+  TEST_ASSERT_EQUAL_UINT8(4, KEEPALIVE_INTERVAL_WAKES);
   TEST_ASSERT_EQUAL_UINT8(0, s.wakes_since_keepalive);
 
   for (int cycle = 0; cycle < 2; cycle++) {
-    for (int i = 0; i < NODE_KEEPALIVE_INTERVAL_WAKES - 1; i++) {
+    for (int i = 0; i < KEEPALIVE_INTERVAL_WAKES - 1; i++) {
       TEST_ASSERT_FALSE(nodeStateTickKeepalive(s));
     }
     TEST_ASSERT_TRUE(nodeStateTickKeepalive(s));
@@ -239,7 +243,7 @@ void test_keepalive_reset_restarts_cadence() {
   TEST_ASSERT_EQUAL_UINT8(2, s.wakes_since_keepalive);
   nodeStateResetKeepalive(s);
   TEST_ASSERT_EQUAL_UINT8(0, s.wakes_since_keepalive);
-  for (int i = 0; i < NODE_KEEPALIVE_INTERVAL_WAKES - 1; i++) {
+  for (int i = 0; i < KEEPALIVE_INTERVAL_WAKES - 1; i++) {
     TEST_ASSERT_FALSE(nodeStateTickKeepalive(s));
   }
   TEST_ASSERT_TRUE(nodeStateTickKeepalive(s));

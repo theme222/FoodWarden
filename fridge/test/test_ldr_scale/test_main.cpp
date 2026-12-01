@@ -4,7 +4,9 @@
 #include "ldr_scale.h"
 
 // Raw ADC = 4095 - inverted level (the KidBright LDR reads higher in the dark).
-static uint16_t raw(uint16_t inverted) { return (uint16_t)(LDR_ADC_MAX - inverted); }
+static uint16_t raw(uint16_t inverted) {
+  return static_cast<uint16_t>(fridge_config::LDR_ADC_MAX - inverted);
+}
 
 void setUp() {}
 void tearDown() {}
@@ -16,9 +18,9 @@ void test_bench_readings() {
 }
 
 void test_dark_point_and_below_clamp_to_zero() {
-  TEST_ASSERT_EQUAL_UINT16(0, ldrScale(raw(FRIDGE_LDR_DARK)));
+  TEST_ASSERT_EQUAL_UINT16(0, ldrScale(raw(fridge_config::LDR_DARK_FLOOR)));
   TEST_ASSERT_EQUAL_UINT16(0, ldrScale(4095)); // inverted 0
-  TEST_ASSERT_EQUAL_UINT16(1, ldrScale(raw(FRIDGE_LDR_DARK + 1)));
+  TEST_ASSERT_EQUAL_UINT16(1, ldrScale(raw(fridge_config::LDR_DARK_FLOOR + 1)));
 }
 
 void test_out_of_range_raw_clamps_to_dark() {
@@ -27,10 +29,10 @@ void test_out_of_range_raw_clamps_to_dark() {
 
 void test_brighter_is_never_lower() {
   uint16_t prev = 0;
-  for (uint16_t inv = 0; inv <= LDR_ADC_MAX; inv++) {
+  for (uint16_t inv = 0; inv <= fridge_config::LDR_ADC_MAX; inv++) {
     const uint16_t v = ldrScale(raw(inv));
     TEST_ASSERT_TRUE(v >= prev);
-    TEST_ASSERT_TRUE(v <= LDR_LIGHT_MAX);
+    TEST_ASSERT_TRUE(v <= fridge_config::LDR_LIGHT_MAX);
     prev = v;
   }
 }
