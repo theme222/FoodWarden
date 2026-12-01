@@ -171,6 +171,7 @@ class FoodWardenMainWindow(QMainWindow):
         self._current_sleep_s = sleep_timeout_s
         self._current_pir_gpio_pin = initial_pir_gpio_pin
         self._current_door_close_s = initial_door_close_timeout_s
+        self._ldr_light_open_threshold = ldr_light_open_threshold
         self.on_save_language = on_save_language
 
         # Fonts + language must be ready before any widget is built.
@@ -205,7 +206,7 @@ class FoodWardenMainWindow(QMainWindow):
         self.idle_screen = IdleScreen(
             parent=self.stack,
             on_open_settings=self.show_settings_screen,
-            ldr_light_open_threshold=ldr_light_open_threshold,
+            ldr_light_open_threshold=self._ldr_light_open_threshold,
         )
         self.stack.addWidget(self.idle_screen)
 
