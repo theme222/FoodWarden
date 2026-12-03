@@ -1,7 +1,26 @@
 import * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react";
+
+const selectTriggerVariants = cva(
+  "group/select flex w-fit max-w-full min-w-0 items-center justify-between gap-2 border font-sans font-normal whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:bg-bad-soft data-placeholder:text-muted-foreground data-[size=default]:h-10 data-[size=default]:text-base data-[size=sm]:h-9 data-[size=sm]:text-sm *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden max-md:data-[size=default]:h-11 max-md:data-[size=sm]:h-11 pointer-coarse:data-[size=default]:h-11 pointer-coarse:data-[size=sm]:h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  {
+    variants: {
+      variant: {
+        default:
+          "rounded-lg border-border bg-card px-3 py-1.5 text-foreground shadow-xs hover:bg-secondary data-popup-open:bg-secondary",
+        lime: "rounded-full border-lime bg-lime px-3 py-1 text-xs font-semibold text-lime-foreground shadow-none hover:bg-lime/85 data-popup-open:bg-lime/85 [&_svg]:text-lime-foreground",
+        neutral:
+          "rounded-full border-border bg-secondary px-3 py-1 text-xs font-semibold text-foreground shadow-none hover:bg-secondary/80 data-popup-open:bg-secondary",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+    },
+  },
+);
 
 const Select = SelectPrimitive.Root;
 
@@ -28,25 +47,29 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
 function SelectTrigger({
   className,
   size = "default",
+  variant = "default",
   children,
   ...props
-}: SelectPrimitive.Trigger.Props & {
-  size?: "sm" | "default";
-}) {
+}: SelectPrimitive.Trigger.Props &
+  VariantProps<typeof selectTriggerVariants> & {
+    size?: "sm" | "default";
+  }) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
-      className={cn(
-        "group/select flex w-fit max-w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 font-sans font-normal whitespace-nowrap text-foreground shadow-xs transition-colors outline-none select-none hover:bg-secondary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:bg-bad-soft data-placeholder:text-muted-foreground data-popup-open:bg-secondary data-[size=default]:h-10 data-[size=default]:text-base data-[size=sm]:h-9 data-[size=sm]:text-sm *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden max-md:data-[size=default]:h-11 max-md:data-[size=sm]:h-11 pointer-coarse:data-[size=default]:h-11 pointer-coarse:data-[size=sm]:h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
-      )}
+      className={cn(selectTriggerVariants({ variant }), className)}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon
         render={
-          <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground transition-transform group-data-popup-open/select:rotate-180 motion-reduce:transition-none" />
+          <ChevronDownIcon
+            className={cn(
+              "pointer-events-none size-4 transition-transform group-data-popup-open/select:rotate-180 motion-reduce:transition-none",
+              variant !== "lime" && "text-muted-foreground",
+            )}
+          />
         }
       />
     </SelectPrimitive.Trigger>

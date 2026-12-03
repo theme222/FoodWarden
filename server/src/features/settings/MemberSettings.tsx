@@ -1,13 +1,63 @@
 import { Copy, Trash2 } from "lucide-react";
 import { useId } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import type { MemberRole } from "@/lib/types";
 import type { SettingsView } from "./useSettings";
+
+function MemberRoleSelect({
+  email,
+  role,
+  disabled,
+  language,
+  ownerLabel,
+  memberLabel,
+  onChange,
+}: {
+  email: string;
+  role: MemberRole;
+  disabled: boolean;
+  language: SettingsView["language"];
+  ownerLabel: string;
+  memberLabel: string;
+  onChange: (nextRole: MemberRole) => void;
+}) {
+  const isOwner = role === "owner";
+  return (
+    <Select
+      value={role}
+      disabled={disabled}
+      onValueChange={(next) => {
+        if ((next === "owner" || next === "member") && next !== role) {
+          onChange(next);
+        }
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        variant={isOwner ? "lime" : "neutral"}
+        aria-label={`${language === "th" ? "สิทธิ์ของ" : "Role for"} ${email}`}
+      >
+        <SelectValue>{isOwner ? ownerLabel : memberLabel}</SelectValue>
+      </SelectTrigger>
+      <SelectContent align="start">
+        <SelectItem value="owner">{ownerLabel}</SelectItem>
+        <SelectItem value="member">{memberLabel}</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+}
 
 export function MemberSettings({ view }: { view: SettingsView }) {
   const {
@@ -18,6 +68,7 @@ export function MemberSettings({ view }: { view: SettingsView }) {
     setInviteEmail,
     inviteRole,
     setInviteRole,
+    changeMemberRole,
     removeMember,
     inviteMember,
     language,
@@ -85,9 +136,17 @@ export function MemberSettings({ view }: { view: SettingsView }) {
                 <strong className="text-sm font-semibold break-all text-foreground">
                   {member.email}
                 </strong>
-                <Badge variant={member.role === "owner" ? "lime" : "neutral"}>
-                  {member.role === "owner" ? t.ownerBadge : t.memberBadge}
-                </Badge>
+                <MemberRoleSelect
+                  email={member.email}
+                  role={member.role}
+                  disabled={busy || isLastOwner}
+                  language={language}
+                  ownerLabel={t.ownerBadge}
+                  memberLabel={t.memberBadge}
+                  onChange={(nextRole) =>
+                    void changeMemberRole(member.email, nextRole)
+                  }
+                />
               </div>
               <Button
                 type="button"

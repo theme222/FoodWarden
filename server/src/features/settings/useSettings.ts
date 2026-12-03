@@ -190,6 +190,36 @@ export function useSettings({
     }
   }
 
+  async function changeMemberRole(email: string, role: MemberRole) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+    try {
+      const res = await fetch(`${baseUrl}/members`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, role }),
+      });
+      if (!res.ok) throw await readApiError(res);
+      onFridgesChanged();
+      try {
+        await loadSettings();
+      } catch (refreshError) {
+        if (!isAccessError(refreshError)) throw refreshError;
+      }
+      setNotice(t.settingsSaved);
+      toast.success(t.settingsSaved);
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function removeMember(email: string) {
     if (busy) return;
     if (!(await confirm(t.confirmRemoveMember, t.removeMember))) return;
@@ -263,6 +293,7 @@ export function useSettings({
     clearGeminiKey,
     copyToken,
     rotateToken,
+    changeMemberRole,
     removeMember,
     inviteMember,
     removeFridge,

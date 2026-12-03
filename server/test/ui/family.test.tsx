@@ -698,3 +698,125 @@ test("AddFood starts photo-first, auto-fills via AI analyze, allows editing, and
   expect(saveCall.body.storage_recommendation_en).toBe("Keep chilled at 2-4°C");
   expect(added).toBe(1);
 });
+
+test("MemberSettings switches member role inline and locks the last owner", async () => {
+  const { Settings } = await import("@/features/settings/Settings");
+  let members: { email: string; role: "owner" | "member" }[] = [
+    { email: "owner1@example.com", role: "owner" },
+    { email: "owner2@example.com", role: "owner" },
+  ];
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  let fridgesChanged = 0;
+
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body: unknown = init?.body
+        ? JSON.parse(String(init.body))
+        : undefined;
+      if (method !== "GET") calls.push({ url, method, body });
+      if (method === "POST" && url.endsWith("/members")) {
+        const next = body as { email: string; role: "owner" | "member" };
+        members = members.map((entry) =>
+          entry.email === next.email ? { ...entry, role: next.role } : entry,
+        );
+        return json({ ok: true, ...next }, 201);
+      }
+      if (url.endsWith("/line")) {
+        return json({ linked: false, ready: true, friend_url: null });
+      }
+      return json({
+        id: "kitchen",
+        name: "Kitchen",
+        has_gemini_api_key: false,
+        line_target_id: null,
+        gateway_token: "tok_test",
+        nodes: [],
+        members,
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <ConfirmationProvider language="en">
+        <MemoryRouter>
+          <Settings
+            fridgeId="kitchen"
+            language="en"
+            onFridgesChanged={() => {
+              fridgesChanged++;
+            }}
+          />
+        </MemoryRouter>
+      </ConfirmationProvider>
+    </SWRConfig>,
+  );
+
+  const owner2Select = await screen.findByRole("combobox", {
+    name: "Role for owner2@example.com",
+  });
+  const owner1Select = screen.getByRole("combobox", {
+    name: "Role for owner1@example.com",
+  });
+  expect(owner1Select.hasAttribute("data-disabled")).toBe(false);
+  expect(owner2Select.hasAttribute("data-disabled")).toBe(false);
+
+  const user = userEvent.setup({ document });
+  await user.click(owner2Select);
+  await user.click(await screen.findByRole("option", { name: "Member" }));
+
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      url: "/api/fridges/kitchen/members",
+      method: "POST",
+      body: { email: "owner2@example.com", role: "member" },
+    }),
+  );
+  expect(fridgesChanged).toBe(1);
+
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("combobox", { name: "Role for owner1@example.com" })
+        .hasAttribute("data-disabled"),
+    ).toBe(true),
+  );
+  const removeButtons = screen.getAllByRole("button", { name: "Remove" });
+  expect((removeButtons[0] as HTMLButtonElement).disabled).toBe(true);
+  expect((removeButtons[1] as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("PageErrorBoundary recovers when resetKey changes without remounting", async () => {
+  const { PageErrorBoundary } =
+    await import("@/components/page-error-boundary");
+  let mounts = 0;
+
+  function StableWrapper({ shouldThrow }: { shouldThrow: boolean }) {
+    if (shouldThrow) throw new Error("boom");
+    mounts++;
+    return <div>Recovered {mounts}</div>;
+  }
+
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const { rerender } = render(
+      <PageErrorBoundary language="en" resetKey="/a">
+        <StableWrapper shouldThrow={true} />
+      </PageErrorBoundary>,
+    );
+    expect(screen.getByText("This page could not be displayed.")).toBeTruthy();
+
+    rerender(
+      <PageErrorBoundary language="en" resetKey="/b">
+        <StableWrapper shouldThrow={false} />
+      </PageErrorBoundary>,
+    );
+    expect(await screen.findByText("Recovered 1")).toBeTruthy();
+  } finally {
+    console.error = originalError;
+  }
+});
