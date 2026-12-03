@@ -95,9 +95,10 @@ export async function listUserFridges(
   const { results } = await db
     .prepare(
       `SELECT f.id, f.name, fm.role, f.last_seen_s, f.last_telemetry_json,
-              (SELECT COUNT(*) FROM inventory i WHERE i.fridge_id = f.id) AS inventory_count,
+              (SELECT COUNT(*) FROM inventory i WHERE i.fridge_id = f.id AND i.deleted_at_s IS NULL) AS inventory_count,
               (SELECT COUNT(*) FROM inventory i
                WHERE i.fridge_id = f.id
+                 AND i.deleted_at_s IS NULL
                  AND i.estimated_expiry_date BETWEEN date('now', '+7 hours')
                                                  AND date('now', '+7 hours', '+3 days')) AS expiring_soon_count
        FROM fridges f

@@ -187,7 +187,9 @@ test("regression: retrying the same manual request does not recreate an item aft
     ).status,
   ).toBe(200);
   expect(
-    await bindings.DB.prepare("SELECT 1 FROM inventory WHERE id=?")
+    await bindings.DB.prepare(
+      "SELECT 1 FROM inventory WHERE id=? AND deleted_at_s IS NULL",
+    )
       .bind(item.item_id)
       .first(),
   ).toBeNull();
@@ -195,7 +197,9 @@ test("regression: retrying the same manual request does not recreate an item aft
     (await apiForAudit(fridge.id, cookie, "/inventory", "POST", item)).status,
   ).toBe(200);
   expect(
-    await bindings.DB.prepare("SELECT 1 FROM inventory WHERE id=?")
+    await bindings.DB.prepare(
+      "SELECT 1 FROM inventory WHERE id=? AND deleted_at_s IS NULL",
+    )
       .bind(item.item_id)
       .first(),
   ).toBeNull();
@@ -909,4 +913,170 @@ test("successful malformed outer JSON and ambiguous network errors never regener
     expect(mock).toHaveBeenCalledTimes(1);
     mock.mockRestore();
   }
+});
+
+test("soft-delete preserves R2 photo and restore brings back the exact item and photo", async () => {
+  const { fridge, cookie } = await setupAuditFridge();
+  const jpeg = new Uint8Array([255, 216, 255, 224, 0, 16, 255, 217]);
+  const itemId = crypto.randomUUID();
+  const createRes = await worker.fetch(
+    new Request(`http://localhost/api/fridges/${fridge.id}/inventory`, {
+      method: "POST",
+      headers: { Cookie: cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item_id: itemId,
+        name: "Milk Bottle",
+        estimated_expiry_date: "2027-01-10",
+        category: "Dairy",
+        jpeg_base64: btoa(String.fromCharCode(...jpeg)),
+      }),
+    }),
+    bindings,
+    createExecutionContext(),
+  );
+  expect(createRes.status).toBe(201);
+
+  const row = await bindings.DB.prepare(
+    "SELECT image_storage_path FROM inventory WHERE id=?",
+  )
+    .bind(itemId)
+    .first<{ image_storage_path: string | null }>();
+  expect(row?.image_storage_path).toBeTruthy();
+
+  const delRes = await worker.fetch(
+    new Request(
+      `http://localhost/api/fridges/${fridge.id}/inventory/${itemId}`,
+      { method: "DELETE", headers: { Cookie: cookie } },
+    ),
+    bindings,
+    createExecutionContext(),
+  );
+  expect(delRes.status).toBe(200);
+
+  const listAfterDel = await (
+    await worker.fetch(
+      new Request(`http://localhost/api/fridges/${fridge.id}/inventory`, {
+        headers: { Cookie: cookie },
+      }),
+      bindings,
+      createExecutionContext(),
+    )
+  ).json<{ items: Array<{ id: string }> }>();
+  expect(listAfterDel.items).toHaveLength(0);
+
+  const photoAfterDel = await worker.fetch(
+    new Request(
+      `http://localhost/api/fridges/${fridge.id}/inventory/${itemId}/photo`,
+      { headers: { Cookie: cookie } },
+    ),
+    bindings,
+    createExecutionContext(),
+  );
+  expect(photoAfterDel.status).toBe(404);
+
+  const restoreRes = await worker.fetch(
+    new Request(
+      `http://localhost/api/fridges/${fridge.id}/inventory/${itemId}/restore`,
+      { method: "POST", headers: { Cookie: cookie } },
+    ),
+    bindings,
+    createExecutionContext(),
+  );
+  expect(restoreRes.status).toBe(200);
+
+  const listAfterRestore = await (
+    await worker.fetch(
+      new Request(`http://localhost/api/fridges/${fridge.id}/inventory`, {
+        headers: { Cookie: cookie },
+      }),
+      bindings,
+      createExecutionContext(),
+    )
+  ).json<{ items: Array<{ id: string; image_storage_path: string | null }> }>();
+  expect(listAfterRestore.items).toHaveLength(1);
+  expect(listAfterRestore.items[0]!.id).toBe(itemId);
+  expect(listAfterRestore.items[0]!.image_storage_path).toBe(
+    row!.image_storage_path,
+  );
+
+  const photoAfterRestore = await worker.fetch(
+    new Request(
+      `http://localhost/api/fridges/${fridge.id}/inventory/${itemId}/photo`,
+      { headers: { Cookie: cookie } },
+    ),
+    bindings,
+    createExecutionContext(),
+  );
+  expect(photoAfterRestore.status).toBe(200);
+  expect(new Uint8Array(await photoAfterRestore.arrayBuffer())).toEqual(jpeg);
+});
+
+test("telemetry downsamples long windows (>2000 rows) and paginates full history via mode=page", async () => {
+  const { fridge, cookie } = await setupAuditFridge();
+  const nowS = Math.floor(Date.now() / 1000);
+  const startS = nowS - 10 * 86_400; // 10 days ago
+  const totalRows = 2500;
+  const stepS = Math.floor((10 * 86_400 - 60) / totalRows);
+  const inserts: D1PreparedStatement[] = [];
+  for (let i = 0; i < totalRows; i++) {
+    const ts = startS + i * stepS;
+    inserts.push(
+      bindings.DB.prepare(
+        "INSERT INTO telemetry_samples(fridge_id,node_id,timestamp_s,temp_celsius,voc_index,light_ldr) VALUES (?,'F0',?,?,?,?)",
+      ).bind(fridge.id, ts, 4 + (i % 5) * 0.1, 80 + (i % 20), i % 30),
+    );
+  }
+  for (let i = 0; i < inserts.length; i += 100) {
+    await bindings.DB.batch(inserts.slice(i, i + 100));
+  }
+
+  const res30d = await (
+    await worker.fetch(
+      new Request(
+        `http://localhost/api/fridges/${fridge.id}/telemetry?range=30d`,
+        { headers: { Cookie: cookie } },
+      ),
+      bindings,
+      createExecutionContext(),
+    )
+  ).json<{ samples: Array<{ timestamp_s: number }> }>();
+  expect(res30d.samples.length).toBeGreaterThan(10);
+  expect(res30d.samples.length).toBeLessThanOrEqual(400);
+  // Must span back to 10 days ago instead of truncating to the newest 2000 rows (~8 days).
+  expect(res30d.samples[0]!.timestamp_s).toBeLessThan(startS + 7200);
+
+  const resAll = await (
+    await worker.fetch(
+      new Request(
+        `http://localhost/api/fridges/${fridge.id}/telemetry?range=all`,
+        { headers: { Cookie: cookie } },
+      ),
+      bindings,
+      createExecutionContext(),
+    )
+  ).json<{ samples: Array<{ timestamp_s: number }> }>();
+  expect(resAll.samples.length).toBeGreaterThan(10);
+  expect(resAll.samples.length).toBeLessThanOrEqual(400);
+  expect(resAll.samples[0]!.timestamp_s).toBeLessThan(startS + 7200);
+
+  const page250 = await (
+    await worker.fetch(
+      new Request(
+        `http://localhost/api/fridges/${fridge.id}/telemetry?range=all&mode=page&node=F0&page=250&pageSize=10`,
+        { headers: { Cookie: cookie } },
+      ),
+      bindings,
+      createExecutionContext(),
+    )
+  ).json<{
+    samples: Array<{ timestamp_s: number }>;
+    total: number;
+    page: number;
+    totalPages: number;
+  }>();
+  expect(page250.total).toBe(totalRows);
+  expect(page250.totalPages).toBe(250);
+  expect(page250.page).toBe(250);
+  expect(page250.samples).toHaveLength(10);
+  expect(page250.samples.at(-1)!.timestamp_s).toBe(startS);
 });

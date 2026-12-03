@@ -467,7 +467,7 @@ route(
 route(
   "/api/fridges/{fridgeId}/inventory/{itemId}",
   del,
-  "Delete an item and its photo",
+  "Soft-delete an item from active inventory",
   "Inventory",
   {
     responses: {
@@ -477,6 +477,24 @@ route(
           ok: { type: "boolean" },
           item_id: text,
           deleted: { type: "boolean" },
+        }),
+      ),
+    },
+  },
+);
+route(
+  "/api/fridges/{fridgeId}/inventory/{itemId}/restore",
+  post,
+  "Restore a soft-deleted item and its photo",
+  "Inventory",
+  {
+    responses: {
+      "200": response(
+        "Restored",
+        object({
+          ok: { type: "boolean" },
+          item_id: text,
+          restored: { type: "boolean" },
         }),
       ),
     },
@@ -510,13 +528,29 @@ route(
       {
         in: "query",
         name: "range",
-        schema: { type: "string", enum: ["1h", "24h", "7d"], default: "1h" },
+        schema: {
+          type: "string",
+          enum: ["1h", "24h", "7d", "30d", "all"],
+          default: "1h",
+        },
         description: "Unknown values fall back to 1h.",
+      },
+      {
+        in: "query",
+        name: "mode",
+        schema: { type: "string", enum: ["trend", "page"], default: "trend" },
+      },
+      { in: "query", name: "node", schema: { type: "string" } },
+      { in: "query", name: "page", schema: { type: "integer", minimum: 1 } },
+      {
+        in: "query",
+        name: "pageSize",
+        schema: { type: "integer", minimum: 1, maximum: 100, default: 10 },
       },
     ],
     responses: {
       "200": response(
-        "Up to 2,000 samples in chronological order",
+        "Trend samples in chronological order, or paginated raw samples when mode=page",
         object({ samples: array(ref("TelemetrySample")) }),
       ),
     },

@@ -4,6 +4,7 @@ import {
   getLatestStatus,
   listDoorEvents,
   queryTelemetryHistory,
+  queryTelemetryPage,
 } from "../lib/inventory";
 import { queryUptime } from "../lib/uptime";
 import type { ApiErrorEnvelope, AppBindings } from "../types";
@@ -16,6 +17,17 @@ monitoringRoutes.get("/fridges/:fridgeId/telemetry", async (c) => {
   if (auth instanceof Response) return auth;
 
   const nowS = Math.floor(Date.now() / 1000);
+  if (c.req.query("mode") === "page") {
+    return c.json(
+      await queryTelemetryPage(c.env.DB, auth.fridgeId, {
+        range: c.req.query("range"),
+        nodeId: c.req.query("node"),
+        pageRaw: c.req.query("page"),
+        pageSizeRaw: c.req.query("pageSize"),
+        nowS,
+      }),
+    );
+  }
   const samples = await queryTelemetryHistory(
     c.env.DB,
     auth.fridgeId,

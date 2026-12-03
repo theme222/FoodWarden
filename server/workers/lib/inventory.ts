@@ -178,7 +178,7 @@ export async function listInventory(
               storage_recommendation_th, storage_recommendation_en, check_in_timestamp_s,
               image_storage_path, confidence, check_in_source
        FROM inventory
-       WHERE fridge_id = ?
+       WHERE fridge_id = ? AND deleted_at_s IS NULL
        ORDER BY estimated_expiry_date ASC, check_in_timestamp_s ASC`,
     )
     .bind(fridgeId)
@@ -230,7 +230,7 @@ export async function addManualFood(
     .prepare(
       `SELECT name_th, name_en
        FROM inventory
-       WHERE fridge_id = ? AND (name_th = ? OR name_en = ?)
+       WHERE fridge_id = ? AND deleted_at_s IS NULL AND (name_th = ? OR name_en = ?)
        LIMIT 20`,
     )
     .bind(fridgeId, food.name, food.name)
@@ -321,7 +321,9 @@ export async function updateInventoryItem(
   if (!fields.length)
     return Boolean(
       await db
-        .prepare("SELECT 1 FROM inventory WHERE id = ? AND fridge_id = ?")
+        .prepare(
+          "SELECT 1 FROM inventory WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NULL",
+        )
         .bind(itemId, fridgeId)
         .first(),
     );
@@ -329,11 +331,56 @@ export async function updateInventoryItem(
     .prepare(
       "UPDATE inventory SET " +
         fields.join(", ") +
-        " WHERE id = ? AND fridge_id = ?",
+        " WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NULL",
     )
     .bind(...values, itemId, fridgeId)
     .run();
   return (result.meta.changes ?? 0) > 0;
+}
+
+export async function softDeleteInventoryItem(
+  db: D1Database,
+  fridgeId: string,
+  itemId: string,
+  source: "WEB_MANUAL" | "CAMERA" = "WEB_MANUAL",
+): Promise<boolean> {
+  const [, updated] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO inventory_activity (fridge_id, timestamp_s, action, name_th, name_en, source)
+       SELECT fridge_id, unixepoch(), 'deleted', name_th, name_en, ?
+       FROM inventory WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NULL`,
+      )
+      .bind(source, itemId, fridgeId),
+    db
+      .prepare(
+        "UPDATE inventory SET deleted_at_s = unixepoch() WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NULL",
+      )
+      .bind(itemId, fridgeId),
+  ]);
+  return (updated?.meta.changes ?? 0) > 0;
+}
+
+export async function restoreInventoryItem(
+  db: D1Database,
+  fridgeId: string,
+  itemId: string,
+): Promise<boolean> {
+  const [, restored] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO inventory_activity (fridge_id, timestamp_s, action, name_th, name_en, source)
+       SELECT fridge_id, unixepoch(), 'created', name_th, name_en, 'WEB_MANUAL'
+       FROM inventory WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NOT NULL`,
+      )
+      .bind(itemId, fridgeId),
+    db
+      .prepare(
+        "UPDATE inventory SET deleted_at_s = NULL WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NOT NULL",
+      )
+      .bind(itemId, fridgeId),
+  ]);
+  return (restored?.meta.changes ?? 0) > 0;
 }
 
 export async function deleteInventoryItem(
@@ -348,12 +395,12 @@ export async function deleteInventoryItem(
       .prepare(
         `INSERT INTO inventory_activity (fridge_id, timestamp_s, action, name_th, name_en, source)
        SELECT fridge_id, unixepoch(), 'deleted', name_th, name_en, ?
-       FROM inventory WHERE id = ? AND fridge_id = ?`,
+       FROM inventory WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NULL`,
       )
       .bind(source, itemId, fridgeId),
     db
       .prepare(
-        "DELETE FROM inventory WHERE id = ? AND fridge_id = ? RETURNING image_storage_path",
+        "DELETE FROM inventory WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NULL RETURNING image_storage_path",
       )
       .bind(itemId, fridgeId),
   ]);
@@ -374,7 +421,7 @@ export async function readInventoryPhoto(
 ): Promise<R2ObjectBody | null> {
   const row = await db
     .prepare(
-      "SELECT image_storage_path FROM inventory WHERE id = ? AND fridge_id = ?",
+      "SELECT image_storage_path FROM inventory WHERE id = ? AND fridge_id = ? AND deleted_at_s IS NULL",
     )
     .bind(itemId, fridgeId)
     .first<{ image_storage_path: string | null }>();
@@ -384,40 +431,183 @@ export async function readInventoryPhoto(
   return photos.get(key);
 }
 
-const TELEMETRY_WINDOWS_S: Record<string, number> = {
+const TELEMETRY_WINDOWS_S: Record<"1h" | "24h" | "7d" | "30d", number> = {
   "1h": 3600,
   "24h": 86_400,
   "7d": 604_800,
   "30d": 2_592_000,
 };
 
+const TELEMETRY_BUCKET_S: Record<"24h" | "7d" | "30d", number> = {
+  "24h": 300,
+  "7d": 1800,
+  "30d": 7200,
+};
+
+type TelemetryRange = "1h" | "24h" | "7d" | "30d" | "all";
+
+type TelemetrySampleRow = {
+  node_id: string;
+  timestamp_s: number;
+  temp_celsius: number | null;
+  voc_index: number | null;
+  light_ldr: number | null;
+};
+
+function normalizeTelemetryRange(range: string | undefined): TelemetryRange {
+  if (
+    range === "1h" ||
+    range === "24h" ||
+    range === "7d" ||
+    range === "30d" ||
+    range === "all"
+  ) {
+    return range;
+  }
+  return "1h";
+}
+
+async function queryBucketedTelemetry(
+  db: D1Database,
+  fridgeId: string,
+  sinceS: number,
+  nowS: number,
+  bucketS: number,
+): Promise<TelemetrySampleRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT node_id,
+              CAST(AVG(timestamp_s) AS INTEGER) AS timestamp_s,
+              ROUND(AVG(temp_celsius), 2) AS temp_celsius,
+              CAST(ROUND(AVG(voc_index)) AS INTEGER) AS voc_index,
+              CAST(ROUND(MAX(light_ldr)) AS INTEGER) AS light_ldr
+       FROM telemetry_samples
+       WHERE fridge_id = ? AND timestamp_s >= ? AND timestamp_s <= ?
+       GROUP BY node_id, CAST(timestamp_s / ? AS INTEGER)
+       ORDER BY timestamp_s ASC`,
+    )
+    .bind(fridgeId, sinceS, nowS, bucketS)
+    .all<TelemetrySampleRow>();
+  return results;
+}
+
 export async function queryTelemetryHistory(
   db: D1Database,
   fridgeId: string,
   range: string | undefined,
   nowS: number,
+): Promise<TelemetrySampleRow[]> {
+  const resolved = normalizeTelemetryRange(range);
+  if (resolved === "1h") {
+    const sinceS = Math.max(0, nowS - TELEMETRY_WINDOWS_S["1h"]);
+    const { results } = await db
+      .prepare(
+        `SELECT node_id, timestamp_s, temp_celsius, voc_index, light_ldr
+         FROM telemetry_samples
+         WHERE fridge_id = ? AND timestamp_s >= ? AND timestamp_s <= ?
+         ORDER BY timestamp_s DESC
+         LIMIT 2000`,
+      )
+      .bind(fridgeId, sinceS, nowS)
+      .all<TelemetrySampleRow>();
+    return results.reverse();
+  }
+
+  if (resolved === "all") {
+    const stats = await db
+      .prepare(
+        `SELECT MIN(timestamp_s) AS min_s, MAX(timestamp_s) AS max_s, COUNT(*) AS n
+         FROM telemetry_samples
+         WHERE fridge_id = ? AND timestamp_s <= ?`,
+      )
+      .bind(fridgeId, nowS)
+      .first<{ min_s: number | null; max_s: number | null; n: number }>();
+    if (!stats || stats.n === 0 || stats.min_s === null || stats.max_s === null)
+      return [];
+    if (stats.n <= 500) {
+      const { results } = await db
+        .prepare(
+          `SELECT node_id, timestamp_s, temp_celsius, voc_index, light_ldr
+           FROM telemetry_samples
+           WHERE fridge_id = ? AND timestamp_s <= ?
+           ORDER BY timestamp_s ASC`,
+        )
+        .bind(fridgeId, nowS)
+        .all<TelemetrySampleRow>();
+      return results;
+    }
+    const bucketS = Math.max(60, Math.ceil((stats.max_s - stats.min_s) / 300));
+    return queryBucketedTelemetry(db, fridgeId, stats.min_s, nowS, bucketS);
+  }
+
+  const sinceS = Math.max(0, nowS - TELEMETRY_WINDOWS_S[resolved]);
+  return queryBucketedTelemetry(
+    db,
+    fridgeId,
+    sinceS,
+    nowS,
+    TELEMETRY_BUCKET_S[resolved],
+  );
+}
+
+export async function queryTelemetryPage(
+  db: D1Database,
+  fridgeId: string,
+  options: {
+    range: string | undefined;
+    nodeId: string | undefined;
+    pageRaw: string | undefined;
+    pageSizeRaw: string | undefined;
+    nowS: number;
+  },
 ) {
-  const windowS =
-    TELEMETRY_WINDOWS_S[range ?? "1h"] ?? TELEMETRY_WINDOWS_S["1h"]!;
-  const sinceS = Math.max(0, nowS - windowS);
+  const resolved = normalizeTelemetryRange(options.range);
+  const sinceS =
+    resolved === "all"
+      ? 0
+      : Math.max(0, options.nowS - TELEMETRY_WINDOWS_S[resolved]);
+  const parsedSize = options.pageSizeRaw
+    ? Number.parseInt(options.pageSizeRaw, 10)
+    : 10;
+  const pageSize =
+    Number.isFinite(parsedSize) && parsedSize > 0
+      ? Math.min(parsedSize, 100)
+      : 10;
+  const parsedPage = options.pageRaw ? Number.parseInt(options.pageRaw, 10) : 1;
+  const requestedPage =
+    Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const nodeFilter = options.nodeId?.trim() || undefined;
+
+  const whereClause = nodeFilter
+    ? "fridge_id = ? AND node_id = ? AND timestamp_s >= ? AND timestamp_s <= ?"
+    : "fridge_id = ? AND timestamp_s >= ? AND timestamp_s <= ?";
+  const whereArgs: (string | number)[] = nodeFilter
+    ? [fridgeId, nodeFilter, sinceS, options.nowS]
+    : [fridgeId, sinceS, options.nowS];
+
+  const countRow = await db
+    .prepare(
+      `SELECT COUNT(*) AS total FROM telemetry_samples WHERE ${whereClause}`,
+    )
+    .bind(...whereArgs)
+    .first<{ total: number }>();
+  const total = countRow?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
   const { results } = await db
     .prepare(
       `SELECT node_id, timestamp_s, temp_celsius, voc_index, light_ldr
        FROM telemetry_samples
-       WHERE fridge_id = ? AND timestamp_s >= ? AND timestamp_s <= ?
+       WHERE ${whereClause}
        ORDER BY timestamp_s DESC
-       LIMIT 2000`,
+       LIMIT ? OFFSET ?`,
     )
-    .bind(fridgeId, sinceS, nowS)
-    .all<{
-      node_id: string;
-      timestamp_s: number;
-      temp_celsius: number | null;
-      voc_index: number | null;
-      light_ldr: number | null;
-    }>();
+    .bind(...whereArgs, pageSize, offset)
+    .all<TelemetrySampleRow>();
 
-  return results.reverse();
+  return { samples: results, total, page, pageSize, totalPages };
 }
 
 export async function getLatestStatus(db: D1Database, fridgeId: string) {

@@ -2,11 +2,12 @@ import { Hono } from "hono";
 import { isValidFridgeId } from "../lib/fridges";
 import {
   addManualFood,
-  deleteInventoryItem,
   listInventory,
   parseInventoryPatch,
   parseManualFood,
   readInventoryPhoto,
+  restoreInventoryItem,
+  softDeleteInventoryItem,
   updateInventoryItem,
 } from "../lib/inventory";
 import { notifyFridgeRoom } from "../lib/room";
@@ -123,9 +124,8 @@ inventoryRoutes.delete("/fridges/:fridgeId/inventory/:itemId", async (c) => {
     );
   }
 
-  const deleted = await deleteInventoryItem(
+  const deleted = await softDeleteInventoryItem(
     c.env.DB,
-    c.env.PHOTOS,
     auth.fridgeId,
     itemId,
     "WEB_MANUAL",
@@ -144,6 +144,41 @@ inventoryRoutes.delete("/fridges/:fridgeId/inventory/:itemId", async (c) => {
   });
   return c.json({ ok: true, item_id: itemId, deleted: true });
 });
+
+inventoryRoutes.post(
+  "/fridges/:fridgeId/inventory/:itemId/restore",
+  async (c) => {
+    const auth = await requireFridgeRole(c, "any");
+    if (auth instanceof Response) return auth;
+
+    const itemId = c.req.param("itemId") ?? "";
+    if (!isValidFridgeId(itemId)) {
+      return c.json<ApiErrorEnvelope>(
+        { error: "NOT_FOUND", message: "Item not found." },
+        404,
+      );
+    }
+
+    const restored = await restoreInventoryItem(
+      c.env.DB,
+      auth.fridgeId,
+      itemId,
+    );
+    if (!restored) {
+      return c.json<ApiErrorEnvelope>(
+        { error: "NOT_FOUND", message: "Item not found." },
+        404,
+      );
+    }
+
+    await notifyFridgeRoom(c.env, auth.fridgeId, {
+      type: "inventory_changed",
+      action: "created",
+      itemId,
+    });
+    return c.json({ ok: true, item_id: itemId, restored: true });
+  },
+);
 
 inventoryRoutes.get("/fridges/:fridgeId/inventory/:itemId/photo", async (c) => {
   const auth = await requireFridgeRole(c, "any");

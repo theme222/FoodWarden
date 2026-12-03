@@ -68,7 +68,7 @@ export async function readFavorites(
       .all<{ category: string }>(),
     db
       .prepare(
-        "SELECT name_th,name_en,category FROM inventory WHERE fridge_id=?",
+        "SELECT name_th,name_en,category FROM inventory WHERE fridge_id=? AND deleted_at_s IS NULL",
       )
       .bind(fridgeId)
       .all<{ name_th: string; name_en: string; category: string }>(),
@@ -112,7 +112,7 @@ export async function setFavorite(
 ): Promise<boolean> {
   const item = await db
     .prepare(
-      "SELECT name_th,name_en,category FROM inventory WHERE fridge_id=? AND id=?",
+      "SELECT name_th,name_en,category FROM inventory WHERE fridge_id=? AND id=? AND deleted_at_s IS NULL",
     )
     .bind(fridgeId, itemId)
     .first<{ name_th: string; name_en: string; category: string }>();

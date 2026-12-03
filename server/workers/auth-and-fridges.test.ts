@@ -478,7 +478,7 @@ describe("Better Auth, fridge RBAC, and inventory CRUD", () => {
     );
     expect(patchRes.status).toBe(200);
 
-    // Delete item removes D1 row AND R2 photo.
+    // Soft-delete item hides row and photo from reads while preserving R2 photo for restore.
     const deleteRes = await exports.default.fetch(
       `http://localhost/api/fridges/${fridgeId}/inventory/${itemAId}`,
       { method: "DELETE", headers: { Cookie: ownerCookie } },
@@ -493,7 +493,7 @@ describe("Better Auth, fridge RBAC, and inventory CRUD", () => {
       ).status,
     ).toBe(404);
     const r2Key = (photoPath ?? "").replace(/^\/storage\//, "");
-    expect(await testEnv.PHOTOS.get(r2Key)).toBeNull();
+    expect(await testEnv.PHOTOS.get(r2Key)).not.toBeNull();
 
     // Dashboard telemetry / status / door_events reads reflect gateway writes.
     const nowS = Math.floor(Date.now() / 1000);

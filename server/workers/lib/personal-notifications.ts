@@ -433,7 +433,7 @@ export async function queueMorningDigests(
       const [foods, favorites, faults, sensorAlerts, closures] =
         await Promise.all([
           env.DB.prepare(
-            "SELECT name_th,name_en,estimated_expiry_date,COUNT(*) OVER () AS total FROM inventory WHERE fridge_id=? AND estimated_expiry_date<=? ORDER BY estimated_expiry_date,check_in_timestamp_s,id LIMIT 3",
+            "SELECT name_th,name_en,estimated_expiry_date,COUNT(*) OVER () AS total FROM inventory WHERE fridge_id=? AND deleted_at_s IS NULL AND estimated_expiry_date<=? ORDER BY estimated_expiry_date,check_in_timestamp_s,id LIMIT 3",
           )
             .bind(fridge.id, soon)
             .all<{

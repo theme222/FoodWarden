@@ -201,7 +201,7 @@ export async function listExistingProducts(
   const { results } = await db
     .prepare(
       `SELECT name_th, name_en, category FROM inventory
-     WHERE fridge_id=?
+     WHERE fridge_id=? AND deleted_at_s IS NULL
      GROUP BY name_th, name_en, category
      ORDER BY MAX(check_in_timestamp_s) DESC, name_th, name_en, category
      LIMIT 40`,
@@ -251,7 +251,7 @@ export async function listCheckOutCandidateRows(
     .prepare(
       `SELECT id, name_th, name_en, category, category_th, estimated_expiry_date, check_in_timestamp_s
        FROM inventory
-       WHERE fridge_id = ?
+       WHERE fridge_id = ? AND deleted_at_s IS NULL
        ORDER BY estimated_expiry_date ASC, check_in_timestamp_s ASC`,
     )
     .bind(fridgeId)
