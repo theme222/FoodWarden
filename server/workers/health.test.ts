@@ -1,6 +1,8 @@
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
+import { app } from "./index";
+import type { AppBindings } from "./types";
 
 interface TestEnv {
   DB: D1Database;
@@ -73,5 +75,36 @@ describe("worker scaffold and D1 schema", () => {
       error: "NOT_FOUND",
       message: "Unknown API route.",
     });
+  });
+
+  it("blocks UI and general API in MAINTENANCE_MODE while keeping gateway ingest routes open", async () => {
+    const maintEnv: AppBindings = {
+      ...(env as unknown as AppBindings),
+      MAINTENANCE_MODE: "1",
+    };
+
+    const pageRes = await app.fetch(
+      new Request("http://localhost/fridges"),
+      maintEnv,
+    );
+    expect(pageRes.status).toBe(503);
+    expect(pageRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(await pageRes.text()).toContain("FoodWarden ปิดปรับปรุงชั่วคราว");
+
+    const apiRes = await app.fetch(
+      new Request("http://localhost/api/auth/get-session"),
+      maintEnv,
+    );
+    expect(apiRes.status).toBe(503);
+    expect(await apiRes.json()).toEqual({
+      error: "SERVICE_UNAVAILABLE",
+      message: "FoodWarden is temporarily closed for maintenance.",
+    });
+
+    const gatewayRes = await app.fetch(
+      new Request("http://localhost/api/telemetry", { method: "POST" }),
+      maintEnv,
+    );
+    expect(gatewayRes.status).toBe(401);
   });
 });

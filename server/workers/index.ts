@@ -20,6 +20,58 @@ export { FridgeRoom } from "./durable-objects/fridge-room";
 
 export const app = new Hono<{ Bindings: AppBindings }>();
 
+const GATEWAY_PASSTHROUGH_PATHS = new Set([
+  "/api/telemetry",
+  "/api/status",
+  "/api/door_events",
+  "/api/inventory/checkin",
+  "/api/inventory/checkin/draft",
+  "/api/inventory/checkout",
+  "/api/inventory/checkout/draft",
+]);
+
+const MAINTENANCE_HTML = `<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FoodWarden · ปิดปรับปรุงชั่วคราว</title>
+  <style>
+    body{margin:0;min-height:100svh;display:grid;place-items:center;padding:24px;background:#f3f6ee;color:#182015;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+    main{max-width:440px;width:100%;background:#fff;border:1px solid #d9e2cc;border-radius:18px;padding:28px;box-sizing:border-box;box-shadow:0 2px 10px rgba(24,32,21,.06)}
+    h1{margin:0 0 10px;font-size:1.25rem;line-height:1.35}
+    p{margin:0 0 10px;color:#4e5b47}
+    p:last-child{margin-bottom:0;font-size:.9rem}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>FoodWarden ปิดปรับปรุงชั่วคราว</h1>
+    <p>ระบบหน้าเว็บกำลังอัปเดตฐานข้อมูลและจะกลับมาเปิดใช้งานได้ตามปกติหลังเวลา 07:00 น. (อุปกรณ์เซนเซอร์ยังบันทึกข้อมูลต่อเนื่อง)</p>
+    <p>Temporarily closed for database maintenance. Expected back after 07:00 (UTC+7).</p>
+  </main>
+</body>
+</html>`;
+
+app.use("*", async (c, next) => {
+  if (c.env.MAINTENANCE_MODE?.trim() !== "1") return next();
+  const pathname = new URL(c.req.url).pathname;
+  if (GATEWAY_PASSTHROUGH_PATHS.has(pathname)) return next();
+
+  c.header("Cache-Control", "no-store");
+  c.header("Retry-After", "3600");
+  if (pathname.startsWith("/api/")) {
+    return c.json<ApiErrorEnvelope>(
+      {
+        error: "SERVICE_UNAVAILABLE",
+        message: "FoodWarden is temporarily closed for maintenance.",
+      },
+      503,
+    );
+  }
+  return c.html(MAINTENANCE_HTML, 503);
+});
+
 app.route("/api", docsRoutes);
 app.route("/api", authRoutes);
 app.route("/api", fridgesRoutes);
@@ -34,6 +86,10 @@ app.all("/api/*", (c) => {
     404,
   );
 });
+
+app.all("*", (c) =>
+  c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.notFound(),
+);
 
 app.onError((_err, c) => {
   if (
@@ -66,6 +122,7 @@ app.onError((_err, c) => {
 export default {
   fetch: app.fetch,
   scheduled(controller, env, ctx) {
+    if (env.MAINTENANCE_MODE?.trim() === "1") return;
     ctx.waitUntil(
       controller.cron === "*/5 * * * *" || controller.cron === "* * * * *"
         ? (async () => {
