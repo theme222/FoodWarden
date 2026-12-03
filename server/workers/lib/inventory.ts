@@ -48,6 +48,10 @@ export interface ManualFoodInput {
   expiry: string;
   category: Category;
   photo: Uint8Array | null;
+  nameTh?: string;
+  nameEn?: string;
+  storageTh?: string;
+  storageEn?: string;
 }
 
 export interface InventoryItemRow {
@@ -89,9 +93,41 @@ export function isCalendarDate(value: unknown): value is string {
   );
 }
 
+export function decodeManualJpegBase64(value: unknown): Uint8Array | null {
+  if (typeof value !== "string" || value.length > MAX_BASE64_CHARS) {
+    return null;
+  }
+  const decoded = Buffer.from(value, "base64");
+  if (decoded.toString("base64") !== value) {
+    return null;
+  }
+  const bytes = new Uint8Array(decoded);
+  return isValidJpegBytes(bytes, MAX_MANUAL_JPEG_BYTES) ? bytes : null;
+}
+
+function optionalTrimmedText(
+  value: unknown,
+  maxLen: number,
+): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= maxLen ? trimmed : undefined;
+}
+
 export function parseManualFood(body: unknown): ManualFoodInput | null {
   if (!isRecord(body)) return null;
-  const { item_id, name, estimated_expiry_date, category, jpeg_base64 } = body;
+  const {
+    item_id,
+    name,
+    estimated_expiry_date,
+    category,
+    jpeg_base64,
+    name_th,
+    name_en,
+    storage_recommendation_th,
+    storage_recommendation_en,
+  } = body;
   if (
     typeof item_id !== "string" ||
     !UUID_V4.test(item_id) ||
@@ -106,22 +142,14 @@ export function parseManualFood(body: unknown): ManualFoodInput | null {
 
   let photo: Uint8Array | null = null;
   if (jpeg_base64 !== undefined && jpeg_base64 !== null) {
-    if (
-      typeof jpeg_base64 !== "string" ||
-      jpeg_base64.length > MAX_BASE64_CHARS
-    ) {
-      return null;
-    }
-    const decoded = Buffer.from(jpeg_base64, "base64");
-    if (decoded.toString("base64") !== jpeg_base64) {
-      return null;
-    }
-    const bytes = new Uint8Array(decoded);
-    if (!isValidJpegBytes(bytes, MAX_MANUAL_JPEG_BYTES)) {
-      return null;
-    }
-    photo = bytes;
+    photo = decodeManualJpegBase64(jpeg_base64);
+    if (!photo) return null;
   }
+
+  const nameTh = optionalTrimmedText(name_th, 100);
+  const nameEn = optionalTrimmedText(name_en, 100);
+  const storageTh = optionalTrimmedText(storage_recommendation_th, 300);
+  const storageEn = optionalTrimmedText(storage_recommendation_en, 300);
 
   return {
     itemId: item_id,
@@ -129,6 +157,10 @@ export function parseManualFood(body: unknown): ManualFoodInput | null {
     expiry: estimated_expiry_date,
     category,
     photo,
+    ...(nameTh !== undefined ? { nameTh } : {}),
+    ...(nameEn !== undefined ? { nameEn } : {}),
+    ...(storageTh !== undefined ? { storageTh } : {}),
+    ...(storageEn !== undefined ? { storageEn } : {}),
   };
 }
 
@@ -196,8 +228,26 @@ export async function addManualFood(
   const [{ fingerprint, photoHash }, existing] = await Promise.all([
     (async () => {
       const photoHash = food.photo ? await sha256Hex(food.photo) : null;
+      const hasExtraFields =
+        food.nameTh !== undefined ||
+        food.nameEn !== undefined ||
+        food.storageTh !== undefined ||
+        food.storageEn !== undefined;
       const fingerprint = await sha256Hex(
-        JSON.stringify([food.name, food.expiry, food.category, photoHash]),
+        JSON.stringify(
+          hasExtraFields
+            ? [
+                food.name,
+                food.expiry,
+                food.category,
+                photoHash,
+                food.nameTh ?? null,
+                food.nameEn ?? null,
+                food.storageTh ?? null,
+                food.storageEn ?? null,
+              ]
+            : [food.name, food.expiry, food.category, photoHash],
+        ),
       );
       return { fingerprint, photoHash };
     })(),
@@ -249,10 +299,17 @@ export async function addManualFood(
     bilingualNames.size === 1
       ? bilingualNames.values().next().value
       : undefined;
-  const resolvedNames = uniqueName ?? {
-    name_th: food.name,
-    name_en: food.name,
-  };
+  const hasExplicitBilingual =
+    food.nameTh !== undefined || food.nameEn !== undefined;
+  const resolvedNames = hasExplicitBilingual
+    ? {
+        name_th: food.nameTh ?? food.name,
+        name_en: food.nameEn ?? food.name,
+      }
+    : (uniqueName ?? {
+        name_th: food.name,
+        name_en: food.name,
+      });
 
   try {
     const outcome = await commitInventoryOperation(
@@ -268,8 +325,8 @@ export async function addManualFood(
         category: food.category,
         category_th: CATEGORY_TH_MAP[food.category],
         estimated_expiry_date: food.expiry,
-        storage_recommendation_th: "",
-        storage_recommendation_en: "",
+        storage_recommendation_th: food.storageTh ?? "",
+        storage_recommendation_en: food.storageEn ?? "",
         check_in_timestamp_s: nowS,
         image_storage_path: photoKey ? toStoragePath(photoKey) : null,
         confidence: 1,

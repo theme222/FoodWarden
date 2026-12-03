@@ -604,3 +604,97 @@ test("GatewaySimulator flag toggles panel and posts telemetry, door events, and 
     credentials: "same-origin",
   });
 });
+
+test("AddFood starts photo-first, auto-fills via AI analyze, allows editing, and saves", async () => {
+  const { AddFood } = await import("@/features/inventory/AddFood");
+  const requests: { url: string; body: Record<string, unknown> }[] = [];
+  let added = 0;
+
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body =
+        typeof init?.body === "string"
+          ? (JSON.parse(init.body) as Record<string, unknown>)
+          : {};
+      requests.push({ url, body });
+      if (url.endsWith("/inventory/analyze")) {
+        return json({
+          name_th: "โยเกิร์ตธรรมชาติ",
+          name_en: "Plain Yogurt",
+          category: "Dairy",
+          category_th: "นมและผลิตภัณฑ์นม",
+          estimated_shelf_life_days: 7,
+          estimated_expiry_date: "2027-02-01",
+          storage_recommendation_th: "แช่เย็น 2-4°C",
+          storage_recommendation_en: "Keep chilled at 2-4°C",
+          confidence: 0.94,
+          unit_count: 1,
+        });
+      }
+      return json({ item_id: body.item_id ?? "id" }, 201);
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const { container } = render(
+    <MemoryRouter>
+      <AddFood
+        fridgeId="kitchen"
+        language="en"
+        onAdded={() => {
+          added++;
+        }}
+        preparePhoto={async () => "ZmFrZS1qcGVn"}
+      />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByText("Start with a photo of your food")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Enter manually without photo" }),
+  ).toBeTruthy();
+
+  const fileInput = container.querySelector('input[type="file"]')!;
+  const file = new File([new Uint8Array([1, 2, 3])], "yogurt.jpg", {
+    type: "image/jpeg",
+  });
+  fireEvent.change(fileInput, { target: { files: [file] } });
+
+  const analyzeBtn = await screen.findByRole("button", {
+    name: "Analyze with AI",
+  });
+  const user = userEvent.setup({ document });
+  await user.click(analyzeBtn);
+
+  await waitFor(() =>
+    expect(
+      requests.some((r) => r.url === "/api/fridges/kitchen/inventory/analyze"),
+    ).toBe(true),
+  );
+  const nameInput = (await screen.findByLabelText(
+    "Food name",
+  )) as HTMLInputElement;
+  expect(nameInput.value).toBe("Plain Yogurt");
+  expect((screen.getByLabelText("Expires") as HTMLInputElement).value).toBe(
+    "2027-02-01",
+  );
+  expect(screen.getByText(/Keep chilled at 2-4°C/)).toBeTruthy();
+
+  fireEvent.change(nameInput, { target: { value: "Greek Yogurt" } });
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() =>
+    expect(
+      requests.some((r) => r.url === "/api/fridges/kitchen/inventory"),
+    ).toBe(true),
+  );
+  const saveCall = requests.find(
+    (r) => r.url === "/api/fridges/kitchen/inventory",
+  )!;
+  expect(saveCall.body.name).toBe("Greek Yogurt");
+  expect(saveCall.body.name_en).toBe("Greek Yogurt");
+  expect(saveCall.body.jpeg_base64).toBe("ZmFrZS1qcGVn");
+  expect(saveCall.body.storage_recommendation_en).toBe("Keep chilled at 2-4°C");
+  expect(added).toBe(1);
+});

@@ -1080,3 +1080,121 @@ test("telemetry downsamples long windows (>2000 rows) and paginates full history
   expect(page250.samples).toHaveLength(10);
   expect(page250.samples.at(-1)!.timestamp_s).toBe(startS);
 });
+
+test("inventory/analyze returns AI draft without writing DB/R2 and manual save persists bilingual fields", async () => {
+  const { fridge, cookie } = await setupAuditFridge();
+  await bindings.DB.prepare(
+    "UPDATE fridge_secrets SET gemini_api_key='fake-fridge-gemini-key' WHERE fridge_id=?",
+  )
+    .bind(fridge.id)
+    .run();
+
+  const jpeg = new Uint8Array([255, 216, 255, 224, 0, 16, 255, 217]);
+  const b64 = btoa(String.fromCharCode(...jpeg));
+
+  const mock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    is_food: true,
+                    name_th: "โยเกิร์ตธรรมชาติ",
+                    name_en: "Plain Yogurt",
+                    category: "Dairy",
+                    estimated_shelf_life_days: 5,
+                    storage_recommendation_th: "แช่เย็น 2-4°C",
+                    storage_recommendation_en: "Keep chilled at 2-4°C",
+                    confidence: 0.95,
+                    unit_count: 1,
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ),
+  );
+
+  try {
+    const analyzeRes = await worker.fetch(
+      new Request(
+        `http://localhost/api/fridges/${fridge.id}/inventory/analyze`,
+        {
+          method: "POST",
+          headers: { Cookie: cookie, "Content-Type": "application/json" },
+          body: JSON.stringify({ jpeg_base64: b64 }),
+        },
+      ),
+      bindings,
+      createExecutionContext(),
+    );
+    expect(analyzeRes.status).toBe(200);
+    const draft = await analyzeRes.json<{
+      name_th: string;
+      name_en: string;
+      category: string;
+      estimated_shelf_life_days: number;
+      storage_recommendation_th: string;
+      storage_recommendation_en: string;
+    }>();
+    expect(draft.name_th).toBe("โยเกิร์ตธรรมชาติ");
+    expect(draft.name_en).toBe("Plain Yogurt");
+    expect(draft.category).toBe("Dairy");
+    expect(draft.estimated_shelf_life_days).toBe(5);
+
+    // Must not have inserted any inventory row yet.
+    const countBeforeSave = await bindings.DB.prepare(
+      "SELECT COUNT(*) AS n FROM inventory WHERE fridge_id=?",
+    )
+      .bind(fridge.id)
+      .first<{ n: number }>();
+    expect(countBeforeSave?.n).toBe(0);
+
+    const itemId = crypto.randomUUID();
+    const saveRes = await worker.fetch(
+      new Request(`http://localhost/api/fridges/${fridge.id}/inventory`, {
+        method: "POST",
+        headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_id: itemId,
+          name: "Greek Plain Yogurt",
+          name_th: "โยเกิร์ตธรรมชาติ",
+          name_en: "Greek Plain Yogurt",
+          storage_recommendation_th: draft.storage_recommendation_th,
+          storage_recommendation_en: draft.storage_recommendation_en,
+          estimated_expiry_date: "2027-01-15",
+          category: "Dairy",
+          jpeg_base64: b64,
+        }),
+      }),
+      bindings,
+      createExecutionContext(),
+    );
+    expect(saveRes.status).toBe(201);
+
+    const saved = await bindings.DB.prepare(
+      "SELECT name_th, name_en, storage_recommendation_th, storage_recommendation_en FROM inventory WHERE id=?",
+    )
+      .bind(itemId)
+      .first<{
+        name_th: string;
+        name_en: string;
+        storage_recommendation_th: string;
+        storage_recommendation_en: string;
+      }>();
+    expect(saved).toEqual({
+      name_th: "โยเกิร์ตธรรมชาติ",
+      name_en: "Greek Plain Yogurt",
+      storage_recommendation_th: "แช่เย็น 2-4°C",
+      storage_recommendation_en: "Keep chilled at 2-4°C",
+    });
+  } finally {
+    mock.mockRestore();
+  }
+});

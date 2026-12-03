@@ -1,3 +1,4 @@
+import { Camera } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -7,32 +8,46 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { words } from "@/i18n/words";
+import { categories, words } from "@/i18n/words";
 import { expiryLabel } from "@/lib/format";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { AddFoodCaptureStep } from "./AddFoodCaptureStep";
 import { AddFoodCategoryField, AddFoodPhotoField } from "./AddFoodFields";
 import { addDaysBangkok, prepareJpeg } from "./food-helpers";
 import { inventoryEndpoint } from "./restore-food";
+
+interface AiDraftMeta {
+  nameTh: string;
+  nameEn: string;
+  storageTh: string;
+  storageEn: string;
+}
 
 export function AddFood({
   fridgeId,
   language,
   onAdded,
+  preparePhoto = prepareJpeg,
 }: {
   fridgeId: string;
   language: Language;
   onAdded: () => void;
+  preparePhoto?: (file: File) => Promise<string>;
 }) {
   const th = language === "th";
   const t = words[language];
   const navigate = useNavigate();
   const formId = useId();
+  const [step, setStep] = useState<"capture" | "review">("capture");
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState(() => addDaysBangkok(7));
   const [category, setCategory] = useState("Other");
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [aiDraft, setAiDraft] = useState<AiDraftMeta | null>(null);
   const [error, setError] = useState<
     "name" | "expiry" | "photo" | "save" | null
   >(null);
@@ -51,12 +66,103 @@ export function AddFood({
     if (!file) return;
     setPhotoBusy(true);
     setError(null);
+    setAnalyzeError(null);
     try {
-      setPhoto(await prepareJpeg(file));
+      setPhoto(await preparePhoto(file));
     } catch {
       setError("photo");
     } finally {
       setPhotoBusy(false);
+    }
+  }
+
+  async function analyzeWithAi() {
+    if (!photo || analyzing || photoBusy) return;
+    setAnalyzing(true);
+    setAnalyzeError(null);
+    try {
+      const response = await fetch(`${inventoryEndpoint(fridgeId)}/analyze`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jpeg_base64: photo }),
+      });
+      const body = (await response.json().catch(() => null)) as Record<
+        string,
+        unknown
+      > | null;
+      if (!response.ok || !body) {
+        const code = typeof body?.error === "string" ? body.error : "";
+        if (code === "UNIDENTIFIABLE") {
+          setAnalyzeError(
+            th
+              ? "AI ไม่แน่ใจว่าเป็นอาหารชนิดใด คุณสามารถกรอกข้อมูลเองต่อได้"
+              : "AI could not reliably identify this item. You can still fill the details manually.",
+          );
+        } else if (response.status === 429) {
+          setAnalyzeError(
+            th
+              ? "ใช้งาน AI เกินโควต้าชั่วคราว กรุณากรอกข้อมูลเองหรือรอสักครู่"
+              : "AI limit reached briefly. Fill manually or try again shortly.",
+          );
+        } else if (response.status === 503) {
+          setAnalyzeError(
+            th
+              ? "ยังไม่ได้ตั้งค่า Gemini API key สำหรับตู้เย็นนี้ สามารถกรอกข้อมูลเองได้"
+              : "Gemini API is not configured for this fridge. You can fill details manually.",
+          );
+        } else {
+          setAnalyzeError(
+            th
+              ? "วิเคราะห์รูปด้วย AI ไม่สำเร็จ สามารถกรอกข้อมูลเองได้"
+              : "Could not analyze photo with AI. You can fill details manually.",
+          );
+        }
+        return;
+      }
+
+      const draftTh =
+        typeof body.name_th === "string" ? body.name_th.trim() : "";
+      const draftEn =
+        typeof body.name_en === "string" ? body.name_en.trim() : "";
+      const draftCategory =
+        typeof body.category === "string" &&
+        Object.hasOwn(categories, body.category)
+          ? body.category
+          : "Other";
+      const draftExpiry =
+        typeof body.estimated_expiry_date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(body.estimated_expiry_date)
+          ? body.estimated_expiry_date
+          : addDaysBangkok(7);
+      const storageTh =
+        typeof body.storage_recommendation_th === "string"
+          ? body.storage_recommendation_th.trim()
+          : "";
+      const storageEn =
+        typeof body.storage_recommendation_en === "string"
+          ? body.storage_recommendation_en.trim()
+          : "";
+
+      setName((th ? draftTh : draftEn) || draftTh || draftEn);
+      setCategory(draftCategory);
+      setExpiry(draftExpiry);
+      setAiDraft({
+        nameTh: draftTh,
+        nameEn: draftEn,
+        storageTh,
+        storageEn,
+      });
+      setError(null);
+      setStep("review");
+    } catch {
+      setAnalyzeError(
+        th
+          ? "เชื่อมต่อ AI ไม่ได้ชั่วคราว สามารถกรอกข้อมูลเองได้"
+          : "Could not reach AI right now. You can fill details manually.",
+      );
+    } finally {
+      setAnalyzing(false);
     }
   }
 
@@ -74,11 +180,32 @@ export function AddFood({
       focusInvalidField(expiryInputRef.current);
       return;
     }
+    const bilingual = aiDraft
+      ? {
+          name_th: th
+            ? trimmedName
+            : trimmedName === aiDraft.nameEn
+              ? aiDraft.nameTh || trimmedName
+              : trimmedName,
+          name_en: !th
+            ? trimmedName
+            : trimmedName === aiDraft.nameTh
+              ? aiDraft.nameEn || trimmedName
+              : trimmedName,
+          ...(aiDraft.storageTh
+            ? { storage_recommendation_th: aiDraft.storageTh }
+            : {}),
+          ...(aiDraft.storageEn
+            ? { storage_recommendation_en: aiDraft.storageEn }
+            : {}),
+        }
+      : {};
     const payload = {
       name: trimmedName,
       estimated_expiry_date: expiry,
       category,
       jpeg_base64: photo,
+      ...bilingual,
     };
     const key = JSON.stringify(payload);
     if (attempt.current?.payload !== key) {
@@ -106,6 +233,31 @@ export function AddFood({
     }
   }
 
+  if (step === "capture") {
+    return (
+      <AddFoodCaptureStep
+        fridgeId={fridgeId}
+        language={language}
+        photo={photo}
+        photoBusy={photoBusy}
+        analyzing={analyzing}
+        photoError={error === "photo"}
+        analyzeError={analyzeError}
+        onSelectPhoto={(file) => void selectPhoto(file)}
+        onClearPhoto={() => {
+          setPhoto(null);
+          setAiDraft(null);
+          setAnalyzeError(null);
+        }}
+        onAnalyze={() => void analyzeWithAi()}
+        onSkipToManual={() => {
+          setAnalyzeError(null);
+          setStep("review");
+        }}
+      />
+    );
+  }
+
   const presets = [
     [3, th ? "อีก 3 วัน" : "In 3 days"],
     [7, th ? "อีก 7 วัน" : "In 7 days"],
@@ -113,18 +265,44 @@ export function AddFood({
     [30, th ? "อีก 30 วัน" : "In 30 days"],
   ] as const;
 
+  const storageTip = aiDraft
+    ? (th ? aiDraft.storageTh : aiDraft.storageEn) ||
+      aiDraft.storageTh ||
+      aiDraft.storageEn
+    : "";
+
   return (
     <Card className="mx-auto w-full max-w-2xl">
-      <div className="flex flex-col gap-1">
-        <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-          {t.addFood}
-        </h1>
-        <p className="m-0 text-sm text-muted-foreground">
-          {th
-            ? "วันหมดอายุเริ่มต้นเป็นค่าประมาณ ปรับตามฉลากได้"
-            : "The default expiry is an estimate. Check the label and adjust it if needed."}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            {t.addFood}
+          </h1>
+          <p className="m-0 text-sm text-muted-foreground">
+            {th
+              ? "วันหมดอายุเริ่มต้นเป็นค่าประมาณ ปรับตามฉลากได้"
+              : "The default expiry is an estimate. Check the label and adjust it if needed."}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={saving}
+          onClick={() => setStep("capture")}
+        >
+          <Camera size={15} aria-hidden="true" />
+          {th ? "เปลี่ยนรูป / สแกนใหม่" : "Change photo"}
+        </Button>
       </div>
+
+      {aiDraft && (
+        <StatusAlert variant="success">
+          {th
+            ? "AI เติมข้อมูลให้แล้ว ตรวจสอบและแก้ไขได้ก่อนบันทึก"
+            : "AI filled these fields — review and edit before saving."}
+        </StatusAlert>
+      )}
 
       <form
         className="flex flex-col gap-4"
@@ -231,13 +409,23 @@ export function AddFood({
             language={language}
             onChange={setCategory}
           />
+          {storageTip && (
+            <p className="m-0 text-xs text-muted-foreground">
+              {th
+                ? `คำแนะนำการเก็บ: ${storageTip}`
+                : `Storage tip: ${storageTip}`}
+            </p>
+          )}
 
           <AddFoodPhotoField
             photo={photo}
             photoBusy={photoBusy}
             language={language}
             onSelect={(file) => void selectPhoto(file)}
-            onClear={() => setPhoto(null)}
+            onClear={() => {
+              setPhoto(null);
+              setAiDraft(null);
+            }}
           />
         </fieldset>
 

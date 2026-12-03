@@ -1,7 +1,18 @@
 import { Hono } from "hono";
+import { listExistingProducts } from "../lib/ai-inventory";
+import { InferenceQuotaError, withInferenceQuota } from "../lib/ai-quota";
 import { isValidFridgeId } from "../lib/fridges";
 import {
+  addDaysToIsoDate,
+  bangkokIsoDate,
+  classifyCheckInImage,
+  GeminiUnavailableError,
+  resolveFridgeGeminiKey,
+} from "../lib/gemini";
+import {
   addManualFood,
+  CATEGORY_TH_MAP,
+  decodeManualJpegBase64,
   listInventory,
   parseInventoryPatch,
   parseManualFood,
@@ -65,6 +76,88 @@ inventoryRoutes.post("/fridges/:fridgeId/inventory", async (c) => {
     });
   }
   return c.json({ item_id: food.itemId }, outcome === "created" ? 201 : 200);
+});
+
+inventoryRoutes.post("/fridges/:fridgeId/inventory/analyze", async (c) => {
+  const auth = await requireFridgeRole(c, "any");
+  if (auth instanceof Response) return auth;
+
+  const body = await parseJsonBody(c);
+  const jpegBase64 =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>).jpeg_base64
+      : undefined;
+  const bytes = decodeManualJpegBase64(jpegBase64);
+  if (!bytes) {
+    return c.json<ApiErrorEnvelope>(
+      {
+        error: "INVALID_PAYLOAD",
+        message: "Expected a valid JPEG image in jpeg_base64.",
+      },
+      400,
+    );
+  }
+
+  const apiKey = await resolveFridgeGeminiKey(c.env.DB, auth.fridgeId, c.env);
+  if (!apiKey) {
+    return c.json<ApiErrorEnvelope>(
+      {
+        error: "SERVICE_UNAVAILABLE",
+        message: "Gemini API key is not configured for this fridge.",
+      },
+      503,
+    );
+  }
+
+  const nowS = Math.floor(Date.now() / 1000);
+  let result;
+  try {
+    const products = await listExistingProducts(c.env.DB, auth.fridgeId);
+    result = await withInferenceQuota(c.env, auth.fridgeId, () =>
+      classifyCheckInImage(c.env, apiKey, bytes, nowS, undefined, products),
+    );
+  } catch (error) {
+    if (error instanceof InferenceQuotaError) {
+      c.header("Retry-After", "60");
+      return c.json({ error: "RATE_LIMITED", message: error.message }, 429);
+    }
+    if (error instanceof GeminiUnavailableError) {
+      return c.json<ApiErrorEnvelope>(
+        { error: "SERVICE_UNAVAILABLE", message: error.message },
+        503,
+      );
+    }
+    throw error;
+  }
+
+  if (!result || !result.is_food || result.confidence < 0.6) {
+    return c.json<ApiErrorEnvelope>(
+      {
+        error: "UNIDENTIFIABLE",
+        message:
+          "Item could not be reliably identified (confidence below 0.60 or non-food item).",
+      },
+      422,
+    );
+  }
+
+  const estimatedExpiryDate = addDaysToIsoDate(
+    bangkokIsoDate(nowS),
+    result.estimated_shelf_life_days,
+  );
+
+  return c.json({
+    name_th: result.name_th,
+    name_en: result.name_en,
+    category: result.category,
+    category_th: CATEGORY_TH_MAP[result.category],
+    estimated_shelf_life_days: result.estimated_shelf_life_days,
+    estimated_expiry_date: estimatedExpiryDate,
+    storage_recommendation_th: result.storage_recommendation_th,
+    storage_recommendation_en: result.storage_recommendation_en,
+    confidence: result.confidence,
+    unit_count: result.unit_count,
+  });
 });
 
 inventoryRoutes.patch("/fridges/:fridgeId/inventory/:itemId", async (c) => {

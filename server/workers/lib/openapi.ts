@@ -450,6 +450,34 @@ route(
   },
 );
 route(
+  "/api/fridges/{fridgeId}/inventory/analyze",
+  post,
+  "Analyze a food photo with AI without saving",
+  "Inventory",
+  {
+    description:
+      "Members and owners. Returns an AI draft (bilingual name, category, estimated expiry, storage recommendation) for user review before committing.",
+    requestBody: body(object({ jpeg_base64: text })),
+    responses: {
+      "200": response(
+        "AI draft",
+        object({
+          name_th: text,
+          name_en: text,
+          category: ref("Category"),
+          category_th: text,
+          estimated_shelf_life_days: { type: "integer" },
+          estimated_expiry_date: date,
+          storage_recommendation_th: text,
+          storage_recommendation_en: text,
+          confidence: { type: "number" },
+          unit_count: { type: "integer" },
+        }),
+      ),
+    },
+  },
+);
+route(
   "/api/fridges/{fridgeId}/inventory/{itemId}",
   patch,
   "Edit an inventory item",
