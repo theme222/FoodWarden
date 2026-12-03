@@ -79,7 +79,7 @@ export function FridgeBottomNav({
   return (
     <nav
       data-slot="bottom-nav"
-      className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom,0px))] touch-pan-y items-stretch border-t border-border/90 bg-card/95 px-1 pt-1 pb-safe backdrop-blur-sm select-none md:hidden"
+      className="sticky bottom-0 z-40 -mx-4 mt-auto shrink-0 touch-pan-y border-t border-border/90 bg-card/95 pb-safe-inset backdrop-blur-sm select-none sm:-mx-6 md:hidden"
       aria-label={fridgeName}
       data-previewing={preview !== null ? "" : undefined}
       onPointerDown={startGesture}
@@ -93,48 +93,50 @@ export function FridgeBottomNav({
         if (!gesture.current?.dragging) clearGesture(event);
       }}
     >
-      {navItems.map((item) => {
-        const Icon = item.icon;
-        return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            data-nav-target={item.to}
-            data-preview={preview === item.to ? "" : undefined}
-            draggable={false}
-            className={({ isActive }) => {
-              const highlighted =
-                preview !== null ? preview === item.to : isActive;
-              return cn(
-                "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 no-underline transition-colors",
-                highlighted ? "text-foreground" : "text-muted-foreground",
-              );
-            }}
-          >
-            {({ isActive }) => {
-              const highlighted =
-                preview !== null ? preview === item.to : isActive;
-              return (
-                <>
-                  <span
-                    className={cn(
-                      "grid h-7 w-11 place-items-center rounded-full transition-colors motion-reduce:transition-none",
-                      highlighted && "bg-lime text-lime-foreground",
-                    )}
-                    aria-hidden="true"
-                  >
-                    <Icon size={20} />
-                  </span>
-                  <span className="block max-w-full truncate text-xs leading-snug font-semibold">
-                    {item.label}
-                  </span>
-                </>
-              );
-            }}
-          </NavLink>
-        );
-      })}
+      <div className="flex h-16 items-stretch px-1">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              data-nav-target={item.to}
+              data-preview={preview === item.to ? "" : undefined}
+              draggable={false}
+              className={({ isActive }) => {
+                const highlighted =
+                  preview !== null ? preview === item.to : isActive;
+                return cn(
+                  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 no-underline transition-colors",
+                  highlighted ? "text-foreground" : "text-muted-foreground",
+                );
+              }}
+            >
+              {({ isActive }) => {
+                const highlighted =
+                  preview !== null ? preview === item.to : isActive;
+                return (
+                  <>
+                    <span
+                      className={cn(
+                        "grid h-7 w-11 place-items-center rounded-full transition-colors motion-reduce:transition-none",
+                        highlighted && "bg-lime text-lime-foreground",
+                      )}
+                      aria-hidden="true"
+                    >
+                      <Icon size={20} />
+                    </span>
+                    <span className="block max-w-full truncate text-xs leading-snug font-semibold">
+                      {item.label}
+                    </span>
+                  </>
+                );
+              }}
+            </NavLink>
+          );
+        })}
+      </div>
     </nav>
   );
 }

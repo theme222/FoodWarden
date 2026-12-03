@@ -180,6 +180,12 @@ export function App() {
     }
   }, [redirectingToWorkerDoc]);
 
+  useEffect(() => {
+    if (!location.hash) {
+      window.scrollTo(0, 0);
+    }
+  }, [location.pathname, location.hash]);
+
   const refreshAuth = async () => {
     await auth.mutate();
     setFailed(false);
@@ -225,7 +231,7 @@ export function App() {
 
   return (
     <ConfirmationProvider language={language}>
-      <div className="flex min-h-dvh min-w-[320px] flex-col">
+      <div className="flex min-h-svh min-w-[320px] flex-col">
         <a className="skip-to-content" href="#main-content">
           {th ? "ข้ามไปยังเนื้อหาหลัก" : "Skip to main content"}
         </a>
@@ -240,7 +246,7 @@ export function App() {
           tabIndex={-1}
           className="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col gap-5 px-4 pt-5 pb-6 outline-none has-[[data-slot=simulator-workspace]]:max-w-7xl max-md:has-[nav[data-slot=bottom-nav]]:pb-0 sm:px-6 md:pb-10"
         >
-          <PageErrorBoundary key={location.pathname} language={language}>
+          <PageErrorBoundary resetKey={location.pathname} language={language}>
             {(failed || auth.error) && (
               <StatusAlert
                 action={

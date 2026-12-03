@@ -5,13 +5,24 @@ import { StatusAlert } from "./status-alert";
 import { Button } from "./ui/button";
 
 export class PageErrorBoundary extends Component<
-  { language: Language; children: ReactNode },
-  { failed: boolean }
+  { language: Language; resetKey?: string; children: ReactNode },
+  { failed: boolean; prevResetKey?: string }
 > {
-  override state = { failed: false };
+  override state: { failed: boolean; prevResetKey?: string } = {
+    failed: false,
+    prevResetKey: this.props.resetKey,
+  };
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  static getDerivedStateFromProps(
+    props: { resetKey?: string },
+    state: { failed: boolean; prevResetKey?: string },
+  ) {
+    if (props.resetKey === state.prevResetKey) return null;
+    return { failed: false, prevResetKey: props.resetKey };
   }
 
   override render() {

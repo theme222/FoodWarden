@@ -298,14 +298,14 @@
 /* Light-only application theme; dark utilities require an explicit .dark ancestor. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-@utility pb-safe {
-  padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
-}
-
 @utility pb-sheet-safe {
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 
-@utility pb-nav-safe {
-  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+@utility pb-safe-inset {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@utility transition-width {
+  transition-property: width;
 }

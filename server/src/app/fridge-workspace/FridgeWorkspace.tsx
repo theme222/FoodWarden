@@ -62,7 +62,7 @@ function FridgeWorkspace({
 
   return (
     <>
-      <div className="flex min-w-0 flex-1 flex-col gap-5 max-md:pb-nav-safe">
+      <div className="flex min-w-0 flex-1 flex-col gap-5 pb-4 md:pb-0">
         {isInitialLoadFailure && (
           <StatusAlert
             variant="destructive"
