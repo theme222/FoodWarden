@@ -45,9 +45,9 @@ export function DeviceRow({
       open={expanded}
       onOpenChange={onToggle}
     >
-      <Collapsible.Trigger className="group/device grid min-h-14 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 text-start text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring aria-[expanded=false]:hover:bg-secondary sm:gap-x-3 @sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+      <Collapsible.Trigger className="group/device grid min-h-14 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 text-start text-foreground outline-none focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-ring aria-[expanded=false]:hover:bg-secondary sm:gap-x-3 @md:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
         <span
-          className="row-span-2 grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground @sm:row-span-1"
+          className="row-span-2 grid size-8 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground @md:row-span-1"
           aria-hidden="true"
         >
           {tier === "ok" ? (
@@ -61,7 +61,7 @@ export function DeviceRow({
           )}
         </span>
         <span className="min-w-0">
-          <span className="block wrap-anywhere">
+          <span className="block break-words">
             <strong className="font-semibold">{title}</strong>{" "}
             <span className="text-sm text-muted-foreground tabular-nums">
               {node.id}
@@ -74,14 +74,14 @@ export function DeviceRow({
         <Badge
           variant={deviceBadgeVariants[tier]}
           size="compact"
-          className="col-start-2 row-start-2 @sm:col-start-3 @sm:row-start-1"
+          className="col-start-2 row-start-2 @md:col-start-3 @md:row-start-1"
         >
           {tierBadge(tier, language)}
         </Badge>
         <ChevronDown
           size={16}
           aria-hidden="true"
-          className="col-start-3 row-span-2 row-start-1 text-muted-foreground group-aria-expanded/device:rotate-180 @sm:col-start-4 @sm:row-span-1"
+          className="col-start-3 row-span-2 row-start-1 text-muted-foreground group-aria-expanded/device:rotate-180 @md:col-start-4 @md:row-span-1"
         />
       </Collapsible.Trigger>
 

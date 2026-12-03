@@ -47,7 +47,7 @@ export function InventoryRow({
         )}
       </div>
       <div className="min-w-0">
-        <div className="font-semibold wrap-anywhere">{name}</div>
+        <div className="font-semibold break-words">{name}</div>
         <div className="text-sm text-muted-foreground">
           {category}
           {quantity > 1 && <span className="tabular-nums"> · ×{quantity}</span>}
@@ -62,11 +62,11 @@ export function InventoryRow({
   return (
     <li
       className={cn(
-        "grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-3 py-2.5 @sm:grid-cols-[minmax(0,1fr)_auto_auto] @sm:items-center @sm:gap-4",
+        "grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-3 py-2.5 @xl:grid-cols-[minmax(0,1fr)_auto_auto] @xl:items-center @xl:gap-4",
         selected && "bg-accent",
       )}
     >
-      <div className="col-span-2 flex min-w-0 items-center gap-2 @sm:col-span-1">
+      <div className="col-span-2 flex min-w-0 items-center gap-2 @xl:col-span-1">
         {selection}
         {href ? (
           <Link
@@ -82,9 +82,11 @@ export function InventoryRow({
           <div className={detailsClass}>{content}</div>
         )}
       </div>
-      <div className="flex min-w-0 flex-wrap content-center items-center gap-x-2 gap-y-1 text-sm @sm:flex-col @sm:items-end">
+      <div className="flex min-w-0 flex-wrap content-center items-center gap-x-2 gap-y-1 text-sm @xl:flex-col @xl:items-end">
         <Badge variant={status}>{statusLabel}</Badge>
-        <span className="text-muted-foreground tabular-nums">{expiry}</span>
+        {expiry && (
+          <span className="text-muted-foreground tabular-nums">{expiry}</span>
+        )}
       </div>
       {actions && (
         <div className="flex flex-wrap items-center justify-end gap-2">

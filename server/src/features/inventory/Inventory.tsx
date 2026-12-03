@@ -2,9 +2,9 @@ import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { categoryLabel, foodName, words } from "@/i18n/words";
+import { categoryLabel, foodName } from "@/i18n/words";
 import { expiryLabel } from "@/lib/format";
-import type { Food, Language } from "@/lib/types";
+import type { Food } from "@/lib/types";
 import { BulkEditSheet } from "./BulkEditSheet";
 import { FavoritesShelves } from "./FavoritesShelves";
 import { FavoriteToggle } from "./FavoriteToggle";
@@ -14,17 +14,6 @@ import { foodStatus, relativeExpiryText } from "./inventory-selectors";
 import { InventoryToolbar } from "./InventoryControls";
 import { InventoryRow } from "./InventoryRow";
 import { useInventory, type InventoryView } from "./useInventory";
-
-function statusPillLabel(
-  state: ReturnType<typeof foodStatus>,
-  language: Language,
-): string {
-  const th = language === "th";
-  if (state === "expired") return th ? "หมดอายุ" : "Expired";
-  if (state === "soon") return words[language].expiringSoon;
-  if (state === "fresh") return th ? "ยังสด" : "Fresh";
-  return th ? "ไม่ระบุ" : "Unknown";
-}
 
 function FoodGroupRow({ group, view }: { group: Food[]; view: InventoryView }) {
   const {
@@ -54,12 +43,8 @@ function FoodGroupRow({ group, view }: { group: Food[]; view: InventoryView }) {
       emoji={CAT_EMOJIS[food.category] ?? "📦"}
       quantity={quantity}
       status={state === "unknown" ? "neutral" : state}
-      statusLabel={statusPillLabel(state, language)}
-      expiry={
-        food.expiry
-          ? `${relText} · ${expiryLabel(food.expiry, language)}`
-          : relText
-      }
+      statusLabel={relText}
+      expiry={food.expiry ? expiryLabel(food.expiry, language) : ""}
       href={detailUrl}
       photoUrl={
         food.hasPhoto
