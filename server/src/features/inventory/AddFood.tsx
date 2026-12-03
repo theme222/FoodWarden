@@ -87,12 +87,13 @@ export function AddFood({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jpeg_base64: photo }),
       });
-      const body = (await response.json().catch(() => null)) as Record<
-        string,
-        unknown
-      > | null;
-      if (!response.ok || !body) {
-        const code = typeof body?.error === "string" ? body.error : "";
+      if (!response.ok) {
+        const errorBody = (await response.json().catch(() => null)) as Record<
+          string,
+          unknown
+        > | null;
+        const code =
+          typeof errorBody?.error === "string" ? errorBody.error : "";
         if (code === "UNIDENTIFIABLE") {
           setAnalyzeError(
             th
@@ -118,6 +119,18 @@ export function AddFood({
               : "Could not analyze photo with AI. You can fill details manually.",
           );
         }
+        return;
+      }
+      const body = (await response.json().catch(() => null)) as Record<
+        string,
+        unknown
+      > | null;
+      if (!body) {
+        setAnalyzeError(
+          th
+            ? "วิเคราะห์รูปด้วย AI ไม่สำเร็จ สามารถกรอกข้อมูลเองได้"
+            : "Could not analyze photo with AI. You can fill details manually.",
+        );
         return;
       }
 

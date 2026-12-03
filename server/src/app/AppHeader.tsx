@@ -84,7 +84,7 @@ export function AppHeader({
                       to="/me"
                     >
                       <span
-                        className="grid size-9 place-items-center rounded-full bg-lime text-sm font-bold text-lime-foreground transition-all group-hover/account:brightness-95"
+                        className="grid size-9 place-items-center rounded-full bg-lime text-sm font-bold text-lime-foreground transition-opacity group-hover/account:opacity-90"
                         aria-hidden="true"
                       >
                         {initial}

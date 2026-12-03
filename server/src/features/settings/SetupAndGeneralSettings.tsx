@@ -64,7 +64,7 @@ export function FamilySetupGuide({ view }: { view: SettingsView }) {
         aria-hidden="true"
       >
         <div
-          className="h-full rounded-full bg-fresh transition-all duration-200"
+          className="h-full rounded-full bg-fresh transition-width duration-200"
           style={{ width: `${progress.percent}%` }}
         />
       </div>

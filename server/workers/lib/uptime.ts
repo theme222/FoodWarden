@@ -12,6 +12,21 @@ type Report = {
 type NodeReport = { node_id: string; last_seen_s: number | null };
 type Duration = { online: number; offline: number; unknown: number };
 
+function parseNodesJson(raw: string): NodeReport[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is NodeReport =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as Record<string, unknown>).node_id === "string",
+    );
+  } catch {
+    return [];
+  }
+}
+
 function addDuration(
   buckets: Duration[],
   from: number,
@@ -40,7 +55,7 @@ export function summarizeUptime(
     receivedS: report.received_s,
     gatewaySeenS: report.gateway_seen_s,
     nodes: new Map(
-      (JSON.parse(report.nodes_json) as NodeReport[]).map((node) => [
+      parseNodesJson(report.nodes_json).map((node) => [
         node.node_id,
         node.last_seen_s,
       ]),

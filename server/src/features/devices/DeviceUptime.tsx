@@ -43,6 +43,47 @@ const BANNER_STYLES = {
 
 type ActiveSlot = { nodeId: string; index: number } | null;
 
+const TIME_FORMATTERS: Record<Language, Intl.DateTimeFormat> = {
+  th: new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }),
+  en: new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Bangkok",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }),
+};
+
+const HOUR_FORMATTERS: Record<Language, Intl.DateTimeFormat> = {
+  th: new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
+    hour: "2-digit",
+    minute: "2-digit",
+  }),
+  en: new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Bangkok",
+    hour: "2-digit",
+    minute: "2-digit",
+  }),
+};
+
+const PERCENT_FORMATTERS: Record<Language, Intl.NumberFormat> = {
+  th: new Intl.NumberFormat("th", {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }),
+  en: new Intl.NumberFormat("en", {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }),
+};
+
 export function DeviceUptime({
   fridgeId,
   language,
@@ -66,23 +107,9 @@ export function DeviceUptime({
     outage: th ? "ออฟไลน์" : "Offline",
     nodata: th ? "ไม่มีข้อมูล" : "No data",
   };
-  const formatTime = new Intl.DateTimeFormat(th ? "th-TH" : "en-GB", {
-    timeZone: "Asia/Bangkok",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const formatHour = new Intl.DateTimeFormat(th ? "th-TH" : "en-GB", {
-    timeZone: "Asia/Bangkok",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  const percent = (value: number) =>
-    new Intl.NumberFormat(language, {
-      style: "percent",
-      maximumFractionDigits: 1,
-    }).format(value);
+  const formatTime = TIME_FORMATTERS[language];
+  const formatHour = HOUR_FORMATTERS[language];
+  const percent = (value: number) => PERCENT_FORMATTERS[language].format(value);
 
   const overall = report ? summarizeOverallStatus(report.nodes) : "collecting";
   const overallLabels = {
@@ -319,7 +346,7 @@ export function DeviceUptime({
                         const active = inspected === index;
                         return (
                           <button
-                            key={index}
+                            key={slotStart}
                             type="button"
                             aria-label={label}
                             aria-pressed={active}

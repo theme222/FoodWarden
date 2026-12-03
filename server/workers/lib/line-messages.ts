@@ -9,13 +9,15 @@ export function fridgePath(id: string): string {
 function bangkokDay(timestamp: number): string {
   return new Date((timestamp + 7 * 3600) * 1000).toISOString().slice(0, 10);
 }
+const LINE_CLOCK_FORMATTER = new Intl.DateTimeFormat("th-TH", {
+  timeZone: "Asia/Bangkok",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
 function lineClock(timestamp: number): string {
-  return new Intl.DateTimeFormat("th-TH", {
-    timeZone: "Asia/Bangkok",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(timestamp * 1000);
+  return LINE_CLOCK_FORMATTER.format(timestamp * 1000);
 }
 export function shortLineLabel(value: string, limit = 80): string {
   return capLineText(
