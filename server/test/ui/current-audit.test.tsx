@@ -240,8 +240,8 @@ test("regression: deleting from FoodDetail shows visible Undo action that restor
     expect(calls.some((call) => call.method === "POST")).toBe(true),
   );
   const postCall = calls.find((call) => call.method === "POST")!;
-  expect(postCall.url).toBe("/api/fridges/audit-fridge/inventory");
-  expect(postCall.body?.name).toBe("โยเกิร์ตกรีก");
-  expect(postCall.body?.estimated_expiry_date).toBe("2027-02-23");
+  expect(postCall.url).toBe(
+    "/api/fridges/audit-fridge/inventory/item-del-1/restore",
+  );
   await waitFor(() => expect(changedCalls).toBe(2));
 });

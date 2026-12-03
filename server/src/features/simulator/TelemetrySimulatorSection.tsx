@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LIGHT_OPEN_LDR } from "@/features/monitoring/kpi-selectors";
 import {
   buildHourlyTelemetryCurve,
   buildSustainedTelemetryBatch,
@@ -175,8 +176,12 @@ export function TelemetrySimulatorSection({
           max={1600}
           step={10}
           sliderFallback={20}
-          alert={typeof parsedL === "number" && parsedL > 200}
-          alertLabel={th ? "> 200 (ประตูเปิด)" : "> 200 (Door open)"}
+          alert={typeof parsedL === "number" && parsedL > LIGHT_OPEN_LDR}
+          alertLabel={
+            th
+              ? `> ${LIGHT_OPEN_LDR} (ประตูเปิด)`
+              : `> ${LIGHT_OPEN_LDR} (Door open)`
+          }
           okLabel={th ? "ภายในมืด" : "Dark inside"}
           th={th}
           onChange={setLight}

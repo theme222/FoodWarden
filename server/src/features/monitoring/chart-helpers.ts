@@ -6,6 +6,7 @@ export const CHART_RANGES = {
   "24h": 86400,
   "7d": 604800,
   "30d": 2592000,
+  all: Number.POSITIVE_INFINITY,
 };
 
 export const CHART_PERIODS = [
@@ -13,6 +14,7 @@ export const CHART_PERIODS = [
   ["24h", "24 ชั่วโมง", "24 hours", "24 ชม.", "24h"],
   ["7d", "7 วัน", "7 days", "7 วัน", "7d"],
   ["30d", "30 วัน", "30 days", "30 วัน", "30d"],
+  ["all", "ทั้งหมด", "All", "ทั้งหมด", "All"],
 ] as const;
 
 export type ChartSeriesConfig = (typeof CHART_SERIES)[number];

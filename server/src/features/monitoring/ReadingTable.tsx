@@ -1,4 +1,5 @@
 import { useState } from "react";
+import useSWR from "swr";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -8,32 +9,89 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { getJson, swrOptions } from "@/lib/api";
 import { localTimestamp } from "@/lib/format";
+import { readTelemetryPage } from "@/lib/parsers";
 import type { Language, Sample } from "@/lib/types";
 import { readoutMetricName, type ChartSeriesConfig } from "./chart-helpers";
+import type { ChartRange } from "./kpi-selectors";
 
 const PAGE_SIZE = 10;
 
 export function ReadingTable({
-  points,
+  fridgeId,
+  range,
+  activeNode,
+  fallbackPoints,
   language,
   series,
 }: {
-  points: Sample[];
+  fridgeId: string;
+  range: ChartRange;
+  activeNode: string | undefined;
+  fallbackPoints: Sample[];
   language: Language;
   series: ChartSeriesConfig[];
 }) {
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(1);
+  const [editingPage, setEditingPage] = useState<string | null>(null);
   const th = language === "th";
-  const pages = Math.ceil(points.length / PAGE_SIZE);
-  const current = Math.min(page, pages - 1);
-  const end = points.length - current * PAGE_SIZE;
-  const rows = points.slice(Math.max(0, end - PAGE_SIZE), end).reverse();
+  const nodeQuery = activeNode ? `&node=${encodeURIComponent(activeNode)}` : "";
+  const url =
+    `/api/fridges/${encodeURIComponent(fridgeId)}/telemetry` +
+    `?range=${range}&mode=page&page=${page}&pageSize=${PAGE_SIZE}${nodeQuery}`;
+
+  const state = useSWR(
+    url,
+    (endpoint: string) => getJson(endpoint, readTelemetryPage),
+    {
+      ...swrOptions,
+      keepPreviousData: true,
+    },
+  );
+
+  const serverHasPagination =
+    state.data?.total !== null &&
+    state.data?.total !== undefined &&
+    state.data?.totalPages !== null &&
+    state.data?.totalPages !== undefined;
+
+  const fallbackTotal = fallbackPoints.length;
+  const fallbackPages = Math.max(1, Math.ceil(fallbackTotal / PAGE_SIZE));
+  const totalCount = serverHasPagination ? state.data!.total! : fallbackTotal;
+  const pages = serverHasPagination
+    ? Math.max(1, state.data!.totalPages!)
+    : fallbackPages;
+  const current = Math.min(Math.max(1, page), pages);
+
+  const rows: Sample[] = serverHasPagination
+    ? state.data!.samples
+    : (() => {
+        const end = fallbackPoints.length - (current - 1) * PAGE_SIZE;
+        return fallbackPoints
+          .slice(Math.max(0, end - PAGE_SIZE), end)
+          .reverse();
+      })();
+
+  function jumpToPage(nextPage: number) {
+    setPage(Math.min(pages, Math.max(1, nextPage)));
+    setEditingPage(null);
+  }
+
+  function commitEditingPage() {
+    if (editingPage === null) return;
+    const parsed = Number.parseInt(editingPage, 10);
+    if (Number.isFinite(parsed)) {
+      setPage(Math.min(pages, Math.max(1, parsed)));
+    }
+    setEditingPage(null);
+  }
 
   return (
     <details className="rounded-xl border border-border bg-card px-4 py-2 shadow-xs">
       <summary className="cursor-pointer py-2 text-sm font-semibold text-foreground select-none">
-        {th ? "ตารางค่าที่วัดได้" : "Readings table"} ({points.length})
+        {th ? "ตารางค่าที่วัดได้" : "Readings table"} (
+        <span className="tabular-nums">{totalCount}</span>)
       </summary>
       <div className="pt-1 pb-2">
         <Table
@@ -56,7 +114,7 @@ export function ReadingTable({
           </TableHeader>
           <TableBody>
             {rows.map((row) => (
-              <TableRow key={row.timeS}>
+              <TableRow key={`${row.nodeId}:${row.timeS}`}>
                 <TableCell className="tabular-nums">
                   {localTimestamp(row.timeS, language)}
                 </TableCell>
@@ -76,20 +134,46 @@ export function ReadingTable({
             type="button"
             variant="outline"
             size="sm"
-            disabled={current === 0}
-            onClick={() => setPage(current - 1)}
+            disabled={current <= 1}
+            onClick={() => jumpToPage(current - 1)}
           >
             {th ? "ใหม่กว่า" : "Newer"}
           </Button>
-          <output className="text-xs font-medium text-muted-foreground tabular-nums">
-            {current + 1} / {pages}
-          </output>
+          <div className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground tabular-nums">
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label={th ? "หน้าปัจจุบัน" : "Current page"}
+              value={editingPage ?? String(current)}
+              onFocus={(event) => {
+                setEditingPage(String(current));
+                event.currentTarget.select();
+              }}
+              onChange={(event) =>
+                setEditingPage(event.target.value.replace(/[^0-9]/g, ""))
+              }
+              onBlur={commitEditingPage}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  commitEditingPage();
+                  event.currentTarget.blur();
+                } else if (event.key === "Escape") {
+                  setEditingPage(null);
+                  event.currentTarget.blur();
+                }
+              }}
+              style={{ width: `${Math.max(2, String(pages).length) + 1}ch` }}
+              className="min-h-8 rounded-xs border-0 bg-transparent px-1 text-center text-xs font-semibold text-foreground tabular-nums underline decoration-dashed underline-offset-4 focus:bg-secondary focus:no-underline focus:outline-2 focus:outline-ring"
+            />
+            <span>/ {pages}</span>
+          </div>
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={current + 1 >= pages}
-            onClick={() => setPage(current + 1)}
+            disabled={current >= pages}
+            onClick={() => jumpToPage(current + 1)}
           >
             {th ? "เก่ากว่า" : "Older"}
           </Button>

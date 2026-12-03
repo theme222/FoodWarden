@@ -1,12 +1,12 @@
 import type { DoorEvent, Language, Sample } from "@/lib/types";
 
-export type ChartRange = "1h" | "24h" | "7d" | "30d";
+export type ChartRange = "1h" | "24h" | "7d" | "30d" | "all";
 export type SeriesKey = "temperature" | "voc" | "light";
 type KpiTone = "dark" | "limey" | "soft" | "mint" | "bad" | "idle";
 
 export const TEMP_DANGER_C = 8;
 export const VOC_DANGER = 250;
-export const LIGHT_OPEN_LDR = 200;
+export const LIGHT_OPEN_LDR = 50;
 
 export const CHART_SERIES = [
   {

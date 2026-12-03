@@ -102,6 +102,7 @@ export function ChartFilterControls({
         </span>
         <SegmentedControl
           ariaLabel={th ? "ช่วงเวลา" : "Time range"}
+          className="overflow-x-auto"
           options={CHART_PERIODS.map(
             ([key, fullTh, fullEn, shortTh, shortEn]) => ({
               value: key,

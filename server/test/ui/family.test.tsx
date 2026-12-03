@@ -197,13 +197,62 @@ test("inventory search, private favorites and bulk removal use real scoped endpo
   expect(calls).not.toContain("DELETE /api/fridges/kitchen/inventory/apple");
 });
 
-test("charts keep sensor histories separate, support scrubbing and show the selected metric", async () => {
+test("charts keep sensor histories separate, support pagination page jump, and show the selected metric", async () => {
   const { Charts } = await import("@/features/monitoring/Charts");
   const urls: string[] = [];
   const now = Math.floor(Date.now() / 1000);
   globalThis.fetch = Object.assign(
     async (input: RequestInfo | URL) => {
-      urls.push(String(input));
+      const url = String(input);
+      urls.push(url);
+      if (url.includes("mode=page")) {
+        const parsed = new URL(url, "http://localhost");
+        const node = parsed.searchParams.get("node");
+        const page = Number(parsed.searchParams.get("page") ?? "1");
+        if (node === "F1") {
+          return json({
+            samples: [
+              {
+                node_id: "F1",
+                timestamp_s: now,
+                temp_celsius: 20,
+                voc_index: 250,
+                light_ldr: 200,
+              },
+            ],
+            total: 1,
+            page: 1,
+            pageSize: 10,
+            totalPages: 1,
+          });
+        }
+        return json({
+          samples:
+            page === 2
+              ? [
+                  {
+                    node_id: "F0",
+                    timestamp_s: now - 60,
+                    temp_celsius: 4,
+                    voc_index: 100,
+                    light_ldr: 10,
+                  },
+                ]
+              : [
+                  {
+                    node_id: "F0",
+                    timestamp_s: now - 30,
+                    temp_celsius: 6,
+                    voc_index: 120,
+                    light_ldr: 20,
+                  },
+                ],
+          total: 25,
+          page,
+          pageSize: 10,
+          totalPages: 3,
+        });
+      }
       return json({
         samples: [
           {
@@ -251,38 +300,50 @@ test("charts keep sensor histories separate, support scrubbing and show the sele
   );
   const user = userEvent.setup({ document });
   const sensor = await screen.findByRole("combobox", { name: "Sensor" });
-  expect(
-    container.querySelector('[data-slot="reading-selected"]')?.textContent,
-  ).toContain("Temperature: 20");
+  await waitFor(() =>
+    expect(
+      container.querySelector('[data-slot="table"] tbody')?.textContent,
+    ).toContain("20"),
+  );
   await user.click(sensor);
   await user.click(await screen.findByRole("option", { name: "F0" }));
-  expect(
-    container.querySelector('[data-slot="reading-selected"]')?.textContent,
-  ).toContain("Temperature: 6");
-  fireEvent.change(screen.getByRole("slider", { name: "Choose a reading" }), {
-    target: { value: "0" },
+  await waitFor(() =>
+    expect(
+      container.querySelector('[data-slot="table"] tbody')?.textContent,
+    ).toContain("6"),
+  );
+  const pageInput = await screen.findByRole("textbox", {
+    name: "Current page",
   });
-  expect(
-    container.querySelector('[data-slot="reading-selected"]')?.textContent,
-  ).toContain("Temperature: 4");
+  fireEvent.change(pageInput, { target: { value: "2" } });
+  fireEvent.keyDown(pageInput, { key: "Enter" });
+  await waitFor(() =>
+    expect(
+      urls.some((url) => url.includes("mode=page") && url.includes("page=2")),
+    ).toBe(true),
+  );
+  await waitFor(() =>
+    expect(
+      container.querySelector('[data-slot="table"] tbody')?.textContent,
+    ).toContain("4"),
+  );
   await user.click(screen.getByRole("checkbox", { name: "Light" }));
   expect(
     (screen.getByRole("checkbox", { name: "Temperature" }) as HTMLInputElement)
       .checked,
   ).toBe(true);
   expect(
-    container.querySelector('[data-slot="reading-selected"]')?.textContent,
-  ).toContain("Light: 10");
-  expect(
     container.querySelector('[data-slot="table"] th:last-child')?.textContent,
   ).toBe("Light (LDR)");
   await user.click(screen.getByRole("checkbox", { name: "Temperature" }));
-  expect(
-    container.querySelector('[data-slot="reading-selected"]')?.textContent,
-  ).not.toContain("Temperature:");
+  expect(container.textContent).not.toContain("Temperature (°C)");
   await user.click(screen.getByRole("button", { name: "7d" }));
   await waitFor(() =>
     expect(urls.some((url) => url.endsWith("range=7d"))).toBe(true),
+  );
+  await user.click(screen.getByRole("button", { name: "All" }));
+  await waitFor(() =>
+    expect(urls.some((url) => url.endsWith("range=all"))).toBe(true),
   );
 });
 

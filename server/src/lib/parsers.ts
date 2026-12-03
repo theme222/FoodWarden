@@ -93,6 +93,25 @@ export function readBucket(value: unknown): Sample[] {
     .filter((sample): sample is Sample => sample !== null);
 }
 
+export interface TelemetryPage {
+  samples: Sample[];
+  total: number | null;
+  page: number | null;
+  pageSize: number | null;
+  totalPages: number | null;
+}
+
+export function readTelemetryPage(value: unknown): TelemetryPage {
+  const data = record(value);
+  return {
+    samples: readBucket(value),
+    total: number(data.total),
+    page: number(data.page),
+    pageSize: number(data.pageSize),
+    totalPages: number(data.totalPages),
+  };
+}
+
 function readHeartbeat(value: unknown): Heartbeat | null {
   const data = record(value);
   const receivedS = epoch(data.received_s);

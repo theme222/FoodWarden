@@ -51,30 +51,26 @@ export function Charts(props: ChartsProps) {
 }
 
 function ChartResultsView({
+  fridgeId,
   series,
   points,
-  selected,
-  selectedIndex,
   language,
   axisTime,
   range,
   activeNode,
   hasError,
   isLoading,
-  onSelectTime,
   onChangeRange,
 }: {
+  fridgeId: string;
   series: ChartSeriesConfig[];
   points: Sample[];
-  selected: Sample | undefined;
-  selectedIndex: number;
   language: Language;
   axisTime: Intl.DateTimeFormat;
   range: ChartRange;
   activeNode: string | undefined;
   hasError: boolean;
   isLoading: boolean;
-  onSelectTime: (timeS: number | null) => void;
   onChangeRange: (nextRange: ChartRange) => void;
 }) {
   const th = language === "th";
@@ -95,7 +91,7 @@ function ChartResultsView({
       </Card>
     );
   }
-  if (!selected) {
+  if (!points.length) {
     if (hasError || isLoading) return null;
     return (
       <Card variant="empty" size="spacious">
@@ -110,14 +106,14 @@ function ChartResultsView({
             ? "ยังไม่มีข้อมูลจากเซนเซอร์ในช่วงเวลานี้"
             : "No sensor readings in this period."}
         </p>
-        {range !== "30d" && (
+        {range !== "all" && (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => onChangeRange("30d")}
+            onClick={() => onChangeRange("all")}
           >
-            {th ? "ดูข้อมูลย้อนหลัง 30 วัน" : "View last 30 days"}
+            {th ? "ดูข้อมูลย้อนหลังทั้งหมด" : "View all history"}
           </Button>
         )}
       </Card>
@@ -128,15 +124,15 @@ function ChartResultsView({
       <ChartPlotPanel
         series={series}
         points={points}
-        selected={selected}
-        selectedIndex={selectedIndex}
         language={language}
         axisTime={axisTime}
-        onSelectTime={onSelectTime}
       />
       <ReadingTable
-        key={range + activeNode}
-        points={points}
+        key={`${range}:${activeNode ?? ""}`}
+        fridgeId={fridgeId}
+        range={range}
+        activeNode={activeNode}
+        fallbackPoints={points}
         language={language}
         series={series}
       />
@@ -172,9 +168,7 @@ function ChartContents({
       },
       { replace: true },
     );
-    setSelectedTime(null);
   }
-  const [selectedTime, setSelectedTime] = useState<number | null>(null);
   const base = "/api/fridges/" + encodeURIComponent(fridgeId);
   const state = useSWR(
     base + "/telemetry?range=" + range,
@@ -184,14 +178,10 @@ function ChartContents({
       refreshInterval: 30000,
     },
   );
+  const minTimeS = range === "all" ? 0 : Math.max(0, now - CHART_RANGES[range]);
   const allPoints = useMemo(
-    () =>
-      mergeTelemetryWithLatest(
-        state.data ?? [],
-        latest,
-        now - CHART_RANGES[range],
-      ),
-    [state.data, latest, range, now],
+    () => mergeTelemetryWithLatest(state.data ?? [], latest, minTimeS),
+    [state.data, latest, minTimeS],
   );
   const nodes = [
     ...new Set(
@@ -203,8 +193,6 @@ function ChartContents({
       (id): id is string => id !== undefined && nodes.includes(id),
     ) ?? nodes[0];
   const points = allPoints.filter((point) => point.nodeId === activeNode);
-  const index = points.findIndex((point) => point.timeS === selectedTime);
-  const selected = points[index] ?? points.at(-1);
   const plottedSeconds = (points.at(-1)?.timeS ?? 0) - (points[0]?.timeS ?? 0);
   const axisTime = selectAxisTimeFormatter(language, plottedSeconds);
 
@@ -273,17 +261,15 @@ function ChartContents({
         </div>
       )}
       <ChartResultsView
+        fridgeId={fridgeId}
         series={series}
         points={points}
-        selected={selected}
-        selectedIndex={index}
         language={language}
         axisTime={axisTime}
         range={range}
         activeNode={activeNode}
         hasError={Boolean(state.error)}
         isLoading={state.isLoading}
-        onSelectTime={setSelectedTime}
         onChangeRange={(nextRange) => setChartFilter("range", nextRange)}
       />
     </section>

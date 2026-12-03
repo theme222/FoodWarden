@@ -18,14 +18,12 @@ export function SensorPlot({
   language,
   axisTime,
   height,
-  readingTime,
 }: {
   series: ChartSeriesConfig;
   points: Sample[];
   language: Language;
   axisTime: Intl.DateTimeFormat;
   height: number;
-  readingTime: number | null;
 }) {
   const th = language === "th";
   const metric = series.key;
@@ -76,9 +74,6 @@ export function SensorPlot({
               stroke="var(--muted-foreground)"
               strokeDasharray="4 4"
             />
-            {readingTime !== null && (
-              <ReferenceLine x={readingTime} stroke="var(--muted-foreground)" />
-            )}
             <Tooltip
               labelFormatter={(time) => localTimestamp(Number(time), language)}
             />
