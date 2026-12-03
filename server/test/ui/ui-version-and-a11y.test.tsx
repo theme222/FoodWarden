@@ -1,10 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import axe from "axe-core";
 import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
+import { SWRConfig } from "swr";
 import { ThemeLanguagePicker } from "@/features/account/ThemeLanguagePicker";
 import { SignInPanel } from "@/features/auth/SignInPage";
+import { DeviceUptime } from "@/features/devices/DeviceUptime";
 import { FridgeSchematic } from "@/features/devices/FridgeSchematic";
 import { summarizeDeviceHealth } from "@/features/devices/device-health";
 import { Metrics } from "@/features/monitoring/Metrics";
@@ -12,9 +20,12 @@ import { GatewaySimulator } from "@/features/simulator/GatewaySimulator";
 import { StatusAlert } from "@/components/status-alert";
 import type { ColorTheme } from "@/lib/types";
 
+const originalFetch = globalThis.fetch;
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  globalThis.fetch = originalFetch;
 });
 
 test("ThemeLanguagePicker renders language and color palette selectors", () => {
@@ -188,6 +199,79 @@ test("core UI components pass automated axe-core WCAG accessibility checks", asy
       />
     </MemoryRouter>,
   );
+
+  const results = await axe.run(container, {
+    rules: {
+      "color-contrast": { enabled: false },
+      "landmark-one-main": { enabled: false },
+      "page-has-heading-one": { enabled: false },
+      region: { enabled: false },
+    },
+  });
+  expect(results.violations).toEqual([]);
+});
+
+test("DeviceUptime renders Statuspage bars, shows instant hover/click popover, and passes axe-core", async () => {
+  const nowS = 1_800_000_000;
+  const startS = nowS - 24 * 3600;
+  const buckets = Array.from({ length: 24 }, (_, idx) =>
+    idx === 23
+      ? { online: 1800, offline: 1800, unknown: 0 }
+      : { online: 3600, offline: 0, unknown: 0 },
+  );
+  globalThis.fetch = Object.assign(
+    async () =>
+      new Response(
+        JSON.stringify({
+          startS,
+          endS: nowS,
+          bucketS: 3600,
+          nodes: [
+            { id: "C0", buckets },
+            {
+              id: "F0",
+              buckets: buckets.map(() => ({
+                online: 3600,
+                offline: 0,
+                unknown: 0,
+              })),
+            },
+            {
+              id: "D0",
+              buckets: buckets.map(() => ({
+                online: 3600,
+                offline: 0,
+                unknown: 0,
+              })),
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const { container } = render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <DeviceUptime fridgeId="kitchen" language="en" />
+    </SWRConfig>,
+  );
+
+  expect(
+    await screen.findByText("Interruptions detected in this period"),
+  ).toBeTruthy();
+  const c0Group = screen.getByRole("group", {
+    name: "Camera and gateway (C0)",
+  });
+  const c0Bars = within(c0Group).getAllByRole("button");
+  expect(c0Bars).toHaveLength(24);
+  expect(container.querySelector("details")).toBeNull();
+
+  fireEvent.mouseEnter(c0Bars[23]!);
+  const popover = screen.getByRole("status");
+  expect(popover.textContent).toContain("Partial outage");
+  expect(popover.textContent).toContain("Online 30m");
+  expect(popover.textContent).toContain("Offline 30m");
 
   const results = await axe.run(container, {
     rules: {

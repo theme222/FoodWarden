@@ -1,0 +1,82 @@
+import { words } from "@/i18n/words";
+import type { Language } from "@/lib/types";
+
+export type Bucket = { online: number; offline: number; unknown: number };
+
+export type Uptime = {
+  startS: number;
+  endS: number;
+  bucketS: number;
+  nodes: { id: string; buckets: Bucket[] }[];
+};
+
+export type BucketStatus = "operational" | "partial" | "outage" | "nodata";
+
+export function readUptime(value: unknown): Uptime {
+  if (typeof value !== "object" || !value)
+    throw new Error("Invalid uptime response.");
+  const report = value as Partial<Uptime>;
+  const { startS, endS, bucketS, nodes } = report;
+  if (
+    !Number.isSafeInteger(startS) ||
+    !Number.isSafeInteger(endS) ||
+    !Number.isSafeInteger(bucketS) ||
+    !Array.isArray(nodes) ||
+    nodes.some(
+      (node) =>
+        typeof node?.id !== "string" ||
+        !Array.isArray(node.buckets) ||
+        node.buckets.length !== 24 ||
+        node.buckets.some(
+          (bucket) =>
+            !bucket ||
+            (["online", "offline", "unknown"] as const).some((key) => {
+              const duration = bucket[key];
+              return !Number.isSafeInteger(duration) || duration < 0;
+            }),
+        ),
+    )
+  ) {
+    throw new Error("Invalid uptime response.");
+  }
+  return report as Uptime;
+}
+
+export function nodeTitle(id: string, language: Language): string {
+  const t = words[language];
+  if (id.startsWith("C")) return t.gateway;
+  if (id.startsWith("F")) return t.fridgeSensor;
+  if (id.startsWith("D")) return t.doorCloser;
+  return t.otherDevice;
+}
+
+export function classifyBucket(bucket: Bucket): BucketStatus {
+  if (bucket.online === 0 && bucket.offline === 0) return "nodata";
+  if (bucket.offline === 0) return "operational";
+  if (bucket.online === 0) return "outage";
+  return "partial";
+}
+
+export function formatDuration(seconds: number, th: boolean): string {
+  if (seconds <= 0) return th ? "0 นาที" : "0m";
+  if (seconds < 60) return th ? "< 1 นาที" : "< 1m";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours === 0) return th ? `${minutes} นาที` : `${minutes}m`;
+  if (minutes === 0) return th ? `${hours} ชม.` : `${hours}h`;
+  return th ? `${hours} ชม. ${minutes} นาที` : `${hours}h ${minutes}m`;
+}
+
+export function summarizeOverallStatus(
+  nodes: Uptime["nodes"],
+): "operational" | "degraded" | "collecting" {
+  let hasMeasuredNode = false;
+  let hasInterruption = false;
+  for (const { buckets } of nodes) {
+    const known = buckets.reduce((s, b) => s + b.online + b.offline, 0);
+    if (known >= 60) hasMeasuredNode = true;
+    if (buckets.some((b) => b.offline > 0)) hasInterruption = true;
+  }
+  if (!hasMeasuredNode) return "collecting";
+  return hasInterruption ? "degraded" : "operational";
+}

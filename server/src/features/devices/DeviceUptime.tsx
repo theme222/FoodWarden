@@ -8,54 +8,39 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getJson, isAccessError, swrOptions } from "@/lib/api";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import {
+  classifyBucket,
+  formatDuration,
+  nodeTitle,
+  readUptime,
+  summarizeOverallStatus,
+  type Bucket,
+  type BucketStatus,
+} from "./uptime-helpers";
 
-type Bucket = { online: number; offline: number; unknown: number };
-type Uptime = {
-  startS: number;
-  endS: number;
-  bucketS: number;
-  nodes: { id: string; buckets: Bucket[] }[];
+const BAR_COLORS: Record<BucketStatus, string> = {
+  operational: "bg-fresh",
+  partial: "bg-soon",
+  outage: "bg-destructive",
+  nodata: "bg-muted-foreground/20",
 };
-const barColors = {
-  online: "bg-fresh",
-  offline: "bg-destructive",
-  unknown: "bg-border/80",
+
+const BANNER_STYLES = {
+  operational: {
+    box: "border-fresh-border bg-fresh-surface text-fresh-ink",
+    dot: "bg-fresh",
+  },
+  degraded: {
+    box: "border-soon-border bg-soon-surface text-soon-ink",
+    dot: "bg-soon",
+  },
+  collecting: {
+    box: "border-border bg-secondary/70 text-muted-foreground",
+    dot: "bg-muted-foreground",
+  },
 } as const;
 
-const swatchClasses = {
-  online: "border-transparent bg-fresh",
-  offline: "border-transparent bg-destructive",
-  unknown: "border-muted-foreground/45 bg-border",
-} as const;
-
-function readUptime(value: unknown): Uptime {
-  if (typeof value !== "object" || !value)
-    throw new Error("Invalid uptime response.");
-  const report = value as Partial<Uptime>;
-  const { startS, endS, bucketS, nodes } = report;
-  if (
-    !Number.isSafeInteger(startS) ||
-    !Number.isSafeInteger(endS) ||
-    !Number.isSafeInteger(bucketS) ||
-    !Array.isArray(nodes) ||
-    nodes.some(
-      (node) =>
-        typeof node?.id !== "string" ||
-        !Array.isArray(node.buckets) ||
-        node.buckets.length !== 24 ||
-        node.buckets.some(
-          (bucket) =>
-            !bucket ||
-            Object.keys(barColors).some((key) => {
-              const duration = bucket[key as keyof Bucket];
-              return !Number.isSafeInteger(duration) || duration < 0;
-            }),
-        ),
-    )
-  )
-    throw new Error("Invalid uptime response.");
-  return report as Uptime;
-}
+type ActiveSlot = { nodeId: string; index: number } | null;
 
 export function DeviceUptime({
   fridgeId,
@@ -66,25 +51,29 @@ export function DeviceUptime({
 }) {
   const th = language === "th";
   const [range, setRange] = useState<"24h" | "72h">("24h");
-  const [showAllByNode, setShowAllByNode] = useState<Record<string, boolean>>(
-    {},
-  );
+  const [activeSlot, setActiveSlot] = useState<ActiveSlot>(null);
   const state = useSWR(
     `/api/fridges/${encodeURIComponent(fridgeId)}/uptime?range=${range}`,
     (url: string) => getJson(url, readUptime),
     { ...swrOptions, refreshInterval: 60_000 },
   );
-  const title = th ? "ประวัติการเชื่อมต่อ" : "Connection history";
   const report = isAccessError(state.error) ? undefined : state.data;
-  const labels = {
-    online: th ? "ออนไลน์" : "Online",
-    offline: th ? "ไม่ออนไลน์" : "Offline",
-    unknown: th ? "ไม่ทราบ" : "Unknown",
+
+  const statusText: Record<BucketStatus, string> = {
+    operational: th ? "ปกติ" : "Operational",
+    partial: th ? "ขาดหายบางส่วน" : "Partial outage",
+    outage: th ? "ออฟไลน์" : "Offline",
+    nodata: th ? "ไม่มีข้อมูล" : "No data",
   };
   const formatTime = new Intl.DateTimeFormat(th ? "th-TH" : "en-GB", {
     timeZone: "Asia/Bangkok",
     month: "short",
     day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const formatHour = new Intl.DateTimeFormat(th ? "th-TH" : "en-GB", {
+    timeZone: "Asia/Bangkok",
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -94,6 +83,15 @@ export function DeviceUptime({
       maximumFractionDigits: 1,
     }).format(value);
 
+  const overall = report ? summarizeOverallStatus(report.nodes) : "collecting";
+  const overallLabels = {
+    operational: th ? "อุปกรณ์ทุกตัวเชื่อมต่อปกติ" : "All devices operational",
+    degraded: th
+      ? "พบช่วงที่สัญญาณขาดหายบางช่วง"
+      : "Interruptions detected in this period",
+    collecting: th ? "กำลังเก็บข้อมูลเริ่มต้น" : "Collecting history",
+  };
+
   return (
     <Card size="sm" aria-labelledby="device-uptime-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -101,7 +99,7 @@ export function DeviceUptime({
           id="device-uptime-title"
           className="m-0 text-base font-bold tracking-tight text-foreground"
         >
-          {title}
+          {th ? "ประวัติการเชื่อมต่อ" : "Connection history"}
         </h2>
         <SegmentedControl
           ariaLabel={th ? "ช่วงเวลา" : "Time range"}
@@ -110,9 +108,13 @@ export function DeviceUptime({
             { value: "72h", label: th ? "72 ชม." : "72h" },
           ]}
           value={range}
-          onChange={setRange}
+          onChange={(next) => {
+            setRange(next);
+            setActiveSlot(null);
+          }}
         />
       </div>
+
       {state.error && (
         <StatusAlert
           action={
@@ -137,181 +139,256 @@ export function DeviceUptime({
               : "Could not load connection history"}
         </StatusAlert>
       )}
+
       {!report && !state.error && (
-        <div className="grid gap-2.5">
+        <div className="grid gap-3">
           <output className="sr-only">
             {th ? "กำลังโหลดประวัติ…" : "Loading connection history…"}
           </output>
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-7 w-full" />
-          <Skeleton className="h-7 w-full" />
-          <Skeleton className="h-7 w-full" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
         </div>
       )}
+
       {report && (
-        <>
-          <p className="m-0 text-sm text-muted-foreground">
-            {th
-              ? "เปอร์เซ็นต์คำนวณจากช่วงที่ทราบสถานะเท่านั้น ประวัติเริ่มเมื่อระบบได้รับรายงานหลังเปิดใช้การเก็บข้อมูล"
-              : "Uptime uses only time with a known status. History starts with reports received after collection was enabled."}
-          </p>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            {Object.entries(labels).map(([key, label]) => (
-              <span key={key} className="flex items-center gap-1.5">
-                <span
-                  className={cn(
-                    "size-3 rounded-sm border",
-                    swatchClasses[key as keyof Bucket],
-                  )}
-                  aria-hidden="true"
-                />
-                {label}
-              </span>
-            ))}
+        <div className="grid gap-4">
+          <div
+            className={cn(
+              "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold",
+              BANNER_STYLES[overall].box,
+            )}
+          >
+            <span
+              className={cn(
+                "size-2.5 shrink-0 rounded-full",
+                BANNER_STYLES[overall].dot,
+              )}
+              aria-hidden="true"
+            />
+            <span>{overallLabels[overall]}</span>
           </div>
-          <ul className="m-0 grid list-none gap-3 p-0">
+
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            {(["operational", "partial", "outage", "nodata"] as const).map(
+              (key) => (
+                <span key={key} className="inline-flex items-center gap-1.5">
+                  <span
+                    className={cn("size-2.5 rounded-xs", BAR_COLORS[key])}
+                    aria-hidden="true"
+                  />
+                  {statusText[key]}
+                </span>
+              ),
+            )}
+          </div>
+
+          <ul className="m-0 grid list-none gap-4 p-0">
             {report.nodes.map(({ id, buckets }) => {
-              const total = buckets.reduce(
-                (sum, bucket) => sum + bucket.online + bucket.offline,
+              const knownTotal = buckets.reduce(
+                (sum, b) => sum + b.online + b.offline,
                 0,
               );
-              const online = buckets.reduce(
-                (sum, bucket) => sum + bucket.online,
-                0,
-              );
-              const indexed = buckets.map((bucket, index) => ({
-                bucket,
-                index,
-                hasKnown: bucket.online > 0 || bucket.offline > 0,
-              }));
-              const knownIntervals = indexed.filter((item) => item.hasKnown);
-              const hiddenCount = indexed.length - knownIntervals.length;
-              const showAll = Boolean(showAllByNode[id]);
-              const visibleIntervals = showAll ? indexed : knownIntervals;
+              const onlineTotal = buckets.reduce((sum, b) => sum + b.online, 0);
+              const windowS = Math.max(1, report.endS - report.startS);
+              const inspected =
+                activeSlot?.nodeId === id ? activeSlot.index : null;
+              const inspectedBucket: Bucket | null =
+                inspected !== null ? (buckets[inspected] ?? null) : null;
+              const inspectedStart =
+                inspected !== null
+                  ? report.startS + inspected * report.bucketS
+                  : 0;
+              const inspectedEnd =
+                inspected !== null
+                  ? Math.min(report.endS, inspectedStart + report.bucketS)
+                  : 0;
+              const inspectedStatus = inspectedBucket
+                ? classifyBucket(inspectedBucket)
+                : null;
 
               return (
                 <li key={id} className="grid gap-1.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                    <strong className="font-semibold text-foreground">
-                      {id}
-                    </strong>
-                    <span className="text-sm tabular-nums">
-                      {total === 0 ? (
-                        <span className="text-muted-foreground">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="inline-flex items-baseline gap-1.5">
+                      <strong className="text-sm font-semibold text-foreground">
+                        {nodeTitle(id, language)}
+                      </strong>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {id}
+                      </span>
+                    </span>
+                    <span className="text-sm font-semibold text-foreground tabular-nums">
+                      {knownTotal === 0 ? (
+                        <span className="font-normal text-muted-foreground">
                           {th ? "ยังไม่มีข้อมูล" : "No measurements"}
                         </span>
-                      ) : total < 60 ? (
-                        <span className="text-muted-foreground">
-                          {th
-                            ? "เพิ่งเริ่มเก็บข้อมูล (< 1 นาที)"
-                            : "Just started (< 1 min)"}
+                      ) : knownTotal < 60 ? (
+                        <span className="font-normal text-muted-foreground">
+                          {th ? "เพิ่งเริ่มเก็บ (< 1 นาที)" : "Just started (< 1m)"}
                         </span>
                       ) : (
                         <>
-                          {percent(online / total)}
-                          <span className="ml-2 text-muted-foreground">
-                            {th ? "มีข้อมูล" : "Coverage"}{" "}
-                            {percent(total / (report.endS - report.startS))}
-                            {" · "}
-                            {Math.floor(total / 3600)}
-                            {th ? " ชม. " : "h "}
-                            {Math.floor((total % 3600) / 60)}
-                            {th ? " นาที" : "m"}
+                          {percent(onlineTotal / knownTotal)}{" "}
+                          <span className="font-normal text-muted-foreground">
+                            {th ? "ออนไลน์" : "uptime"}
                           </span>
                         </>
                       )}
                     </span>
                   </div>
-                  <div
-                    aria-hidden="true"
-                    className="flex h-3 gap-px overflow-hidden rounded-sm"
-                  >
-                    {buckets.map((bucket, index) => (
-                      <div
-                        key={index}
-                        className="flex min-w-0 flex-1"
-                        title={formatTime.format(
-                          (report.startS + index * report.bucketS) * 1000,
-                        )}
-                      >
-                        {(Object.keys(barColors) as (keyof Bucket)[]).map(
-                          (key) => (
-                            <span
-                              key={key}
-                              className={barColors[key]}
-                              style={{
-                                width: `${(100 * bucket[key]) / report.bucketS}%`,
-                              }}
-                            />
-                          ),
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {total > 0 && (
-                    <details className="text-sm text-muted-foreground">
-                      <summary className="w-fit cursor-pointer rounded-sm font-medium text-foreground select-none">
-                        {th ? "ดูรายละเอียดรายช่วง" : "View interval details"}
-                      </summary>
-                      <div className="mt-2 grid gap-2">
-                        <ul className="m-0 grid min-w-0 list-none gap-1 p-0 sm:grid-cols-2">
-                          {visibleIntervals.map(({ bucket, index }) => (
-                            <li
-                              key={index}
-                              className="min-w-0 wrap-break-word tabular-nums"
-                            >
-                              {formatTime.format(
-                                (report.startS + index * report.bucketS) * 1000,
-                              )}{" "}
-                              ·{" "}
-                              {(Object.keys(labels) as (keyof Bucket)[])
-                                .map(
-                                  (key) =>
-                                    `${labels[key]} ${percent(bucket[key] / report.bucketS)}`,
-                                )
-                                .join(" · ")}
-                            </li>
-                          ))}
-                        </ul>
-                        {hiddenCount > 0 && (
-                          <div>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setShowAllByNode((prev) => ({
-                                  ...prev,
-                                  [id]: !prev[id],
-                                }))
-                              }
-                            >
-                              {showAll
-                                ? th
-                                  ? "ซ่อนช่วงที่ยังไม่มีข้อมูล"
-                                  : "Hide empty intervals"
-                                : th
-                                  ? `แสดงอีก ${hiddenCount} ช่วงที่ไม่มีข้อมูล`
-                                  : `Show ${hiddenCount} empty intervals`}
-                            </Button>
+
+                  <div className="relative">
+                    {inspected !== null &&
+                      inspectedBucket &&
+                      inspectedStatus && (
+                        <output
+                          className={cn(
+                            "pointer-events-none absolute bottom-full z-20 mb-2 block w-60 max-w-[calc(100vw-3rem)] rounded-lg border border-border bg-popover p-2.5 text-xs text-popover-foreground shadow-md",
+                            inspected < 8
+                              ? "left-0"
+                              : inspected > 15
+                                ? "right-0"
+                                : "left-1/2 -translate-x-1/2",
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2 font-semibold">
+                            <span className="inline-flex items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  "size-2 shrink-0 rounded-full",
+                                  BAR_COLORS[inspectedStatus],
+                                )}
+                                aria-hidden="true"
+                              />
+                              {statusText[inspectedStatus]}
+                            </span>
+                            {inspectedBucket.online + inspectedBucket.offline >
+                              0 && (
+                              <span className="tabular-nums">
+                                {percent(
+                                  inspectedBucket.online /
+                                    (inspectedBucket.online +
+                                      inspectedBucket.offline),
+                                )}
+                              </span>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    </details>
-                  )}
+                          <div className="mt-1 text-muted-foreground tabular-nums">
+                            {formatTime.format(inspectedStart * 1000)} –{" "}
+                            {formatHour.format(inspectedEnd * 1000)}
+                          </div>
+                          <div className="mt-1 flex flex-wrap gap-x-2 text-muted-foreground tabular-nums">
+                            <span>
+                              {th ? "ออนไลน์" : "Online"}{" "}
+                              {formatDuration(inspectedBucket.online, th)}
+                            </span>
+                            {inspectedBucket.offline > 0 && (
+                              <span>
+                                · {th ? "ออฟไลน์" : "Offline"}{" "}
+                                {formatDuration(inspectedBucket.offline, th)}
+                              </span>
+                            )}
+                            {inspectedBucket.unknown > 0 && (
+                              <span>
+                                · {th ? "ไม่ทราบ" : "Unknown"}{" "}
+                                {formatDuration(inspectedBucket.unknown, th)}
+                              </span>
+                            )}
+                          </div>
+                        </output>
+                      )}
+
+                    <fieldset className="m-0 flex h-8 items-stretch gap-1 border-0 p-0">
+                      <legend className="sr-only">
+                        {`${nodeTitle(id, language)} (${id})`}
+                      </legend>
+                      {buckets.map((bucket, index) => {
+                        const status = classifyBucket(bucket);
+                        const slotStart =
+                          report.startS + index * report.bucketS;
+                        const known = bucket.online + bucket.offline;
+                        const label = `${formatTime.format(slotStart * 1000)} · ${statusText[status]}${known > 0 ? ` (${percent(bucket.online / known)})` : ""}`;
+                        const active = inspected === index;
+                        return (
+                          <button
+                            key={index}
+                            type="button"
+                            aria-label={label}
+                            aria-pressed={active}
+                            onMouseEnter={() =>
+                              setActiveSlot({ nodeId: id, index })
+                            }
+                            onMouseLeave={() =>
+                              setActiveSlot((prev) =>
+                                prev?.nodeId === id && prev.index === index
+                                  ? null
+                                  : prev,
+                              )
+                            }
+                            onFocus={() => setActiveSlot({ nodeId: id, index })}
+                            onBlur={() => {
+                              if (
+                                activeSlot?.nodeId === id &&
+                                activeSlot.index === index
+                              ) {
+                                setActiveSlot(null);
+                              }
+                            }}
+                            onClick={() =>
+                              setActiveSlot((prev) =>
+                                prev?.nodeId === id && prev.index === index
+                                  ? null
+                                  : { nodeId: id, index },
+                              )
+                            }
+                            onKeyDown={(event) => {
+                              if (event.key === "Escape") setActiveSlot(null);
+                            }}
+                            className={cn(
+                              "min-w-0 flex-1 cursor-pointer rounded-xs border-0 p-0 transition-transform duration-150 hover:scale-y-110 focus-visible:scale-y-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+                              BAR_COLORS[status],
+                              active && "scale-y-110 ring-2 ring-ring/60",
+                            )}
+                          />
+                        );
+                      })}
+                    </fieldset>
+                  </div>
+
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                    <span className="shrink-0">
+                      {range === "24h"
+                        ? th
+                          ? "24 ชม. ที่แล้ว"
+                          : "24h ago"
+                        : th
+                          ? "72 ชม. ที่แล้ว"
+                          : "72h ago"}
+                    </span>
+                    <span
+                      className="h-px flex-1 bg-border"
+                      aria-hidden="true"
+                    />
+                    {knownTotal >= 60 && (
+                      <span className="shrink-0">
+                        {th ? "มีข้อมูล" : "Coverage"}{" "}
+                        {percent(knownTotal / windowS)} ·{" "}
+                        {formatDuration(knownTotal, th)}
+                      </span>
+                    )}
+                    <span
+                      className="h-px flex-1 bg-border"
+                      aria-hidden="true"
+                    />
+                    <span className="shrink-0">{th ? "ตอนนี้" : "Now"}</span>
+                  </div>
                 </li>
               );
             })}
           </ul>
-          <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
-            <time dateTime={new Date(report.startS * 1000).toISOString()}>
-              {formatTime.format(report.startS * 1000)}
-            </time>
-            <time dateTime={new Date(report.endS * 1000).toISOString()}>
-              {formatTime.format(report.endS * 1000)}
-            </time>
-          </div>
-        </>
+        </div>
       )}
     </Card>
   );
