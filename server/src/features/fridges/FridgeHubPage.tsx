@@ -140,7 +140,9 @@ export function FridgeHub({
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
-                      <Badge variant="neutral">
+                      <Badge
+                        variant={fridge.role === "owner" ? "lime" : "neutral"}
+                      >
                         {fridge.role === "owner" ? t.ownerBadge : t.memberBadge}
                       </Badge>
                       <ChevronRight
