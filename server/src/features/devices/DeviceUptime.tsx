@@ -97,7 +97,12 @@ export function DeviceUptime({
   const state = useSWR(
     `/api/fridges/${encodeURIComponent(fridgeId)}/uptime?range=${range}`,
     (url: string) => getJson(url, readUptime),
-    { ...swrOptions, refreshInterval: 60_000 },
+    {
+      ...swrOptions,
+      revalidateOnFocus: false,
+      dedupingInterval: 60_000,
+      refreshInterval: 300_000,
+    },
   );
   const report = isAccessError(state.error) ? undefined : state.data;
 

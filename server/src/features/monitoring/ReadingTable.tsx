@@ -33,6 +33,7 @@ export function ReadingTable({
   language: Language;
   series: ChartSeriesConfig[];
 }) {
+  const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [editingPage, setEditingPage] = useState<string | null>(null);
   const th = language === "th";
@@ -42,10 +43,12 @@ export function ReadingTable({
     `?range=${range}&mode=page&page=${page}&pageSize=${PAGE_SIZE}${nodeQuery}`;
 
   const state = useSWR(
-    url,
+    open ? url : null,
     (endpoint: string) => getJson(endpoint, readTelemetryPage),
     {
       ...swrOptions,
+      revalidateOnFocus: false,
+      dedupingInterval: 60_000,
       keepPreviousData: true,
     },
   );
@@ -88,10 +91,19 @@ export function ReadingTable({
   }
 
   return (
-    <details className="rounded-xl border border-border bg-card px-4 py-2 shadow-xs">
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="rounded-xl border border-border bg-card px-4 py-2 shadow-xs"
+    >
       <summary className="cursor-pointer py-2 text-sm font-semibold text-foreground select-none">
-        {th ? "ตารางค่าที่วัดได้" : "Readings table"} (
-        <span className="tabular-nums">{totalCount}</span>)
+        {th ? "ตารางค่าที่วัดได้" : "Readings table"}
+        {open && (
+          <>
+            {" "}
+            (<span className="tabular-nums">{totalCount}</span>)
+          </>
+        )}
       </summary>
       <div className="pt-1 pb-2">
         <Table

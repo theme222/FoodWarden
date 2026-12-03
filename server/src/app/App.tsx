@@ -151,6 +151,8 @@ export function App() {
   const [colorTheme, setColorTheme] =
     useState<ColorTheme>(readStoredColorTheme);
   const auth = useSWR("foodwarden-auth", () => fetchAuthState(), {
+    revalidateOnFocus: false,
+    dedupingInterval: 30_000,
     errorRetryCount: 2,
   });
   const user = auth.data?.user ?? (auth.data || auth.error ? null : undefined);

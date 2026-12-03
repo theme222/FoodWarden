@@ -305,12 +305,18 @@ test("charts keep sensor histories separate, support pagination page jump, and s
       container.querySelector('[data-slot="table"] tbody')?.textContent,
     ).toContain("20"),
   );
+  expect(urls.some((url) => url.includes("mode=page"))).toBe(false);
   await user.click(sensor);
   await user.click(await screen.findByRole("option", { name: "F0" }));
   await waitFor(() =>
     expect(
       container.querySelector('[data-slot="table"] tbody')?.textContent,
     ).toContain("6"),
+  );
+  expect(urls.some((url) => url.includes("mode=page"))).toBe(false);
+  await user.click(screen.getByText("Readings table"));
+  await waitFor(() =>
+    expect(urls.some((url) => url.includes("mode=page"))).toBe(true),
   );
   const pageInput = await screen.findByRole("textbox", {
     name: "Current page",

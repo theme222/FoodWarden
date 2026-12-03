@@ -175,7 +175,9 @@ function ChartContents({
     (url: string) => getJson(url, readBucket),
     {
       ...swrOptions,
-      refreshInterval: 30000,
+      revalidateOnFocus: false,
+      dedupingInterval: 60_000,
+      refreshInterval: range === "1h" ? 120_000 : 0,
     },
   );
   const minTimeS = range === "all" ? 0 : Math.max(0, now - CHART_RANGES[range]);

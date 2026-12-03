@@ -67,7 +67,7 @@ export default {
   fetch: app.fetch,
   scheduled(controller, env, ctx) {
     ctx.waitUntil(
-      controller.cron === "* * * * *"
+      controller.cron === "*/5 * * * *" || controller.cron === "* * * * *"
         ? (async () => {
             const nowS = Math.floor(controller.scheduledTime / 1000);
             const results = await Promise.allSettled([

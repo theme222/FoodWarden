@@ -101,7 +101,8 @@ export async function getJson<T>(
 }
 
 export const swrOptions: SWRConfiguration = {
-  revalidateOnFocus: true,
+  revalidateOnFocus: false,
+  dedupingInterval: 15_000,
   errorRetryCount: 3,
   errorRetryInterval: 2000,
   shouldRetryOnError: (error) => !isAccessError(error),

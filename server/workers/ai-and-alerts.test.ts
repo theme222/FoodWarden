@@ -1141,7 +1141,7 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     worker.scheduled(
       createScheduledController({
-        cron: "* * * * *",
+        cron: "*/5 * * * *",
         scheduledTime: (nowS + 32) * 1000,
       }),
       { ...testEnv, DB: faultingDb("p.morning_enabled=1") },

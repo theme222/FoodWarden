@@ -39,7 +39,7 @@
     },
   ],
   "triggers": {
-    "crons": ["0 23 * * *", "* * * * *"],
+    "crons": ["0 23 * * *", "*/5 * * * *"],
   },
   "vars": {
     "APP_ENV": "production",
