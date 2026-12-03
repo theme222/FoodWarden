@@ -511,6 +511,115 @@ type TelemetrySampleRow = {
   light_ldr: number | null;
 };
 
+type TelemetryRollupRow = {
+  node_id: string;
+  bucket_s: number;
+  sample_count: number;
+  ts_sum: number;
+  temp_sum: number;
+  temp_count: number;
+  voc_sum: number;
+  voc_count: number;
+  light_max: number | null;
+};
+
+function isMissingRollupTable(error: unknown): boolean {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 3 && current instanceof Error; depth += 1) {
+    parts.push(current.message);
+    current = (current as { cause?: unknown }).cause;
+  }
+  const msg = parts.join(" ").toLowerCase();
+  return msg.includes("no such table") && msg.includes("telemetry_rollups");
+}
+
+function aggregateRollups(
+  rows: TelemetryRollupRow[],
+  targetBucketS: number,
+): TelemetrySampleRow[] {
+  const buckets = new Map<
+    string,
+    {
+      nodeId: string;
+      sampleCount: number;
+      tsSum: number;
+      tempSum: number;
+      tempCount: number;
+      vocSum: number;
+      vocCount: number;
+      lightMax: number | null;
+    }
+  >();
+
+  for (const row of rows) {
+    if (row.sample_count <= 0) continue;
+    const slot = Math.floor(row.bucket_s / targetBucketS) * targetBucketS;
+    const key = `${row.node_id}\u0000${slot}`;
+    const existing = buckets.get(key);
+    if (!existing) {
+      buckets.set(key, {
+        nodeId: row.node_id,
+        sampleCount: row.sample_count,
+        tsSum: row.ts_sum,
+        tempSum: row.temp_sum,
+        tempCount: row.temp_count,
+        vocSum: row.voc_sum,
+        vocCount: row.voc_count,
+        lightMax: row.light_max,
+      });
+      continue;
+    }
+    existing.sampleCount += row.sample_count;
+    existing.tsSum += row.ts_sum;
+    existing.tempSum += row.temp_sum;
+    existing.tempCount += row.temp_count;
+    existing.vocSum += row.voc_sum;
+    existing.vocCount += row.voc_count;
+    if (row.light_max !== null) {
+      existing.lightMax =
+        existing.lightMax === null
+          ? row.light_max
+          : Math.max(existing.lightMax, row.light_max);
+    }
+  }
+
+  return [...buckets.values()]
+    .map((bucket) => ({
+      node_id: bucket.nodeId,
+      timestamp_s: Math.floor(bucket.tsSum / bucket.sampleCount),
+      temp_celsius:
+        bucket.tempCount > 0
+          ? Number((bucket.tempSum / bucket.tempCount).toFixed(2))
+          : null,
+      voc_index:
+        bucket.vocCount > 0
+          ? Math.round(bucket.vocSum / bucket.vocCount)
+          : null,
+      light_ldr: bucket.lightMax,
+    }))
+    .sort((a, b) => a.timestamp_s - b.timestamp_s);
+}
+
+async function queryRollupRows(
+  db: D1Database,
+  fridgeId: string,
+  resolutionS: 600 | 3600,
+  minBucketS: number,
+  maxBucketS: number,
+): Promise<TelemetryRollupRow[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT node_id, bucket_s, sample_count, ts_sum, temp_sum, temp_count, voc_sum, voc_count, light_max
+       FROM telemetry_rollups
+       WHERE fridge_id = ? AND resolution_s = ? AND bucket_s >= ? AND bucket_s <= ?
+       ORDER BY bucket_s ASC`,
+    )
+    .bind(fridgeId, resolutionS, minBucketS, maxBucketS)
+    .all<TelemetryRollupRow>();
+  return results;
+}
+
 function normalizeTelemetryRange(range: string | undefined): TelemetryRange {
   if (
     range === "1h" ||
@@ -571,17 +680,42 @@ export async function queryTelemetryHistory(
   }
 
   if (resolved === "all") {
-    const stats = await db
-      .prepare(
-        `SELECT MIN(timestamp_s) AS min_s, MAX(timestamp_s) AS max_s, COUNT(*) AS n
-         FROM telemetry_samples
-         WHERE fridge_id = ? AND timestamp_s <= ?`,
-      )
-      .bind(fridgeId, nowS)
-      .first<{ min_s: number | null; max_s: number | null; n: number }>();
-    if (!stats || stats.n === 0 || stats.min_s === null || stats.max_s === null)
-      return [];
-    if (stats.n <= 500) {
+    try {
+      const rows = await queryRollupRows(db, fridgeId, 3600, 0, nowS);
+      if (rows.length === 0) return [];
+      const minS = rows[0]!.bucket_s;
+      const maxS = rows.at(-1)!.bucket_s;
+      const targetBucketS =
+        rows.length > 300
+          ? Math.max(3600, Math.ceil((maxS - minS) / 300))
+          : 3600;
+      return aggregateRollups(rows, targetBucketS);
+    } catch (error) {
+      if (!isMissingRollupTable(error)) throw error;
+    }
+
+    const [oldest, newest, countRow] = await db.batch<{ ts: number }>([
+      db
+        .prepare(
+          "SELECT timestamp_s AS ts FROM telemetry_samples WHERE fridge_id = ? AND timestamp_s <= ? ORDER BY timestamp_s ASC LIMIT 1",
+        )
+        .bind(fridgeId, nowS),
+      db
+        .prepare(
+          "SELECT timestamp_s AS ts FROM telemetry_samples WHERE fridge_id = ? AND timestamp_s <= ? ORDER BY timestamp_s DESC LIMIT 1",
+        )
+        .bind(fridgeId, nowS),
+      db
+        .prepare(
+          "SELECT COUNT(*) AS ts FROM telemetry_samples WHERE fridge_id = ? AND timestamp_s <= ?",
+        )
+        .bind(fridgeId, nowS),
+    ]);
+    const minS = oldest?.results[0]?.ts;
+    const maxS = newest?.results[0]?.ts;
+    const count = countRow?.results[0]?.ts ?? 0;
+    if (count === 0 || minS === undefined || maxS === undefined) return [];
+    if (count <= 500) {
       const { results } = await db
         .prepare(
           `SELECT node_id, timestamp_s, temp_celsius, voc_index, light_ldr
@@ -593,11 +727,26 @@ export async function queryTelemetryHistory(
         .all<TelemetrySampleRow>();
       return results;
     }
-    const bucketS = Math.max(60, Math.ceil((stats.max_s - stats.min_s) / 300));
-    return queryBucketedTelemetry(db, fridgeId, stats.min_s, nowS, bucketS);
+    const bucketS = Math.max(60, Math.ceil((maxS - minS) / 300));
+    return queryBucketedTelemetry(db, fridgeId, minS, nowS, bucketS);
   }
 
   const sinceS = Math.max(0, nowS - TELEMETRY_WINDOWS_S[resolved]);
+  const resolutionS: 600 | 3600 = resolved === "24h" ? 600 : 3600;
+  const targetBucketS = resolved === "30d" ? 7200 : resolutionS;
+  try {
+    const rows = await queryRollupRows(
+      db,
+      fridgeId,
+      resolutionS,
+      Math.floor(sinceS / resolutionS) * resolutionS,
+      nowS,
+    );
+    return aggregateRollups(rows, targetBucketS);
+  } catch (error) {
+    if (!isMissingRollupTable(error)) throw error;
+  }
+
   return queryBucketedTelemetry(
     db,
     fridgeId,
@@ -605,6 +754,105 @@ export async function queryTelemetryHistory(
     nowS,
     TELEMETRY_BUCKET_S[resolved],
   );
+}
+
+async function countTelemetrySamples(
+  db: D1Database,
+  fridgeId: string,
+  resolved: TelemetryRange,
+  nodeFilter: string | undefined,
+  sinceS: number,
+  nowS: number,
+): Promise<number> {
+  const rawWhere = nodeFilter
+    ? "fridge_id = ? AND node_id = ? AND timestamp_s >= ? AND timestamp_s <= ?"
+    : "fridge_id = ? AND timestamp_s >= ? AND timestamp_s <= ?";
+  const rawCount = async (fromS: number, toS: number): Promise<number> => {
+    if (fromS > toS) return 0;
+    const row = await db
+      .prepare(
+        `SELECT COUNT(*) AS total FROM telemetry_samples WHERE ${rawWhere}`,
+      )
+      .bind(
+        ...(nodeFilter
+          ? [fridgeId, nodeFilter, fromS, toS]
+          : [fridgeId, fromS, toS]),
+      )
+      .first<{ total: number }>();
+    return row?.total ?? 0;
+  };
+
+  if (resolved === "1h") return rawCount(sinceS, nowS);
+
+  const resolutionS: 600 | 3600 = resolved === "24h" ? 600 : 3600;
+  const rollupWhere = nodeFilter
+    ? "fridge_id = ? AND resolution_s = ? AND node_id = ? AND bucket_s >= ? AND bucket_s < ?"
+    : "fridge_id = ? AND resolution_s = ? AND bucket_s >= ? AND bucket_s < ?";
+
+  try {
+    if (resolved === "all") {
+      const currentBucketS = Math.floor(nowS / resolutionS) * resolutionS;
+      const rollupArgs: (string | number)[] = nodeFilter
+        ? [fridgeId, resolutionS, nodeFilter, 0, currentBucketS]
+        : [fridgeId, resolutionS, 0, currentBucketS];
+      const rawArgs: (string | number)[] = nodeFilter
+        ? [fridgeId, nodeFilter, currentBucketS, nowS]
+        : [fridgeId, currentBucketS, nowS];
+      const [rolled, tail] = await db.batch<{ total: number | null }>([
+        db
+          .prepare(
+            `SELECT COALESCE(SUM(sample_count), 0) AS total FROM telemetry_rollups WHERE ${rollupWhere}`,
+          )
+          .bind(...rollupArgs),
+        db
+          .prepare(
+            `SELECT COUNT(*) AS total FROM telemetry_samples WHERE ${rawWhere}`,
+          )
+          .bind(...rawArgs),
+      ]);
+      return (rolled?.results[0]?.total ?? 0) + (tail?.results[0]?.total ?? 0);
+    }
+
+    const firstFullBucket = Math.ceil(sinceS / resolutionS) * resolutionS;
+    const lastFullBucket = Math.floor(nowS / resolutionS) * resolutionS;
+    if (firstFullBucket < lastFullBucket) {
+      const rollupArgs: (string | number)[] = nodeFilter
+        ? [fridgeId, resolutionS, nodeFilter, firstFullBucket, lastFullBucket]
+        : [fridgeId, resolutionS, firstFullBucket, lastFullBucket];
+      const headArgs: (string | number)[] = nodeFilter
+        ? [fridgeId, nodeFilter, sinceS, firstFullBucket - 1]
+        : [fridgeId, sinceS, firstFullBucket - 1];
+      const tailArgs: (string | number)[] = nodeFilter
+        ? [fridgeId, nodeFilter, lastFullBucket, nowS]
+        : [fridgeId, lastFullBucket, nowS];
+      const [head, rolled, tail] = await db.batch<{ total: number | null }>([
+        db
+          .prepare(
+            `SELECT COUNT(*) AS total FROM telemetry_samples WHERE ${rawWhere}`,
+          )
+          .bind(...headArgs),
+        db
+          .prepare(
+            `SELECT COALESCE(SUM(sample_count), 0) AS total FROM telemetry_rollups WHERE ${rollupWhere}`,
+          )
+          .bind(...rollupArgs),
+        db
+          .prepare(
+            `SELECT COUNT(*) AS total FROM telemetry_samples WHERE ${rawWhere}`,
+          )
+          .bind(...tailArgs),
+      ]);
+      return (
+        (head?.results[0]?.total ?? 0) +
+        (rolled?.results[0]?.total ?? 0) +
+        (tail?.results[0]?.total ?? 0)
+      );
+    }
+  } catch (error) {
+    if (!isMissingRollupTable(error)) throw error;
+  }
+
+  return rawCount(sinceS, nowS);
 }
 
 export async function queryTelemetryPage(
@@ -642,13 +890,14 @@ export async function queryTelemetryPage(
     ? [fridgeId, nodeFilter, sinceS, options.nowS]
     : [fridgeId, sinceS, options.nowS];
 
-  const countRow = await db
-    .prepare(
-      `SELECT COUNT(*) AS total FROM telemetry_samples WHERE ${whereClause}`,
-    )
-    .bind(...whereArgs)
-    .first<{ total: number }>();
-  const total = countRow?.total ?? 0;
+  const total = await countTelemetrySamples(
+    db,
+    fridgeId,
+    resolved,
+    nodeFilter,
+    sinceS,
+    options.nowS,
+  );
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(requestedPage, totalPages);
   const offset = (page - 1) * pageSize;

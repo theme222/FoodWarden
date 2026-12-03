@@ -1081,6 +1081,86 @@ test("telemetry downsamples long windows (>2000 rows) and paginates full history
   expect(page250.samples.at(-1)!.timestamp_s).toBe(startS);
 });
 
+test("telemetry_rollups trigger maintains 600s/3600s buckets idempotently and matches exact boundary counts", async () => {
+  const { fridge, cookie } = await setupAuditFridge();
+  const nowS = Math.floor(Date.now() / 1000);
+  const hourStart = Math.floor((nowS - 7200) / 3600) * 3600;
+  const currentHour = Math.floor(nowS / 3600) * 3600;
+
+  // Insert 2 samples in previous hour and 1 in current open hour, plus 1 duplicate via INSERT OR IGNORE.
+  await bindings.DB.batch([
+    bindings.DB.prepare(
+      "INSERT OR IGNORE INTO telemetry_samples(fridge_id,node_id,timestamp_s,temp_celsius,voc_index,light_ldr) VALUES (?,'F0',?,4.0,100,10)",
+    ).bind(fridge.id, hourStart + 60),
+    bindings.DB.prepare(
+      "INSERT OR IGNORE INTO telemetry_samples(fridge_id,node_id,timestamp_s,temp_celsius,voc_index,light_ldr) VALUES (?,'F0',?,6.0,140,80)",
+    ).bind(fridge.id, hourStart + 120),
+    bindings.DB.prepare(
+      "INSERT OR IGNORE INTO telemetry_samples(fridge_id,node_id,timestamp_s,temp_celsius,voc_index,light_ldr) VALUES (?,'F0',?,99.0,999,999)",
+    ).bind(fridge.id, hourStart + 60),
+    bindings.DB.prepare(
+      "INSERT OR IGNORE INTO telemetry_samples(fridge_id,node_id,timestamp_s,temp_celsius,voc_index,light_ldr) VALUES (?,'F0',?,5.0,120,25)",
+    ).bind(fridge.id, currentHour + 10),
+  ]);
+
+  const rollup = await bindings.DB.prepare(
+    "SELECT sample_count, temp_sum, temp_count, voc_sum, voc_count, light_max FROM telemetry_rollups WHERE fridge_id=? AND resolution_s=3600 AND node_id='F0' AND bucket_s=?",
+  )
+    .bind(fridge.id, hourStart)
+    .first<{
+      sample_count: number;
+      temp_sum: number;
+      temp_count: number;
+      voc_sum: number;
+      voc_count: number;
+      light_max: number;
+    }>();
+  expect(rollup).toEqual({
+    sample_count: 2,
+    temp_sum: 10,
+    temp_count: 2,
+    voc_sum: 240,
+    voc_count: 2,
+    light_max: 80,
+  });
+
+  const res24h = await (
+    await worker.fetch(
+      new Request(
+        `http://localhost/api/fridges/${fridge.id}/telemetry?range=24h`,
+        { headers: { Cookie: cookie } },
+      ),
+      bindings,
+      createExecutionContext(),
+    )
+  ).json<{
+    samples: Array<{
+      temp_celsius: number | null;
+      voc_index: number | null;
+      light_ldr: number | null;
+    }>;
+  }>();
+  expect(res24h.samples).toHaveLength(2);
+  expect(res24h.samples[0]).toMatchObject({
+    temp_celsius: 5,
+    voc_index: 120,
+    light_ldr: 80,
+  });
+
+  const page24h = await (
+    await worker.fetch(
+      new Request(
+        `http://localhost/api/fridges/${fridge.id}/telemetry?range=24h&mode=page&node=F0&page=1&pageSize=10`,
+        { headers: { Cookie: cookie } },
+      ),
+      bindings,
+      createExecutionContext(),
+    )
+  ).json<{ total: number; samples: Array<{ timestamp_s: number }> }>();
+  expect(page24h.total).toBe(3);
+  expect(page24h.samples).toHaveLength(3);
+});
+
 test("inventory/analyze returns AI draft without writing DB/R2 and manual save persists bilingual fields", async () => {
   const { fridge, cookie } = await setupAuditFridge();
   await bindings.DB.prepare(

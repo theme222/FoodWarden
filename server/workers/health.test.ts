@@ -36,6 +36,7 @@ const EXPECTED_TABLES = [
   "session",
   "system_status",
   "fridge_status_history",
+  "telemetry_rollups",
   "telemetry_samples",
   "user",
   "verification",
