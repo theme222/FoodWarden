@@ -46,3 +46,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Generated local diagnostics
 .reports/
+
+# Local Deepsec workspace
+.deepsec/
