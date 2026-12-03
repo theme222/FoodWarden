@@ -101,8 +101,8 @@ export async function queryUptime(
   range: "24h" | "72h",
   nowS: number,
 ) {
-  const bucketS = range === "72h" ? 10_800 : 3_600;
-  const startS = nowS - 24 * bucketS;
+  const bucketS = range === "72h" ? 3_600 : 1_200;
+  const startS = nowS - 72 * bucketS;
   const [anchor, ...days] = await db.batch<Report>([
     db
       .prepare(

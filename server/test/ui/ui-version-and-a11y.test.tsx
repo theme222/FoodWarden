@@ -213,11 +213,16 @@ test("core UI components pass automated axe-core WCAG accessibility checks", asy
 
 test("DeviceUptime renders Statuspage bars, shows instant hover/click popover, and passes axe-core", async () => {
   const nowS = 1_800_000_000;
-  const startS = nowS - 24 * 3600;
-  const buckets = Array.from({ length: 24 }, (_, idx) =>
-    idx === 23
-      ? { online: 1800, offline: 1800, unknown: 0 }
-      : { online: 3600, offline: 0, unknown: 0 },
+  const startS = nowS - 72 * 1200;
+  const buckets = Array.from({ length: 72 }, (_, idx) =>
+    idx === 71
+      ? { online: 600, offline: 600, unknown: 0 }
+      : { online: 1200, offline: 0, unknown: 0 },
+  );
+  const f0Buckets = Array.from({ length: 72 }, (_, idx) =>
+    idx === 10
+      ? { online: 1199, offline: 1, unknown: 0 }
+      : { online: 1200, offline: 0, unknown: 0 },
   );
   globalThis.fetch = Object.assign(
     async () =>
@@ -225,21 +230,14 @@ test("DeviceUptime renders Statuspage bars, shows instant hover/click popover, a
         JSON.stringify({
           startS,
           endS: nowS,
-          bucketS: 3600,
+          bucketS: 1200,
           nodes: [
             { id: "C0", buckets },
-            {
-              id: "F0",
-              buckets: buckets.map(() => ({
-                online: 3600,
-                offline: 0,
-                unknown: 0,
-              })),
-            },
+            { id: "F0", buckets: f0Buckets },
             {
               id: "D0",
               buckets: buckets.map(() => ({
-                online: 3600,
+                online: 1200,
                 offline: 0,
                 unknown: 0,
               })),
@@ -264,14 +262,16 @@ test("DeviceUptime renders Statuspage bars, shows instant hover/click popover, a
     name: "Camera and gateway (C0)",
   });
   const c0Bars = within(c0Group).getAllByRole("button");
-  expect(c0Bars).toHaveLength(24);
+  expect(c0Bars).toHaveLength(72);
   expect(container.querySelector("details")).toBeNull();
+  // F0 has 1s offline out of 86,400s -> must NOT round up to 100% uptime.
+  expect(container.textContent).toContain("99.9%");
 
-  fireEvent.mouseEnter(c0Bars[23]!);
+  fireEvent.mouseEnter(c0Bars[71]!);
   const popover = screen.getByRole("status");
   expect(popover.textContent).toContain("Partial outage");
-  expect(popover.textContent).toContain("Online 30m");
-  expect(popover.textContent).toContain("Offline 30m");
+  expect(popover.textContent).toContain("Online 10m");
+  expect(popover.textContent).toContain("Offline 10m");
 
   const results = await axe.run(container, {
     rules: {

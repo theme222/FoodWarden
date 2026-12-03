@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import {
   classifyBucket,
   formatDuration,
+  formatUptimePercent,
   nodeTitle,
   readUptime,
   summarizeOverallStatus,
@@ -230,7 +231,11 @@ export function DeviceUptime({
                         </span>
                       ) : (
                         <>
-                          {percent(onlineTotal / knownTotal)}{" "}
+                          {formatUptimePercent(
+                            onlineTotal,
+                            knownTotal,
+                            language,
+                          )}{" "}
                           <span className="font-normal text-muted-foreground">
                             {th ? "ออนไลน์" : "uptime"}
                           </span>
@@ -246,9 +251,9 @@ export function DeviceUptime({
                         <output
                           className={cn(
                             "pointer-events-none absolute bottom-full z-20 mb-2 block w-60 max-w-[calc(100vw-3rem)] rounded-lg border border-border bg-popover p-2.5 text-xs text-popover-foreground shadow-md",
-                            inspected < 8
+                            inspected < buckets.length / 3
                               ? "left-0"
-                              : inspected > 15
+                              : inspected > (buckets.length * 2) / 3
                                 ? "right-0"
                                 : "left-1/2 -translate-x-1/2",
                           )}
@@ -267,10 +272,11 @@ export function DeviceUptime({
                             {inspectedBucket.online + inspectedBucket.offline >
                               0 && (
                               <span className="tabular-nums">
-                                {percent(
-                                  inspectedBucket.online /
-                                    (inspectedBucket.online +
-                                      inspectedBucket.offline),
+                                {formatUptimePercent(
+                                  inspectedBucket.online,
+                                  inspectedBucket.online +
+                                    inspectedBucket.offline,
+                                  language,
                                 )}
                               </span>
                             )}
@@ -300,7 +306,7 @@ export function DeviceUptime({
                         </output>
                       )}
 
-                    <fieldset className="m-0 flex h-8 items-stretch gap-1 border-0 p-0">
+                    <fieldset className="m-0 flex h-9 items-stretch gap-px border-0 p-0 sm:h-10 sm:gap-0.5">
                       <legend className="sr-only">
                         {`${nodeTitle(id, language)} (${id})`}
                       </legend>
@@ -309,7 +315,7 @@ export function DeviceUptime({
                         const slotStart =
                           report.startS + index * report.bucketS;
                         const known = bucket.online + bucket.offline;
-                        const label = `${formatTime.format(slotStart * 1000)} · ${statusText[status]}${known > 0 ? ` (${percent(bucket.online / known)})` : ""}`;
+                        const label = `${formatTime.format(slotStart * 1000)} · ${statusText[status]}${known > 0 ? ` (${formatUptimePercent(bucket.online, known, language)})` : ""}`;
                         const active = inspected === index;
                         return (
                           <button

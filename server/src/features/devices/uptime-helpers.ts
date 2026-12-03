@@ -26,7 +26,8 @@ export function readUptime(value: unknown): Uptime {
       (node) =>
         typeof node?.id !== "string" ||
         !Array.isArray(node.buckets) ||
-        node.buckets.length !== 24 ||
+        node.buckets.length < 1 ||
+        node.buckets.length > 120 ||
         node.buckets.some(
           (bucket) =>
             !bucket ||
@@ -65,6 +66,21 @@ export function formatDuration(seconds: number, th: boolean): string {
   if (hours === 0) return th ? `${minutes} นาที` : `${minutes}m`;
   if (minutes === 0) return th ? `${hours} ชม.` : `${hours}h`;
   return th ? `${hours} ชม. ${minutes} นาที` : `${hours}h ${minutes}m`;
+}
+
+export function formatUptimePercent(
+  online: number,
+  total: number,
+  language: Language,
+): string {
+  if (total <= 0) return "";
+  const ratio = online / total;
+  const value =
+    online < total ? Math.min(0.999, Math.floor(ratio * 1000) / 1000) : ratio;
+  return new Intl.NumberFormat(language, {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }).format(value);
 }
 
 export function summarizeOverallStatus(
