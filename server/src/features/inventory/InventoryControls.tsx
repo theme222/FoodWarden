@@ -20,28 +20,28 @@ function summaryToneClass(
   active: boolean,
   hasItems: boolean,
 ): string {
+  if (!active) {
+    return hasItems || key === "all"
+      ? "border-border bg-card text-foreground hover:bg-muted/50"
+      : "border-border bg-card text-muted-foreground hover:bg-muted/40";
+  }
   if (key === "all") {
-    return active
-      ? "border-primary/40 bg-primary/10 text-primary"
-      : "border-border bg-card text-foreground hover:bg-muted/50";
+    return "border-primary bg-primary text-primary-foreground shadow-xs";
   }
   if (key === "fresh") {
-    if (active) return "border-fresh-border bg-fresh-surface text-fresh-ink";
-    return hasItems
-      ? "border-fresh-border/60 bg-fresh-surface/40 text-fresh-ink hover:bg-fresh-surface/70"
-      : "border-border bg-card text-muted-foreground hover:bg-muted/40";
+    return "border-fresh bg-fresh-surface text-fresh-ink ring-1 ring-fresh/40 shadow-xs";
   }
   if (key === "soon") {
-    if (active) return "border-soon-border bg-soon-surface text-soon-ink";
-    return hasItems
-      ? "border-soon-border/70 bg-soon-surface/40 text-soon-ink hover:bg-soon-surface/70"
-      : "border-border bg-card text-muted-foreground hover:bg-muted/40";
+    return "border-soon bg-soon-surface text-soon-ink ring-1 ring-soon/40 shadow-xs";
   }
-  if (active) return "border-bad-border bg-bad-surface text-bad-ink";
-  return hasItems
-    ? "border-bad-border/70 bg-bad-surface/40 text-bad-ink hover:bg-bad-surface/70"
-    : "border-border bg-card text-muted-foreground hover:bg-muted/40";
+  return "border-destructive bg-bad-surface text-bad-ink ring-1 ring-destructive/40 shadow-xs";
 }
+
+const summaryDotClass: Partial<Record<InventoryFilter, string>> = {
+  fresh: "bg-fresh",
+  soon: "bg-soon",
+  expired: "bg-destructive",
+};
 
 function InventorySummary({ view }: { view: InventoryView }) {
   const { th, language, summaryCounts, filter, setFilter } = view;
@@ -56,18 +56,25 @@ function InventorySummary({ view }: { view: InventoryView }) {
     <div className="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-4 sm:gap-2.5 sm:overflow-visible sm:pb-0">
       {summary.map(([key, label, count]) => {
         const active = filter === key;
+        const dotClass = summaryDotClass[key];
         return (
           <button
             type="button"
             key={key}
             className={cn(
-              "flex min-h-11 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left whitespace-nowrap transition-colors sm:min-w-0 sm:px-3.5",
+              "flex min-h-11 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left whitespace-nowrap transition-colors sm:min-w-0 sm:px-3.5",
               summaryToneClass(key, active, count > 0),
             )}
             aria-pressed={active}
             onClick={() => setFilter(key)}
           >
-            <span className="text-xs leading-tight font-medium whitespace-nowrap">
+            <span className="inline-flex items-center gap-1.5 text-xs leading-tight font-medium whitespace-nowrap">
+              {dotClass && (
+                <span
+                  className={cn("size-2 shrink-0 rounded-full", dotClass)}
+                  aria-hidden="true"
+                />
+              )}
               {label}
             </span>
             <strong className="text-sm leading-none font-bold tabular-nums sm:text-base">
