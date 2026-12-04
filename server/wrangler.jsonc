@@ -41,6 +41,7 @@
   "triggers": {
     "crons": ["0 23 * * *", "*/5 * * * *"],
   },
+  "observability": { "enabled": true },
   "vars": {
     "APP_ENV": "production",
     "BETTER_AUTH_URL": "https://foodwarden.newisnooby.workers.dev",

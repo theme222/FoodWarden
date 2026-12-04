@@ -455,7 +455,7 @@ gatewayRoutes.all("/telemetry", async (c) => {
     const followUp = Promise.allSettled([
       notifyFridgeRoom(c.env, auth, {
         type: "telemetry",
-        samples: acceptedSamples,
+        samples: acceptedSamples.slice(-100),
         last_seen_s: nowS,
       }),
       bypassAuth

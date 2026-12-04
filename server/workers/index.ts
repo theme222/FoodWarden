@@ -3,6 +3,7 @@ import { HTTPException } from "hono/http-exception";
 import { processAlertJobs } from "./lib/alert-jobs";
 import { dispatchLineOutbox, runDailyCronTasks } from "./lib/line";
 import { OperationConflictError } from "./lib/operations";
+import { logError, logWarn } from "./lib/logger";
 import {
   dispatchPersonalOutbox,
   queueMorningDigests,
@@ -72,6 +73,33 @@ app.use("*", async (c, next) => {
   return c.html(MAINTENANCE_HTML, 503);
 });
 
+app.use("/api/*", async (c, next) => {
+  const requestId =
+    c.req.header("cf-ray")?.trim() ||
+    c.req.header("x-request-id")?.trim() ||
+    crypto.randomUUID();
+  const startedAt = Date.now();
+  await next();
+  const durationMs = Date.now() - startedAt;
+  if (c.res.status !== 101) {
+    try {
+      c.res.headers.set("X-Request-Id", requestId);
+    } catch {
+      /* Sub-responses may have immutable headers. */
+    }
+  }
+  if (c.res.status >= 400 || durationMs >= 500) {
+    const log = c.res.status >= 500 ? logError : logWarn;
+    log("http.request", {
+      request_id: requestId,
+      method: c.req.method,
+      path: c.req.path,
+      status: c.res.status,
+      duration_ms: durationMs,
+    });
+  }
+});
+
 app.route("/api", docsRoutes);
 app.route("/api", authRoutes);
 app.route("/api", fridgesRoutes);
@@ -113,6 +141,15 @@ app.onError((_err, c) => {
       },
       409,
     );
+  logError("worker.unhandled_error", {
+    request_id:
+      c.req.header("cf-ray")?.trim() ||
+      c.req.header("x-request-id")?.trim() ||
+      undefined,
+    method: c.req.method,
+    path: c.req.path,
+    error: _err,
+  });
   return c.json<ApiErrorEnvelope>(
     { error: "INTERNAL_ERROR", message: "The request could not be completed." },
     500,

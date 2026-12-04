@@ -16,6 +16,7 @@ import {
   FRIDGE_MINUTE_AI_LIMIT,
 } from "./lib/ai-quota";
 import { updateInventoryItem, deleteInventoryItem } from "./lib/inventory";
+import { sanitizeLogFields } from "./lib/logger";
 import { ingestStatus } from "./lib/status";
 import {
   maybeSendDoorSafetyAlerts,
@@ -466,5 +467,37 @@ describe("Deepsec regressions", () => {
       .bind(id)
       .first<{ ai_budget_owner: string }>();
     expect(row!.ai_budget_owner).toBe(identity.userId);
+  });
+
+  it("redacts tokens, emails, and inline credentials in structured logs and echoes X-Request-Id", async () => {
+    const redacted = sanitizeLogFields({
+      gateway_token: "fw_secret_123",
+      userEmail: "alice@example.com",
+      nested: {
+        authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig",
+        note: "Call failed for bob@example.com with Bearer tok_999 and AIzaSyD1234567890123456789012",
+      },
+      err: new Error("cookie=sid_abc leaked for charlie@example.com"),
+      duration_ms: 42,
+    });
+    expect(redacted.gateway_token).toBe("[REDACTED]");
+    expect(redacted.userEmail).toBe("[REDACTED_EMAIL]");
+    expect(redacted.duration_ms).toBe(42);
+    const serialized = JSON.stringify(redacted);
+    expect(serialized).not.toContain("fw_secret_123");
+    expect(serialized).not.toContain("alice@example.com");
+    expect(serialized).not.toContain("bob@example.com");
+    expect(serialized).not.toContain("charlie@example.com");
+    expect(serialized).not.toContain("tok_999");
+    expect(serialized).not.toContain("AIzaSyD1234567890123456789012");
+    expect(serialized).not.toContain("sid_abc");
+
+    const res = await exports.default.fetch("http://localhost/api/fridges", {
+      headers: { "x-request-id": "req-trace-42" },
+    });
+    expect(res.headers.get("X-Request-Id")).toBe("req-trace-42");
+
+    const autoRes = await exports.default.fetch("http://localhost/api/fridges");
+    expect(autoRes.headers.get("X-Request-Id")).toMatch(/^[0-9a-f-]{8,}$/i);
   });
 });

@@ -1,5 +1,6 @@
 import type { AppBindings } from "../types";
 import { CATEGORIES, isCategory, type Category } from "./inventory";
+import { logInfo } from "./logger";
 
 const DEFAULT_PRIMARY_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_FALLBACK_MODEL = "gemini-2.5-flash-lite";
@@ -253,6 +254,7 @@ async function generateStructuredJson(
     },
   };
 
+  const primaryStart = Date.now();
   const primary = await callModelWithRetries(
     baseUrl,
     primaryModel,
@@ -260,6 +262,13 @@ async function generateStructuredJson(
     body,
     options,
   );
+  logInfo("gemini.inference", {
+    model: primaryModel,
+    ok: primary.ok,
+    status: primary.ok ? 200 : primary.status,
+    duration_ms: Date.now() - primaryStart,
+    fallback: false,
+  });
   if (primary.ok) return primary.data;
 
   if (
@@ -267,6 +276,7 @@ async function generateStructuredJson(
     fallbackModel !== primaryModel &&
     (primary.retriable || primary.status === 404)
   ) {
+    const fallbackStart = Date.now();
     const fallback = await callModelWithRetries(
       baseUrl,
       fallbackModel,
@@ -274,6 +284,13 @@ async function generateStructuredJson(
       body,
       options,
     );
+    logInfo("gemini.inference", {
+      model: fallbackModel,
+      ok: fallback.ok,
+      status: fallback.ok ? 200 : fallback.status,
+      duration_ms: Date.now() - fallbackStart,
+      fallback: true,
+    });
     if (fallback.ok) return fallback.data;
   }
 

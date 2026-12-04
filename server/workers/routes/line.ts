@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { getAuthenticatedUser, type AuthenticatedUser } from "../lib/auth";
 import { getMemberRole, isValidFridgeId } from "../lib/fridges";
 import { enqueueFridgeLineTest } from "../lib/line";
+import { logError } from "../lib/logger";
 import {
   createPairingCode,
   lineFriendUrl,
@@ -40,6 +41,15 @@ lineRoutes.onError((error, c) => {
       },
       error.status,
     );
+  logError("worker.unhandled_error", {
+    request_id:
+      c.req.header("cf-ray")?.trim() ||
+      c.req.header("x-request-id")?.trim() ||
+      undefined,
+    method: c.req.method,
+    path: c.req.path,
+    error,
+  });
   return c.json(
     { error: "INTERNAL_ERROR", message: "The request could not be completed." },
     500,
