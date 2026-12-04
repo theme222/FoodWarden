@@ -1,4 +1,4 @@
-import { Camera, Image as ImageIcon, PencilLine, Sparkles } from "lucide-react";
+import { Camera, PencilLine, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import { StatusAlert } from "@/components/status-alert";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { PhotoPickerButtons } from "./AddFoodFields";
 
 export function AddFoodCaptureStep({
   fridgeId,
@@ -72,38 +73,13 @@ export function AddFoodCaptureStep({
         )}
 
         <div className="flex flex-wrap items-center justify-center gap-2.5">
-          {([true, false] as const).map((camera) => (
-            <label
-              key={String(camera)}
-              className={cn(
-                buttonVariants({
-                  variant: photo ? "outline" : camera ? "primary" : "outline",
-                  size: photo ? "sm" : "lg",
-                }),
-                "min-h-11 cursor-pointer",
-                busy && "pointer-events-none opacity-50",
-              )}
-            >
-              {camera ? (
-                <Camera size={17} aria-hidden="true" />
-              ) : (
-                <ImageIcon size={17} aria-hidden="true" />
-              )}
-              {camera ? t.takePhoto : t.pickPhoto}
-              <input
-                type="file"
-                accept="image/*"
-                capture={camera ? "environment" : undefined}
-                disabled={busy}
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  onSelectPhoto(file);
-                }}
-              />
-            </label>
-          ))}
+          <PhotoPickerButtons
+            language={language}
+            disabled={busy}
+            hasPhoto={Boolean(photo)}
+            cameraFirst
+            onSelect={onSelectPhoto}
+          />
           {photo && (
             <Button
               type="button"

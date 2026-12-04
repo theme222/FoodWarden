@@ -1,4 +1,4 @@
-import { afterEach, test, expect } from "bun:test";
+import { afterEach, test, expect, spyOn } from "bun:test";
 import {
   cleanup,
   render,
@@ -825,4 +825,86 @@ test("PageErrorBoundary recovers when resetKey changes without remounting", asyn
   } finally {
     console.error = originalError;
   }
+});
+
+test("AddFood photo picker buttons reset input value before opening, survive cancels, and ignore stale async prepares", async () => {
+  const { AddFood } = await import("@/features/inventory/AddFood");
+  let resolveSlow!: (value: string) => void;
+  let calls = 0;
+
+  const { container } = render(
+    <MemoryRouter>
+      <AddFood
+        fridgeId="kitchen-photo-test"
+        language="en"
+        onAdded={() => {}}
+        preparePhoto={() => {
+          calls++;
+          if (calls === 1) {
+            return new Promise<string>((resolve) => {
+              resolveSlow = resolve;
+            });
+          }
+          return Promise.resolve("ZmFrZS1zZWNvbmQ=");
+        }}
+      />
+    </MemoryRouter>,
+  );
+
+  const inputs = [
+    ...container.querySelectorAll('input[type="file"]'),
+  ] as HTMLInputElement[];
+  expect(inputs).toHaveLength(2);
+  const cameraInput = inputs.find((el) => el.hasAttribute("capture"))!;
+  const galleryInput = inputs.find((el) => !el.hasAttribute("capture"))!;
+
+  const cameraClick = spyOn(cameraInput, "click").mockImplementation(() => {});
+  const galleryClick = spyOn(galleryInput, "click").mockImplementation(
+    () => {},
+  );
+  const user = userEvent.setup({ document });
+
+  try {
+    Object.defineProperty(cameraInput, "value", {
+      value: "C:\\fakepath\\old.jpg",
+      writable: true,
+      configurable: true,
+    });
+    await user.click(screen.getByRole("button", { name: "Take photo" }));
+    expect(cameraClick).toHaveBeenCalledTimes(1);
+    expect(cameraInput.value).toBe("");
+
+    // Simulate user canceling the camera/gallery and immediately tapping again.
+    await user.click(screen.getByRole("button", { name: "Choose photo" }));
+    await user.click(screen.getByRole("button", { name: "Take photo" }));
+    expect(galleryClick).toHaveBeenCalledTimes(1);
+    expect(cameraClick).toHaveBeenCalledTimes(2);
+  } finally {
+    cameraClick.mockRestore();
+    galleryClick.mockRestore();
+  }
+
+  // First slow photo starts, then user picks a second photo before the first resolves.
+  const firstFile = new File([new Uint8Array([1, 2])], "first.jpg", {
+    type: "image/jpeg",
+  });
+  const secondFile = new File([new Uint8Array([3, 4])], "second.jpg", {
+    type: "image/jpeg",
+  });
+  fireEvent.change(cameraInput, { target: { files: [firstFile] } });
+  fireEvent.change(galleryInput, { target: { files: [secondFile] } });
+
+  await waitFor(() =>
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      "data:image/jpeg;base64,ZmFrZS1zZWNvbmQ=",
+    ),
+  );
+
+  // Resolving the stale first promise must not overwrite the newer photo.
+  await act(async () => {
+    resolveSlow("ZmFrZS1zdGFsZQ==");
+  });
+  expect(container.querySelector("img")?.getAttribute("src")).toBe(
+    "data:image/jpeg;base64,ZmFrZS1zZWNvbmQ=",
+  );
 });

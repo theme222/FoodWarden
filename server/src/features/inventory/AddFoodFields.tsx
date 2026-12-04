@@ -1,7 +1,6 @@
 import { Camera, Image as ImageIcon } from "lucide-react";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -12,7 +11,95 @@ import {
 } from "@/components/ui/select";
 import { categories, categoryLabel, words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
-import { cn } from "@/lib/utils";
+
+export function PhotoPickerButtons({
+  language,
+  disabled,
+  compact = false,
+  hasPhoto = false,
+  cameraFirst = false,
+  onSelect,
+}: {
+  language: Language;
+  disabled?: boolean;
+  compact?: boolean;
+  hasPhoto?: boolean;
+  cameraFirst?: boolean;
+  onSelect: (file: File | undefined) => void;
+}) {
+  const t = words[language];
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const size = compact || hasPhoto ? "sm" : "lg";
+
+  function openPicker(input: HTMLInputElement | null) {
+    if (disabled || !input) return;
+    // Clear before opening so Cancel or picking the same image always triggers onChange cleanly on mobile.
+    input.value = "";
+    input.click();
+  }
+
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    onSelect(file);
+  }
+
+  const order = cameraFirst
+    ? ([true, false] as const)
+    : ([false, true] as const);
+
+  return (
+    <>
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        disabled={disabled}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        disabled={disabled}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="hidden"
+        onChange={handleFileChange}
+      />
+      {order.map((camera) => {
+        const primary = !compact && !hasPhoto && camera;
+        return (
+          <Button
+            key={String(camera)}
+            type="button"
+            variant={primary ? "primary" : "outline"}
+            size={size}
+            className="min-h-11"
+            disabled={disabled}
+            onClick={() =>
+              openPicker(
+                camera ? cameraInputRef.current : galleryInputRef.current,
+              )
+            }
+          >
+            {camera ? (
+              <Camera size={compact ? 16 : 17} aria-hidden="true" />
+            ) : (
+              <ImageIcon size={compact ? 16 : 17} aria-hidden="true" />
+            )}
+            {camera ? t.takePhoto : t.pickPhoto}
+          </Button>
+        );
+      })}
+    </>
+  );
+}
 
 export function AddFoodCategoryField({
   category,
@@ -89,35 +176,13 @@ export function AddFoodPhotoField({
         />
       )}
       <div className="flex flex-wrap items-center justify-center gap-2">
-        {([false, true] as const).map((camera) => (
-          <label
-            key={String(camera)}
-            className={cn(
-              buttonVariants({ variant: "outline", size: "sm" }),
-              "min-h-11 cursor-pointer",
-              photoBusy && "pointer-events-none opacity-50",
-            )}
-          >
-            {camera ? (
-              <Camera size={16} aria-hidden="true" />
-            ) : (
-              <ImageIcon size={16} aria-hidden="true" />
-            )}
-            {camera ? t.takePhoto : t.pickPhoto}
-            <input
-              type="file"
-              accept="image/*"
-              capture={camera ? "environment" : undefined}
-              disabled={photoBusy}
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                onSelect(file);
-              }}
-            />
-          </label>
-        ))}
+        <PhotoPickerButtons
+          language={language}
+          disabled={photoBusy}
+          compact
+          hasPhoto={Boolean(photo)}
+          onSelect={onSelect}
+        />
         {photo && (
           <Button
             type="button"

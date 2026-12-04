@@ -1,5 +1,5 @@
 import { Camera } from "lucide-react";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { StatusAlert } from "@/components/status-alert";
@@ -24,6 +24,44 @@ interface AiDraftMeta {
   storageEn: string;
 }
 
+interface StoredAddDraft {
+  step: "capture" | "review";
+  name: string;
+  expiry: string;
+  category: string;
+}
+
+function addDraftKey(fridgeId: string): string {
+  return `foodwarden_add_draft:${fridgeId}`;
+}
+
+function readStoredAddDraft(fridgeId: string): StoredAddDraft | null {
+  try {
+    const raw = sessionStorage.getItem(addDraftKey(fridgeId));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+      return null;
+    const record = parsed as Record<string, unknown>;
+    return {
+      step: record.step === "review" ? "review" : "capture",
+      name: typeof record.name === "string" ? record.name : "",
+      expiry:
+        typeof record.expiry === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(record.expiry)
+          ? record.expiry
+          : addDaysBangkok(7),
+      category:
+        typeof record.category === "string" &&
+        Object.hasOwn(categories, record.category)
+          ? record.category
+          : "Other",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function AddFood({
   fridgeId,
   language,
@@ -39,10 +77,17 @@ export function AddFood({
   const t = words[language];
   const navigate = useNavigate();
   const formId = useId();
-  const [step, setStep] = useState<"capture" | "review">("capture");
-  const [name, setName] = useState("");
-  const [expiry, setExpiry] = useState(() => addDaysBangkok(7));
-  const [category, setCategory] = useState("Other");
+  const [initialDraft] = useState(() => readStoredAddDraft(fridgeId));
+  const [step, setStep] = useState<"capture" | "review">(
+    () => initialDraft?.step ?? "capture",
+  );
+  const [name, setName] = useState(() => initialDraft?.name ?? "");
+  const [expiry, setExpiry] = useState(
+    () => initialDraft?.expiry ?? addDaysBangkok(7),
+  );
+  const [category, setCategory] = useState(
+    () => initialDraft?.category ?? "Other",
+  );
   const [photo, setPhoto] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -52,9 +97,28 @@ export function AddFood({
     "name" | "expiry" | "photo" | "save" | null
   >(null);
   const [saving, setSaving] = useState(false);
+  const photoSeq = useRef(0);
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const expiryInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try {
+      const hasDraft = Boolean(
+        name.trim() || step === "review" || category !== "Other",
+      );
+      if (hasDraft) {
+        sessionStorage.setItem(
+          addDraftKey(fridgeId),
+          JSON.stringify({ step, name, expiry, category }),
+        );
+      } else {
+        sessionStorage.removeItem(addDraftKey(fridgeId));
+      }
+    } catch {
+      /* Ignore storage failures in restricted contexts. */
+    }
+  }, [fridgeId, step, name, expiry, category]);
 
   function focusInvalidField(input: HTMLInputElement | null) {
     if (!input) return;
@@ -64,15 +128,21 @@ export function AddFood({
 
   async function selectPhoto(file: File | undefined) {
     if (!file) return;
+    const seq = ++photoSeq.current;
     setPhotoBusy(true);
     setError(null);
     setAnalyzeError(null);
     try {
-      setPhoto(await preparePhoto(file));
+      const prepared = await preparePhoto(file);
+      if (photoSeq.current !== seq) return;
+      setPhoto(prepared);
     } catch {
+      if (photoSeq.current !== seq) return;
       setError("photo");
     } finally {
-      setPhotoBusy(false);
+      if (photoSeq.current === seq) {
+        setPhotoBusy(false);
+      }
     }
   }
 
@@ -235,6 +305,11 @@ export function AddFood({
         body: JSON.stringify({ item_id: itemId, ...payload }),
       });
       if (!response.ok) throw new Error("Save failed");
+      try {
+        sessionStorage.removeItem(addDraftKey(fridgeId));
+      } catch {
+        /* Ignore storage errors. */
+      }
       onAdded();
       toast.success(t.saved);
       void navigate("/fridges/" + encodeURIComponent(fridgeId), {
@@ -258,9 +333,12 @@ export function AddFood({
         analyzeError={analyzeError}
         onSelectPhoto={(file) => void selectPhoto(file)}
         onClearPhoto={() => {
+          photoSeq.current++;
+          setPhotoBusy(false);
           setPhoto(null);
           setAiDraft(null);
           setAnalyzeError(null);
+          setError(null);
         }}
         onAnalyze={() => void analyzeWithAi()}
         onSkipToManual={() => {
@@ -436,8 +514,11 @@ export function AddFood({
             language={language}
             onSelect={(file) => void selectPhoto(file)}
             onClear={() => {
+              photoSeq.current++;
+              setPhotoBusy(false);
               setPhoto(null);
               setAiDraft(null);
+              setError((prev) => (prev === "photo" ? null : prev));
             }}
           />
         </fieldset>
