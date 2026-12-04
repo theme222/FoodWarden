@@ -133,7 +133,7 @@ function GeminiKeyAccordionItem({
     busy,
     geminiKeyInput,
     setGeminiKeyInput,
-    saveGeneral,
+    saveGeminiKey,
     clearGeminiKey,
     language,
   } = view;
@@ -182,7 +182,7 @@ function GeminiKeyAccordionItem({
       {expanded && (
         <form
           className="flex flex-col gap-3 px-2 pt-1 pb-3"
-          onSubmit={(event) => void saveGeneral(event)}
+          onSubmit={(event) => void saveGeminiKey(event)}
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={inputId}>{t.geminiKey}</Label>
@@ -198,7 +198,12 @@ function GeminiKeyAccordionItem({
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" disabled={busy} type="submit">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy || !geminiKeyInput.trim()}
+              type="submit"
+            >
               {busy ? t.saving : t.save}
             </Button>
             {settings.hasGeminiApiKey && (

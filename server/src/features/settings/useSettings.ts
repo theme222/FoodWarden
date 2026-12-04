@@ -10,9 +10,11 @@ import {
   apiErrorMessage,
   getJson,
   isAccessError,
+  isMembershipAccessError,
   readApiError,
   swrOptions,
 } from "@/lib/api";
+import { copyTextSafe } from "@/lib/browser";
 import { readFridgeSettings } from "@/lib/parsers";
 import type { FridgeSettings, Language, MemberRole } from "@/lib/types";
 
@@ -45,6 +47,10 @@ export function useSettings({
   const loadSettings = async () => {
     await state.mutate();
   };
+  const fetchFreshSettings = async () => {
+    const fresh = await getJson(`${baseUrl}/settings`, readFridgeSettings);
+    await state.mutate(fresh, { revalidate: false });
+  };
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,34 +64,58 @@ export function useSettings({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<MemberRole>("member");
 
-  async function saveGeneral(event: FormEvent<HTMLFormElement>) {
+  async function saveFridgeName(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !settings) return;
+    const trimmed = name.trim();
+    if (busy || !settings || !trimmed) return;
     setBusy(true);
     setNotice(null);
     setError(null);
 
     try {
-      const payload: Record<string, string | null> = {
-        name: name.trim(),
-      };
-      if (geminiKeyInput.trim()) {
-        payload.gemini_api_key = geminiKeyInput.trim();
-      }
       const res = await fetch(`${baseUrl}/settings`, {
         method: "PUT",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ name: trimmed }),
       });
       if (!res.ok) throw await readApiError(res);
       const updated = readFridgeSettings(await res.json());
       setSettings(updated);
-      setName(updated.name);
-      setGeminiKeyInput("");
+      setName(null);
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
       onFridgesChanged();
+    } catch (err) {
+      const message = apiErrorMessage(err, language);
+      setError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveGeminiKey(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = geminiKeyInput.trim();
+    if (busy || !settings || !trimmed) return;
+    setBusy(true);
+    setNotice(null);
+    setError(null);
+
+    try {
+      const res = await fetch(`${baseUrl}/settings`, {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gemini_api_key: trimmed }),
+      });
+      if (!res.ok) throw await readApiError(res);
+      const updated = readFridgeSettings(await res.json());
+      setSettings(updated);
+      setGeminiKeyInput("");
+      setNotice(t.settingsSaved);
+      toast.success(t.settingsSaved);
     } catch (err) {
       const message = apiErrorMessage(err, language);
       setError(message);
@@ -149,12 +179,12 @@ export function useSettings({
 
   async function copyToken() {
     if (!settings) return;
-    try {
-      await navigator.clipboard.writeText(settings.gatewayToken);
+    const ok = await copyTextSafe(settings.gatewayToken);
+    if (ok) {
       setCopied(true);
       toast.success(t.copied);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       setShowToken(true);
       toast.error(t.actionFailed);
     }
@@ -178,7 +208,7 @@ export function useSettings({
       });
       if (!res.ok) throw await readApiError(res);
       setInviteEmail("");
-      await loadSettings();
+      await fetchFreshSettings();
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
     } catch (err) {
@@ -203,12 +233,20 @@ export function useSettings({
         body: JSON.stringify({ email, role }),
       });
       if (!res.ok) throw await readApiError(res);
-      onFridgesChanged();
       try {
-        await loadSettings();
+        await fetchFreshSettings();
       } catch (refreshError) {
-        if (!isAccessError(refreshError)) throw refreshError;
+        if (isMembershipAccessError(refreshError)) {
+          toast.success(t.settingsSaved);
+          onFridgesChanged();
+          void navigate(`/fridges/${encodeURIComponent(fridgeId)}`, {
+            replace: true,
+          });
+          return;
+        }
+        throw refreshError;
       }
+      onFridgesChanged();
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
     } catch (err) {
@@ -235,7 +273,17 @@ export function useSettings({
         },
       );
       if (!res.ok) throw await readApiError(res);
-      await loadSettings();
+      try {
+        await fetchFreshSettings();
+      } catch (refreshError) {
+        if (isMembershipAccessError(refreshError)) {
+          toast.success(t.settingsSaved);
+          onFridgesChanged();
+          void navigate("/fridges", { replace: true });
+          return;
+        }
+        throw refreshError;
+      }
       setNotice(t.settingsSaved);
       toast.success(t.settingsSaved);
     } catch (err) {
@@ -289,7 +337,8 @@ export function useSettings({
     setInviteEmail,
     inviteRole,
     setInviteRole,
-    saveGeneral,
+    saveFridgeName,
+    saveGeminiKey,
     clearGeminiKey,
     copyToken,
     rotateToken,

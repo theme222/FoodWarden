@@ -93,7 +93,9 @@ function DeviceHealthBar({
         className="shrink-0 text-muted-foreground"
         aria-hidden="true"
       />
-      <span className="min-w-0 flex-1 truncate">{text}</span>
+      <span className="min-w-0 flex-1 py-0.5 leading-normal break-words">
+        {text}
+      </span>
       <ChevronRight
         size={16}
         className="shrink-0 text-muted-foreground"

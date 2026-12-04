@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { copyTextSafe } from "@/lib/browser";
 import { cn } from "@/lib/utils";
 import type { MemberRole } from "@/lib/types";
 import type { SettingsView } from "./useSettings";
@@ -97,27 +98,25 @@ export function MemberSettings({ view }: { view: SettingsView }) {
           variant="outline"
           size="sm"
           className="shrink-0"
-          onClick={() =>
-            void navigator.clipboard
-              .writeText(
-                new URL(
-                  "/fridges/" + encodeURIComponent(fridgeId),
-                  window.location.origin,
-                ).href,
-              )
-              .then(() =>
+          onClick={() => {
+            const familyUrl = new URL(
+              "/fridges/" + encodeURIComponent(fridgeId),
+              window.location.origin,
+            ).href;
+            void copyTextSafe(familyUrl).then((ok) => {
+              if (ok) {
                 toast.success(
                   language === "th" ? "คัดลอกลิงก์แล้ว" : "Link copied",
-                ),
-              )
-              .catch(() =>
+                );
+              } else {
                 toast.error(
                   language === "th"
-                    ? "คัดลอกไม่ได้ กรุณาคัดลอกจากแถบที่อยู่"
-                    : "Copy the link from your address bar",
-                ),
-              )
-          }
+                    ? `คัดลอกไม่ได้ ส่งลิงก์นี้ให้ครอบครัว: ${familyUrl}`
+                    : `Share this link: ${familyUrl}`,
+                );
+              }
+            });
+          }}
         >
           <Copy size={15} aria-hidden="true" />
           {language === "th" ? "คัดลอกลิงก์ให้ครอบครัว" : "Copy family link"}

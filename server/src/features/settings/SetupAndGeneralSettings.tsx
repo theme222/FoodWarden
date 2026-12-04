@@ -93,7 +93,7 @@ export function FamilySetupGuide({ view }: { view: SettingsView }) {
 }
 
 export function GeneralSettings({ view }: { view: SettingsView }) {
-  const { t, busy, name, setName, saveGeneral } = view;
+  const { t, busy, name, setName, saveFridgeName } = view;
   const th = view.language === "th";
   const inputId = useId();
   return (
@@ -106,7 +106,7 @@ export function GeneralSettings({ view }: { view: SettingsView }) {
       </h2>
       <form
         className="flex flex-col gap-3 sm:flex-row sm:items-end"
-        onSubmit={(event) => void saveGeneral(event)}
+        onSubmit={(event) => void saveFridgeName(event)}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <Label htmlFor={inputId}>{t.fridgeName}</Label>

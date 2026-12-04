@@ -39,19 +39,23 @@ export function useLineConnection({
   const [error, setError] = useState<string | null>(null);
   const confirm = useConfirm();
   const data = status.data;
-  const seconds = code
-    ? Math.max(0, code.expires_at_s - Math.floor(clock / 1000))
+  const visibleCode = data?.linked ? null : code;
+  const seconds = visibleCode
+    ? Math.max(0, visibleCode.expires_at_s - Math.floor(clock / 1000))
     : 0;
+  const isCodeActive = Boolean(visibleCode && seconds > 0);
 
   useEffect(() => {
     if (data?.linked) {
       writeStoredPairing(url, null);
-      return;
     }
-    if (!code) return;
+  }, [data?.linked, url]);
+
+  useEffect(() => {
+    if (!isCodeActive) return;
     const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [code, data?.linked, url]);
+  }, [isCodeActive]);
 
   async function action(kind: "pair" | "test" | "disconnect") {
     if (busy) return;
@@ -127,7 +131,7 @@ export function useLineConnection({
     fridgeId,
     fridgeName,
     manage,
-    code,
+    code: visibleCode,
     seconds,
     busy,
     error,

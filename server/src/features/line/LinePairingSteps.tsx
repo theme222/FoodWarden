@@ -4,12 +4,33 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
+import { copyTextSafe } from "@/lib/browser";
 import { cn } from "@/lib/utils";
 import type { LineView } from "./useLineConnection";
+
+export function safeFriendUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith("//")) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol === "https:" ||
+      parsed.protocol === "http:" ||
+      parsed.protocol === "line:"
+    ) {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 function AddLineFriend({ view }: { view: LineView }) {
   const { th, fridgeId, data } = view;
   if (!data) return null;
+  const friendUrl = safeFriendUrl(data.friend_url);
   return (
     <div className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 p-4">
       <div className="flex flex-col gap-1.5">
@@ -26,11 +47,11 @@ function AddLineFriend({ view }: { view: LineView }) {
               : "Add the FoodWarden bot for private notifications."}
         </p>
       </div>
-      {data.friend_url ? (
+      {friendUrl ? (
         <div className="flex flex-wrap items-center gap-3">
           <div className="rounded-lg border border-border bg-white p-1.5 shadow-2xs">
             <QRCodeSVG
-              value={data.friend_url}
+              value={friendUrl}
               size={104}
               marginSize={2}
               className="block h-auto max-w-full"
@@ -42,9 +63,9 @@ function AddLineFriend({ view }: { view: LineView }) {
           <a
             className={cn(
               buttonVariants({ variant: "outline", size: "sm" }),
-              "min-h-11 sm:min-h-9",
+              "min-h-11",
             )}
-            href={data.friend_url}
+            href={friendUrl}
             target="_blank"
             rel="noreferrer"
           >
@@ -86,7 +107,19 @@ function CreatePairingCode({ view }: { view: LineView }) {
 function PairingCode({ view }: { view: LineView }) {
   const { th, code, seconds } = view;
   const [copied, setCopied] = useState(false);
-  if (!code || seconds <= 0) return <CreatePairingCode view={view} />;
+  if (!code) return <CreatePairingCode view={view} />;
+  if (seconds <= 0) {
+    return (
+      <div className="flex flex-col gap-2">
+        <p className="m-0 text-xs text-muted-foreground">
+          {th
+            ? "รหัสเชื่อมต่อหมดอายุแล้ว กรุณาสร้างรหัสใหม่"
+            : "Connection code expired. Create a new code."}
+        </p>
+        <CreatePairingCode view={view} />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -97,22 +130,21 @@ function PairingCode({ view }: { view: LineView }) {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() =>
-            void navigator.clipboard
-              .writeText(code.code)
-              .then(() => {
+          onClick={() => {
+            void copyTextSafe(code.code).then((ok) => {
+              if (ok) {
                 setCopied(true);
                 window.setTimeout(() => setCopied(false), 2000);
                 toast.success(th ? "คัดลอกรหัสแล้ว" : "Code copied");
-              })
-              .catch(() =>
+              } else {
                 toast.error(
                   th
                     ? "คัดลอกไม่ได้ กรุณาเลือกรหัสเพื่อคัดลอกเอง"
                     : "Select the code to copy it manually",
-                ),
-              )
-          }
+                );
+              }
+            });
+          }}
         >
           {copied ? (
             <Check size={16} aria-hidden="true" />

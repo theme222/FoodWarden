@@ -3,6 +3,7 @@ import { mergeBuckets } from "@/features/devices/uptime-helpers";
 import { foodGroups } from "@/features/inventory/fefo";
 import { isValidIsoDate } from "@/features/inventory/food-helpers";
 import { buildFavoriteShelves } from "@/features/inventory/inventory-selectors";
+import { safeFriendUrl } from "@/features/line/LinePairingSteps";
 import { words } from "@/i18n/words";
 import {
   apiErrorMessage,
@@ -441,4 +442,23 @@ test("buildFavoriteShelves obeys active filter, category, and sort", () => {
   expect(expiredDairy[0]!.category).toBe("Dairy");
   expect(expiredDairy[0]!.entries).toHaveLength(1);
   expect(expiredDairy[0]!.entries[0]!.food?.id).toBe("1");
+});
+
+test("safeFriendUrl permits only http, https, and line protocols", () => {
+  expect(safeFriendUrl("https://line.me/R/ti/p/@fw")).toBe(
+    "https://line.me/R/ti/p/@fw",
+  );
+  expect(safeFriendUrl("http://example.com/bot")).toBe(
+    "http://example.com/bot",
+  );
+  expect(safeFriendUrl("line://ti/p/@fw")).toBe("line://ti/p/@fw");
+  expect(safeFriendUrl("  https://line.me/R/ti/p/@fw  ")).toBe(
+    "https://line.me/R/ti/p/@fw",
+  );
+  expect(safeFriendUrl("javascript:alert(1)")).toBeNull();
+  expect(safeFriendUrl("data:text/html,<script>1</script>")).toBeNull();
+  expect(safeFriendUrl("//evil.example/phish")).toBeNull();
+  expect(safeFriendUrl("")).toBeNull();
+  expect(safeFriendUrl("   ")).toBeNull();
+  expect(safeFriendUrl("not a url")).toBeNull();
 });

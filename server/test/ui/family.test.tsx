@@ -1516,3 +1516,148 @@ test("ReadingTable Escape cancels edit, Older clears pending draft without blur 
     ).toContain("7.7"),
   );
 });
+
+test("Settings separates fridge name and Gemini key saves and handles self-demote and self-remove cleanly", async () => {
+  const {
+    MemoryRouter: Router,
+    Route,
+    Routes,
+  } = await import("react-router-dom");
+  const { Settings } = await import("@/features/settings/Settings");
+  const putPayloads: Array<Record<string, unknown>> = [];
+  let revokingSelf = false;
+  let currentName = "Kitchen";
+
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body = init?.body
+        ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+        : undefined;
+      if (url.endsWith("/line")) {
+        return json({ linked: false, ready: true, friend_url: null });
+      }
+      if (method === "PUT" && url.endsWith("/settings")) {
+        putPayloads.push(body ?? {});
+        if (typeof body?.name === "string") currentName = body.name;
+        return json({
+          id: "kitchen",
+          name: currentName,
+          has_gemini_api_key: Boolean(body?.gemini_api_key),
+          line_target_id: null,
+          gateway_token: "tok_test",
+          nodes: [],
+          members: [
+            { email: "owner1@example.com", role: "owner", added_at_s: 1 },
+            { email: "owner2@example.com", role: "owner", added_at_s: 1 },
+          ],
+        });
+      }
+      if (method === "POST" && url.endsWith("/members")) {
+        revokingSelf = true;
+        return json({ ok: true }, 201);
+      }
+      if (method === "DELETE" && url.includes("/members/")) {
+        revokingSelf = true;
+        return json({ ok: true });
+      }
+      if (url.endsWith("/settings") && revokingSelf) {
+        return json(
+          { error: "FORBIDDEN", message: "Owner role required." },
+          403,
+        );
+      }
+      return json({
+        id: "kitchen",
+        name: currentName,
+        has_gemini_api_key: false,
+        line_target_id: null,
+        gateway_token: "tok_test",
+        nodes: [],
+        members: [
+          { email: "owner1@example.com", role: "owner", added_at_s: 1 },
+          { email: "owner2@example.com", role: "owner", added_at_s: 1 },
+        ],
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const user = userEvent.setup({ document });
+  const renderSettingsRoute = (onFridgesChanged = () => {}) =>
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <ConfirmationProvider language="en">
+          <Router initialEntries={["/fridges/kitchen/settings"]}>
+            <Routes>
+              <Route
+                path="/fridges/:fridgeId/settings"
+                element={
+                  <Settings
+                    fridgeId="kitchen"
+                    language="en"
+                    onFridgesChanged={onFridgesChanged}
+                  />
+                }
+              />
+              <Route
+                path="/fridges/:fridgeId"
+                element={<div>Fridge dashboard route</div>}
+              />
+              <Route path="/fridges" element={<div>Fridge hub route</div>} />
+            </Routes>
+          </Router>
+        </ConfirmationProvider>
+      </SWRConfig>,
+    );
+
+  // 1) Split form saves: pending Gemini key must NOT piggyback on Fridge name save, and vice versa.
+  const firstRender = renderSettingsRoute();
+  const nameInput = await screen.findByLabelText("Fridge name");
+  await user.click(screen.getByRole("button", { name: /Gemini API Key/i }));
+  const geminiInput = await screen.findByLabelText("Gemini API Key");
+  await user.type(geminiInput, "AIzaDraftSecret");
+
+  await user.clear(nameInput);
+  await user.type(nameInput, "Upstairs");
+  const saveButtons = screen.getAllByRole("button", { name: "Save" });
+  await user.click(saveButtons[0]!);
+  await waitFor(() => expect(putPayloads).toHaveLength(1));
+  expect(putPayloads[0]).toEqual({ name: "Upstairs" });
+
+  await user.click(screen.getAllByRole("button", { name: "Save" })[1]!);
+  await waitFor(() => expect(putPayloads).toHaveLength(2));
+  expect(putPayloads[1]).toEqual({ gemini_api_key: "AIzaDraftSecret" });
+
+  // 2) Self-demote navigates back to fridge dashboard without showing an error alert.
+  let fridgesChanged = 0;
+  firstRender.unmount();
+  revokingSelf = false;
+  renderSettingsRoute(() => {
+    fridgesChanged++;
+  });
+  const roleTrigger = await screen.findByRole("combobox", {
+    name: "Role for owner1@example.com",
+  });
+  await user.click(roleTrigger);
+  await user.click(await screen.findByRole("option", { name: "Member" }));
+  expect(await screen.findByText("Fridge dashboard route")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(fridgesChanged).toBeGreaterThanOrEqual(1);
+
+  // 3) Self-remove navigates cleanly to fridge hub without showing an error alert.
+  cleanup();
+  revokingSelf = false;
+  renderSettingsRoute();
+  const removeButtons = await screen.findAllByRole("button", {
+    name: "Remove",
+  });
+  await user.click(removeButtons[0]!);
+  const confirmDialog = await screen.findByRole("alertdialog");
+  await user.click(
+    within(confirmDialog).getByRole("button", { name: "Remove" }),
+  );
+  expect(await screen.findByText("Fridge hub route")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});

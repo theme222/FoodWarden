@@ -113,7 +113,7 @@ export function FridgeHub({
                 <Card variant="interactive" size="sm">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <h2 className="truncate text-lg leading-snug font-bold text-foreground">
+                      <h2 className="line-clamp-2 py-0.5 text-lg leading-relaxed font-bold break-words text-foreground">
                         {fridge.name}
                       </h2>
                       <p className="flex min-h-5 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
@@ -218,7 +218,12 @@ export function FridgeHub({
         </div>
       )}
 
-      <Dialog open={openCreate} onOpenChange={setOpenCreate}>
+      <Dialog
+        open={openCreate}
+        onOpenChange={(nextOpen) => {
+          if (!creating) setOpenCreate(nextOpen);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t.createFridge}</DialogTitle>
@@ -243,6 +248,7 @@ export function FridgeHub({
               <Button
                 type="button"
                 variant="outline"
+                disabled={creating}
                 onClick={() => setOpenCreate(false)}
               >
                 {t.cancel}
