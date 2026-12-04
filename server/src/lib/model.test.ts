@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { foodGroups } from "@/features/inventory/fefo";
+import { mergeBuckets } from "@/features/devices/uptime-helpers";
 import { words } from "@/i18n/words";
 import { apiErrorMessage, ApiRequestError, readApiError } from "./api";
 import { expiryLabel } from "./format";
@@ -253,4 +254,16 @@ test("readApiError and apiErrorMessage map allowlisted error codes safely withou
   );
   expect(apiErrorMessage(unknownCode, "en")).toBe(words.en.actionFailed);
   expect(apiErrorMessage(unknownCode, "en")).not.toContain("raw backend text");
+});
+
+test("mergeBuckets groups 72 uptime buckets into 24 compact mobile bars cleanly", () => {
+  const buckets = Array.from({ length: 72 }, (_, idx) => ({
+    online: idx % 3 === 0 ? 1200 : 600,
+    offline: idx % 3 === 1 ? 600 : 0,
+    unknown: idx % 3 === 2 ? 600 : 0,
+  }));
+  const grouped = mergeBuckets(buckets, 3);
+  expect(grouped).toHaveLength(24);
+  expect(grouped[0]).toEqual({ online: 2400, offline: 600, unknown: 600 });
+  expect(mergeBuckets(buckets, 1)).toBe(buckets);
 });

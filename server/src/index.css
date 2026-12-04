@@ -309,3 +309,7 @@
 @utility transition-width {
   transition-property: width;
 }
+
+@utility touch-callout-none {
+  -webkit-touch-callout: none;
+}

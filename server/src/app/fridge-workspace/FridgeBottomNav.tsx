@@ -1,5 +1,5 @@
-import { useRef, useState, type PointerEvent } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import type { WorkspaceNavItem } from "./nav-items";
 
@@ -11,6 +11,8 @@ export function FridgeBottomNav({
   navItems: WorkspaceNavItem[];
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const suppressClick = useRef(false);
   const gesture = useRef<{
     pointerId: number;
     x: number;
@@ -29,6 +31,7 @@ export function FridgeBottomNav({
   }
 
   function startGesture(event: PointerEvent<HTMLElement>) {
+    suppressClick.current = false;
     if (
       !event.isPrimary ||
       event.button !== 0 ||
@@ -71,17 +74,31 @@ export function FridgeBottomNav({
 
   function finishGesture(event: PointerEvent<HTMLElement>) {
     if (gesture.current?.pointerId !== event.pointerId) return;
-    const destination = gesture.current.dragging ? targetAt(event) : undefined;
+    const wasDragging = gesture.current.dragging;
+    const destination = wasDragging ? targetAt(event) : undefined;
     clearGesture(event);
-    if (destination) void navigate(destination);
+    if (wasDragging) {
+      suppressClick.current = true;
+      if (destination && destination !== location.pathname) {
+        void navigate(destination);
+      }
+    }
+  }
+
+  function handleClickCapture(event: MouseEvent<HTMLElement>) {
+    if (!suppressClick.current) return;
+    suppressClick.current = false;
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   return (
     <nav
       data-slot="bottom-nav"
-      className="sticky bottom-0 z-40 -mx-4 mt-auto shrink-0 touch-pan-y border-t border-border/90 bg-card/95 pb-safe-inset backdrop-blur-sm select-none sm:-mx-6 md:hidden"
+      className="sticky bottom-0 z-40 -mx-4 mt-auto shrink-0 touch-pan-y border-t border-border/90 bg-card/95 pb-safe-inset backdrop-blur-sm select-none touch-callout-none sm:-mx-6 md:hidden"
       aria-label={fridgeName}
       data-previewing={preview !== null ? "" : undefined}
+      onClickCapture={handleClickCapture}
       onPointerDown={startGesture}
       onPointerMove={moveGesture}
       onPointerUp={finishGesture}
@@ -108,7 +125,7 @@ export function FridgeBottomNav({
                 const highlighted =
                   preview !== null ? preview === item.to : isActive;
                 return cn(
-                  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 py-1 no-underline transition-colors",
+                  "flex min-w-0 flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 py-1.5 no-underline transition-colors touch-callout-none",
                   highlighted ? "text-foreground" : "text-muted-foreground",
                 );
               }}
@@ -127,7 +144,7 @@ export function FridgeBottomNav({
                     >
                       <Icon size={20} />
                     </span>
-                    <span className="block max-w-full truncate text-xs leading-snug font-semibold">
+                    <span className="block max-w-full truncate text-xs leading-normal font-semibold">
                       {item.label}
                     </span>
                   </>

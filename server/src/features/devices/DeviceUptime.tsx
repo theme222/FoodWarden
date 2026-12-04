@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import useSWR from "swr";
 import { StatusAlert } from "@/components/status-alert";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   classifyBucket,
   formatDuration,
   formatUptimePercent,
+  mergeBuckets,
   nodeTitle,
   readUptime,
   summarizeOverallStatus,
@@ -84,6 +85,38 @@ const PERCENT_FORMATTERS: Record<Language, Intl.NumberFormat> = {
   }),
 };
 
+const COMPACT_QUERY = "(max-width: 639px)";
+
+function subscribeCompactMobile(callback: () => void) {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return () => {};
+  }
+  const mq = window.matchMedia(COMPACT_QUERY);
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getCompactMobileSnapshot() {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return false;
+  }
+  return window.matchMedia(COMPACT_QUERY).matches;
+}
+
+function useCompactMobile() {
+  return useSyncExternalStore(
+    subscribeCompactMobile,
+    getCompactMobileSnapshot,
+    () => false,
+  );
+}
+
 export function DeviceUptime({
   fridgeId,
   language,
@@ -94,6 +127,8 @@ export function DeviceUptime({
   const th = language === "th";
   const [range, setRange] = useState<"24h" | "72h">("24h");
   const [activeSlot, setActiveSlot] = useState<ActiveSlot>(null);
+  const compactMobile = useCompactMobile();
+  const cardRef = useRef<HTMLDivElement>(null);
   const state = useSWR(
     `/api/fridges/${encodeURIComponent(fridgeId)}/uptime?range=${range}`,
     (url: string) => getJson(url, readUptime),
@@ -105,6 +140,22 @@ export function DeviceUptime({
     },
   );
   const report = isAccessError(state.error) ? undefined : state.data;
+
+  useEffect(() => {
+    if (!activeSlot) return;
+    function handleOutsidePointer(event: PointerEvent) {
+      if (
+        cardRef.current &&
+        event.target instanceof Node &&
+        !cardRef.current.contains(event.target)
+      ) {
+        setActiveSlot(null);
+      }
+    }
+    document.addEventListener("pointerdown", handleOutsidePointer);
+    return () =>
+      document.removeEventListener("pointerdown", handleOutsidePointer);
+  }, [activeSlot]);
 
   const statusText: Record<BucketStatus, string> = {
     operational: th ? "ปกติ" : "Operational",
@@ -126,7 +177,7 @@ export function DeviceUptime({
   };
 
   return (
-    <Card size="sm" aria-labelledby="device-uptime-title">
+    <Card ref={cardRef} size="sm" aria-labelledby="device-uptime-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="device-uptime-title"
@@ -219,6 +270,12 @@ export function DeviceUptime({
 
           <ul className="m-0 grid list-none gap-4 p-0">
             {report.nodes.map(({ id, buckets }) => {
+              const groupSize =
+                compactMobile && buckets.length > 24 && buckets.length % 3 === 0
+                  ? 3
+                  : 1;
+              const displayBuckets = mergeBuckets(buckets, groupSize);
+              const displayBucketS = report.bucketS * groupSize;
               const knownTotal = buckets.reduce(
                 (sum, b) => sum + b.online + b.offline,
                 0,
@@ -228,14 +285,14 @@ export function DeviceUptime({
               const inspected =
                 activeSlot?.nodeId === id ? activeSlot.index : null;
               const inspectedBucket: Bucket | null =
-                inspected !== null ? (buckets[inspected] ?? null) : null;
+                inspected !== null ? (displayBuckets[inspected] ?? null) : null;
               const inspectedStart =
                 inspected !== null
-                  ? report.startS + inspected * report.bucketS
+                  ? report.startS + inspected * displayBucketS
                   : 0;
               const inspectedEnd =
                 inspected !== null
-                  ? Math.min(report.endS, inspectedStart + report.bucketS)
+                  ? Math.min(report.endS, inspectedStart + displayBucketS)
                   : 0;
               const inspectedStatus = inspectedBucket
                 ? classifyBucket(inspectedBucket)
@@ -283,9 +340,9 @@ export function DeviceUptime({
                         <output
                           className={cn(
                             "pointer-events-none absolute bottom-full z-20 mb-2 block w-60 max-w-[calc(100vw-3rem)] rounded-lg border border-border bg-popover p-2.5 text-xs text-popover-foreground shadow-md",
-                            inspected < buckets.length / 3
+                            inspected < displayBuckets.length / 3
                               ? "left-0"
-                              : inspected > (buckets.length * 2) / 3
+                              : inspected > (displayBuckets.length * 2) / 3
                                 ? "right-0"
                                 : "left-1/2 -translate-x-1/2",
                           )}
@@ -338,14 +395,19 @@ export function DeviceUptime({
                         </output>
                       )}
 
-                    <fieldset className="m-0 flex h-9 items-stretch gap-px border-0 p-0 sm:h-10 sm:gap-0.5">
+                    <fieldset
+                      className={cn(
+                        "m-0 flex h-9 items-stretch border-0 p-0 sm:h-10 sm:gap-0.5",
+                        groupSize > 1 ? "gap-0.5" : "gap-px",
+                      )}
+                    >
                       <legend className="sr-only">
                         {`${nodeTitle(id, language)} (${id})`}
                       </legend>
-                      {buckets.map((bucket, index) => {
+                      {displayBuckets.map((bucket, index) => {
                         const status = classifyBucket(bucket);
                         const slotStart =
-                          report.startS + index * report.bucketS;
+                          report.startS + index * displayBucketS;
                         const known = bucket.online + bucket.offline;
                         const label = `${formatTime.format(slotStart * 1000)} · ${statusText[status]}${known > 0 ? ` (${formatUptimePercent(bucket.online, known, language)})` : ""}`;
                         const active = inspected === index;

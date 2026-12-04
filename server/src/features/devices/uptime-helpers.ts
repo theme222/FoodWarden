@@ -96,3 +96,21 @@ export function summarizeOverallStatus(
   if (!hasMeasuredNode) return "collecting";
   return hasInterruption ? "degraded" : "operational";
 }
+
+export function mergeBuckets(buckets: Bucket[], groupSize: number): Bucket[] {
+  if (groupSize <= 1 || buckets.length <= groupSize) return buckets;
+  const merged: Bucket[] = [];
+  for (let i = 0; i < buckets.length; i += groupSize) {
+    let online = 0;
+    let offline = 0;
+    let unknown = 0;
+    for (let j = i; j < Math.min(i + groupSize, buckets.length); j++) {
+      const bucket = buckets[j]!;
+      online += bucket.online;
+      offline += bucket.offline;
+      unknown += bucket.unknown;
+    }
+    merged.push({ online, offline, unknown });
+  }
+  return merged;
+}
