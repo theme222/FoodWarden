@@ -54,11 +54,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
           toast:
             "font-sans! rounded-lg! border-0! bg-primary! text-primary-foreground! px-5! py-2.5! shadow-md! font-medium! gap-3!",
           title: "font-sans! text-sm! font-semibold! text-primary-foreground!",
-          description: "font-sans! text-xs! text-on-dark-accent!",
+          description:
+            "font-sans! text-xs! leading-normal! text-on-dark-accent!",
           actionButton:
-            "font-sans! rounded-md! bg-lime! text-lime-foreground! min-h-10! px-4! font-bold!",
+            "font-sans! rounded-md! bg-lime! text-lime-foreground! min-h-10! max-md:min-h-11! pointer-coarse:min-h-11! px-4! font-bold!",
           cancelButton:
-            "font-sans! rounded-md! bg-white/15! text-primary-foreground! min-h-10! px-3.5!",
+            "font-sans! rounded-md! bg-white/15! text-primary-foreground! min-h-10! max-md:min-h-11! pointer-coarse:min-h-11! px-3.5!",
         },
       }}
       style={

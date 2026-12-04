@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { lineAction, useLineStatus } from "@/features/line/line-data";
 import { words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
+import { useAsyncActionLock } from "@/lib/use-async-action-lock";
 
 const copy = {
   th: {
@@ -29,6 +30,7 @@ const copy = {
     save: "บันทึกการแจ้งเตือน",
     saved: "บันทึกการแจ้งเตือนแล้ว",
     saveError: "บันทึกไม่ได้ กรุณาลองใหม่",
+    timeInvalid: "กรุณาระบุเวลา 24 ชม. ให้ครบ (เช่น 07:30)",
   },
   en: {
     notifications: "My notifications",
@@ -46,8 +48,11 @@ const copy = {
     save: "Save preferences",
     saved: "Notification preferences saved",
     saveError: "Could not save preferences",
+    timeInvalid: "Please enter a valid 24-hour time (e.g. 07:30)",
   },
 };
+
+const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 type Preferences = {
   morning_enabled: boolean;
@@ -57,44 +62,71 @@ type Preferences = {
   inst_spoil: boolean;
 };
 
+function defaultPreferences(data?: Partial<Preferences> | null): Preferences {
+  return {
+    morning_enabled: data?.morning_enabled ?? true,
+    morning_time: data?.morning_time ?? "07:30",
+    inst_obstruct: data?.inst_obstruct ?? true,
+    inst_warm: data?.inst_warm ?? true,
+    inst_spoil: data?.inst_spoil ?? true,
+  };
+}
+
 function useNotificationPreferences(language: Language) {
   const profile = useLineStatus("/api/me/line");
   const [draft, setDraft] = useState<Preferences | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [timeError, setTimeError] = useState<string | null>(null);
+  const { busy, run } = useAsyncActionLock();
   const t = copy[language];
-  const value: Preferences = draft ?? {
-    morning_enabled: profile.data?.morning_enabled ?? true,
-    morning_time: profile.data?.morning_time ?? "07:30",
-    inst_obstruct: profile.data?.inst_obstruct ?? true,
-    inst_warm: profile.data?.inst_warm ?? true,
-    inst_spoil: profile.data?.inst_spoil ?? true,
-  };
+  const value: Preferences = draft ?? defaultPreferences(profile.data);
 
   function change<K extends keyof Preferences>(key: K, next: Preferences[K]) {
-    setDraft({ ...value, [key]: next });
+    if (key === "morning_time" || (key === "morning_enabled" && !next)) {
+      setTimeError(null);
+    }
+    const normalized =
+      key === "morning_time" && typeof next === "string"
+        ? (next.slice(0, 5) as Preferences[K])
+        : next;
+    setDraft((previous) => ({
+      ...(previous ?? defaultPreferences(profile.data)),
+      [key]: normalized,
+    }));
   }
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    try {
-      await lineAction("/api/me/line", "PATCH", value);
-      await profile.mutate();
+    const payload: Preferences = {
+      ...value,
+      morning_time: value.morning_time.trim().slice(0, 5),
+    };
+    if (payload.morning_enabled && !TIME_PATTERN.test(payload.morning_time)) {
+      setTimeError(t.timeInvalid);
+      return;
+    }
+    setTimeError(null);
+    await run(async () => {
+      try {
+        await lineAction("/api/me/line", "PATCH", payload);
+      } catch {
+        toast.error(t.saveError);
+        return;
+      }
       setDraft(null);
       toast.success(t.saved);
-    } catch {
-      toast.error(t.saveError);
-    } finally {
-      setBusy(false);
-    }
+      try {
+        await profile.mutate();
+      } catch {
+        /* Saved preference toast already shown; ignore background refresh error. */
+      }
+    });
   }
 
-  return { profile, value, busy, change, save };
+  return { profile, value, busy, timeError, change, save };
 }
 
 export function NotificationPreferences({ language }: { language: Language }) {
-  const { profile, value, busy, change, save } =
+  const { profile, value, busy, timeError, change, save } =
     useNotificationPreferences(language);
   const formId = useId();
   const th = language === "th";
@@ -202,21 +234,27 @@ export function NotificationPreferences({ language }: { language: Language }) {
               <div className="flex flex-wrap items-center gap-2.5">
                 <Input
                   id={morningTimeId}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]"
-                  placeholder="07:30"
-                  maxLength={5}
-                  className="w-28 font-mono tabular-nums"
+                  type="time"
+                  step={60}
+                  className="min-h-11 w-36 font-mono tabular-nums"
                   value={value.morning_time}
                   disabled={busy || !value.morning_enabled}
+                  aria-invalid={Boolean(timeError) || undefined}
                   onChange={(e) => change("morning_time", e.target.value)}
-                  required
+                  required={value.morning_enabled}
                 />
                 <span className="text-xs text-muted-foreground">
                   {t.timeFormatHelp}
                 </span>
               </div>
+              {timeError && (
+                <p
+                  role="alert"
+                  className="m-0 text-xs font-medium text-bad-ink"
+                >
+                  {timeError}
+                </p>
+              )}
             </div>
             <p className="m-0 px-2 text-xs leading-relaxed text-muted-foreground">
               {t.morningHelp}

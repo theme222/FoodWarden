@@ -1,5 +1,12 @@
 import { RotateCcw } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import useSWR from "swr";
 import { ConfirmationProvider } from "@/components/confirmation";
@@ -21,6 +28,8 @@ import {
 import { SignInPanel } from "@/features/auth/SignInPage";
 import { useFridges } from "@/features/fridges/useFridges";
 import { words } from "@/i18n/words";
+import { subscribeSessionExpired } from "@/lib/api";
+import { readStorage, writeStorage } from "@/lib/browser";
 import { applyColorTheme, readStoredColorTheme } from "@/lib/theme";
 import type { ColorTheme, Language } from "@/lib/types";
 import { AppHeader } from "./AppHeader";
@@ -146,7 +155,7 @@ function SignedIn({
 export function App() {
   const location = useLocation();
   const [language, setLanguage] = useState<Language>(() =>
-    localStorage.getItem("foodwarden_locale") === "en" ? "en" : "th",
+    readStorage("foodwarden_locale") === "en" ? "en" : "th",
   );
   const [colorTheme, setColorTheme] =
     useState<ColorTheme>(readStoredColorTheme);
@@ -169,8 +178,21 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = language;
-    localStorage.setItem("foodwarden_locale", language);
+    writeStorage("foodwarden_locale", language);
   }, [language]);
+
+  const revalidatingAuthRef = useRef(false);
+  const handleSessionExpired = useEffectEvent(() => {
+    if (!user || revalidatingAuthRef.current) return;
+    revalidatingAuthRef.current = true;
+    void Promise.resolve(auth.mutate())
+      .catch(() => {})
+      .finally(() => {
+        revalidatingAuthRef.current = false;
+      });
+  });
+
+  useEffect(() => subscribeSessionExpired(() => handleSessionExpired()), []);
 
   useEffect(() => {
     applyColorTheme(colorTheme);

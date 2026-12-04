@@ -283,3 +283,71 @@ test("DeviceUptime renders Statuspage bars, shows instant hover/click popover, a
   });
   expect(results.violations).toEqual([]);
 });
+
+test("DeviceUptime supports iOS touch tap-to-open, tap-to-move, tap-again-to-close, outside dismiss, and desktop pin", async () => {
+  const nowS = 1_800_000_000;
+  const startS = nowS - 72 * 1200;
+  const buckets = Array.from({ length: 72 }, (_, idx) =>
+    idx === 71
+      ? { online: 600, offline: 600, unknown: 0 }
+      : { online: 1200, offline: 0, unknown: 0 },
+  );
+  globalThis.fetch = Object.assign(
+    async () =>
+      new Response(
+        JSON.stringify({
+          startS,
+          endS: nowS,
+          bucketS: 1200,
+          nodes: [{ id: "C0", buckets }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    { preconnect: originalFetch.preconnect },
+  );
+
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <DeviceUptime fridgeId="kitchen-touch" language="en" />
+    </SWRConfig>,
+  );
+
+  const c0Group = await screen.findByRole("group", {
+    name: "Camera and gateway (C0)",
+  });
+  const bars = within(c0Group).getAllByRole("button");
+
+  // Simulate iOS Safari touch tap sequence: pointerDown(touch) -> mouseEnter -> focus -> click.
+  fireEvent.pointerDown(bars[71]!, { pointerType: "touch" });
+  fireEvent.mouseEnter(bars[71]!);
+  fireEvent.focus(bars[71]!);
+  fireEvent.click(bars[71]!);
+  expect(screen.getByRole("status").textContent).toContain("Partial outage");
+
+  // Tapping another bar moves the popover cleanly.
+  fireEvent.pointerDown(bars[0]!, { pointerType: "touch" });
+  fireEvent.mouseEnter(bars[0]!);
+  fireEvent.focus(bars[0]!);
+  fireEvent.click(bars[0]!);
+  expect(screen.getByRole("status").textContent).toContain("Operational");
+
+  // Tapping the same bar again closes it even while focus remains on the button.
+  fireEvent.pointerDown(bars[0]!, { pointerType: "touch" });
+  fireEvent.click(bars[0]!);
+  expect(screen.queryByRole("status")).toBeNull();
+
+  // Tapping open -> tapping card heading (whitespace inside card) closes it.
+  fireEvent.click(bars[71]!);
+  expect(screen.getByRole("status")).toBeTruthy();
+  fireEvent.pointerDown(
+    screen.getByRole("heading", { name: "Connection history" }),
+  );
+  expect(screen.queryByRole("status")).toBeNull();
+
+  // Desktop mouse hover + click pins the popover after mouseLeave.
+  fireEvent.pointerEnter(bars[71]!, { pointerType: "mouse" });
+  expect(screen.getByRole("status").textContent).toContain("Partial outage");
+  fireEvent.click(bars[71]!);
+  fireEvent.pointerLeave(bars[71]!, { pointerType: "mouse" });
+  expect(screen.getByRole("status").textContent).toContain("Partial outage");
+});

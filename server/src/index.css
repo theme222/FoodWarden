@@ -313,3 +313,18 @@
 @utility touch-callout-none {
   -webkit-touch-callout: none;
 }
+
+@media (max-width: 767px) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    --offset-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    --mobile-offset-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  body:has(nav[data-slot="bottom-nav"])
+    [data-sonner-toaster][data-y-position="bottom"] {
+    --offset-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    --mobile-offset-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}

@@ -43,6 +43,7 @@ const BANNER_STYLES = {
 } as const;
 
 type ActiveSlot = { nodeId: string; index: number } | null;
+type PinnedEntry = { nodeId: string; index: number; compact: boolean } | null;
 
 const TIME_FORMATTERS: Record<Language, Intl.DateTimeFormat> = {
   th: new Intl.DateTimeFormat("th-TH", {
@@ -126,9 +127,16 @@ export function DeviceUptime({
 }) {
   const th = language === "th";
   const [range, setRange] = useState<"24h" | "72h">("24h");
-  const [activeSlot, setActiveSlot] = useState<ActiveSlot>(null);
+  const [pinnedEntry, setPinnedEntry] = useState<PinnedEntry>(null);
+  const [hoverSlot, setHoverSlot] = useState<ActiveSlot>(null);
   const compactMobile = useCompactMobile();
+  const pinnedSlot =
+    pinnedEntry && pinnedEntry.compact === compactMobile
+      ? { nodeId: pinnedEntry.nodeId, index: pinnedEntry.index }
+      : null;
+  const inspectedSlot = pinnedSlot ?? hoverSlot;
   const cardRef = useRef<HTMLDivElement>(null);
+  const lastPointerTypeRef = useRef<string>("");
   const state = useSWR(
     `/api/fridges/${encodeURIComponent(fridgeId)}/uptime?range=${range}`,
     (url: string) => getJson(url, readUptime),
@@ -141,21 +149,23 @@ export function DeviceUptime({
   );
   const report = isAccessError(state.error) ? undefined : state.data;
 
+  const hasPinnedSlot = pinnedSlot !== null;
+
   useEffect(() => {
-    if (!activeSlot) return;
+    if (!hasPinnedSlot) return;
     function handleOutsidePointer(event: PointerEvent) {
       if (
-        cardRef.current &&
-        event.target instanceof Node &&
-        !cardRef.current.contains(event.target)
+        !(event.target instanceof Element) ||
+        !event.target.closest("[data-uptime-bar]")
       ) {
-        setActiveSlot(null);
+        setPinnedEntry(null);
+        setHoverSlot(null);
       }
     }
     document.addEventListener("pointerdown", handleOutsidePointer);
     return () =>
       document.removeEventListener("pointerdown", handleOutsidePointer);
-  }, [activeSlot]);
+  }, [hasPinnedSlot]);
 
   const statusText: Record<BucketStatus, string> = {
     operational: th ? "ปกติ" : "Operational",
@@ -194,7 +204,8 @@ export function DeviceUptime({
           value={range}
           onChange={(next) => {
             setRange(next);
-            setActiveSlot(null);
+            setPinnedEntry(null);
+            setHoverSlot(null);
           }}
         />
       </div>
@@ -283,7 +294,7 @@ export function DeviceUptime({
               const onlineTotal = buckets.reduce((sum, b) => sum + b.online, 0);
               const windowS = Math.max(1, report.endS - report.startS);
               const inspected =
-                activeSlot?.nodeId === id ? activeSlot.index : null;
+                inspectedSlot?.nodeId === id ? inspectedSlot.index : null;
               const inspectedBucket: Bucket | null =
                 inspected !== null ? (displayBuckets[inspected] ?? null) : null;
               const inspectedStart =
@@ -397,7 +408,7 @@ export function DeviceUptime({
 
                     <fieldset
                       className={cn(
-                        "m-0 flex h-9 items-stretch border-0 p-0 sm:h-10 sm:gap-0.5",
+                        "m-0 flex h-11 items-stretch border-0 p-0 sm:h-10 sm:gap-0.5",
                         groupSize > 1 ? "gap-0.5" : "gap-px",
                       )}
                     >
@@ -411,40 +422,81 @@ export function DeviceUptime({
                         const known = bucket.online + bucket.offline;
                         const label = `${formatTime.format(slotStart * 1000)} · ${statusText[status]}${known > 0 ? ` (${formatUptimePercent(bucket.online, known, language)})` : ""}`;
                         const active = inspected === index;
+                        const pinned =
+                          pinnedSlot?.nodeId === id &&
+                          pinnedSlot.index === index;
                         return (
                           <button
                             key={slotStart}
                             type="button"
+                            data-uptime-bar=""
                             aria-label={label}
-                            aria-pressed={active}
-                            onMouseEnter={() =>
-                              setActiveSlot({ nodeId: id, index })
-                            }
-                            onMouseLeave={() =>
-                              setActiveSlot((prev) =>
+                            aria-pressed={pinned}
+                            onPointerDown={(event) => {
+                              lastPointerTypeRef.current = event.pointerType;
+                            }}
+                            onPointerEnter={(event) => {
+                              lastPointerTypeRef.current = event.pointerType;
+                              if (event.pointerType === "mouse") {
+                                setHoverSlot({ nodeId: id, index });
+                              }
+                            }}
+                            onPointerLeave={(event) => {
+                              if (event.pointerType === "mouse") {
+                                setHoverSlot((prev) =>
+                                  prev?.nodeId === id && prev.index === index
+                                    ? null
+                                    : prev,
+                                );
+                              }
+                            }}
+                            onMouseEnter={() => {
+                              if (lastPointerTypeRef.current !== "touch") {
+                                setHoverSlot({ nodeId: id, index });
+                              }
+                            }}
+                            onMouseLeave={() => {
+                              if (lastPointerTypeRef.current !== "touch") {
+                                setHoverSlot((prev) =>
+                                  prev?.nodeId === id && prev.index === index
+                                    ? null
+                                    : prev,
+                                );
+                              }
+                            }}
+                            onFocus={(event) => {
+                              if (
+                                event.currentTarget.matches(":focus-visible")
+                              ) {
+                                setHoverSlot({ nodeId: id, index });
+                              }
+                            }}
+                            onBlur={() =>
+                              setHoverSlot((prev) =>
                                 prev?.nodeId === id && prev.index === index
                                   ? null
                                   : prev,
                               )
                             }
-                            onFocus={() => setActiveSlot({ nodeId: id, index })}
-                            onBlur={() => {
-                              if (
-                                activeSlot?.nodeId === id &&
-                                activeSlot.index === index
-                              ) {
-                                setActiveSlot(null);
-                              }
-                            }}
-                            onClick={() =>
-                              setActiveSlot((prev) =>
-                                prev?.nodeId === id && prev.index === index
+                            onClick={() => {
+                              setHoverSlot(null);
+                              setPinnedEntry((prev) =>
+                                prev?.nodeId === id &&
+                                prev.index === index &&
+                                prev.compact === compactMobile
                                   ? null
-                                  : { nodeId: id, index },
-                              )
-                            }
+                                  : {
+                                      nodeId: id,
+                                      index,
+                                      compact: compactMobile,
+                                    },
+                              );
+                            }}
                             onKeyDown={(event) => {
-                              if (event.key === "Escape") setActiveSlot(null);
+                              if (event.key === "Escape") {
+                                setPinnedEntry(null);
+                                setHoverSlot(null);
+                              }
                             }}
                             className={cn(
                               "min-w-0 flex-1 cursor-pointer rounded-xs border-0 p-0 transition-transform duration-150 hover:scale-y-110 focus-visible:scale-y-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",

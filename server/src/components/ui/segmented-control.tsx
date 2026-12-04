@@ -8,10 +8,10 @@ interface SegmentedOption<T extends string> {
 }
 
 export const segmentedControlClass =
-  "inline-flex min-h-10 max-w-full flex-nowrap items-center gap-1 rounded-lg border border-border bg-secondary p-1 max-md:min-h-11 pointer-coarse:min-h-11";
+  "inline-flex min-h-10 max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-lg border border-border bg-secondary p-1 max-md:min-h-11 pointer-coarse:min-h-11";
 
 export const segmentedItemClass =
-  "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 bg-transparent px-3 text-sm font-semibold whitespace-nowrap text-muted-foreground no-underline transition-colors outline-none hover:text-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[pressed=true]:bg-card aria-[pressed=true]:text-foreground aria-[pressed=true]:shadow-xs aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-xs max-md:h-9 max-md:px-2.5 pointer-coarse:h-9";
+  "inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 bg-transparent px-3 text-sm font-semibold whitespace-nowrap text-muted-foreground no-underline transition-colors outline-none hover:text-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring aria-[pressed=true]:bg-card aria-[pressed=true]:text-foreground aria-[pressed=true]:shadow-xs aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-xs max-md:h-11 max-md:px-2.5 pointer-coarse:h-11";
 
 export function SegmentedControl<T extends string>({
   options,

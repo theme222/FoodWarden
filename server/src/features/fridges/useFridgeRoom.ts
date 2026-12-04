@@ -1,6 +1,18 @@
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { getJson, isAccessError, swrOptions } from "@/lib/api";
+import {
+  getJson,
+  isAccessError,
+  isAuthError,
+  isMembershipAccessError,
+  swrOptions,
+} from "@/lib/api";
 import {
   mergeDoorEvents,
   mergeTelemetrySamples,
@@ -70,19 +82,38 @@ export function useFridgeRoom(
   const { mutate: mutateStatus } = status;
   const { mutate: mutateDoors } = doors;
 
-  const reloadAll = useCallback(() => {
-    void Promise.allSettled([
-      mutateInventory(),
-      mutateHistory(),
-      mutateStatus(),
-      mutateDoors(),
-    ]);
+  const revalidatingRef = useRef(false);
+  const pendingRevalidateRef = useRef(false);
+  const authExpiredRef = useRef(false);
+  const haltSocketRef = useRef<(() => void) | null>(null);
+
+  const reloadAll = useCallback(async () => {
+    revalidatingRef.current = true;
+    try {
+      await Promise.allSettled([
+        mutateInventory(),
+        mutateHistory(),
+        mutateStatus(),
+        mutateDoors(),
+      ]);
+    } finally {
+      revalidatingRef.current = false;
+      if (pendingRevalidateRef.current) {
+        pendingRevalidateRef.current = false;
+        void Promise.allSettled([
+          mutateInventory(),
+          mutateHistory(),
+          mutateStatus(),
+          mutateDoors(),
+        ]);
+      }
+    }
   }, [mutateInventory, mutateHistory, mutateStatus, mutateDoors]);
 
   const notifyAccessLost = useEffectEvent((reason: "revoked" | "deleted") =>
     onAccessLost?.(reason),
   );
-  const revalidate = useEffectEvent(() => reloadAll());
+  const revalidate = useEffectEvent(() => void reloadAll());
 
   const reloadInventory = useCallback(async () => {
     await Promise.allSettled([
@@ -105,6 +136,9 @@ export function useFridgeRoom(
           if (history.data === undefined) {
             void mutateHistory().catch(() => {});
             break;
+          }
+          if (revalidatingRef.current) {
+            pendingRevalidateRef.current = true;
           }
           void mutateHistory(
             (previous) =>
@@ -130,6 +164,9 @@ export function useFridgeRoom(
             void mutateDoors().catch(() => {});
             break;
           }
+          if (revalidatingRef.current) {
+            pendingRevalidateRef.current = true;
+          }
           void mutateDoors(
             (previous) => mergeDoorEvents(previous ?? [], event.events),
             { revalidate: false },
@@ -149,33 +186,74 @@ export function useFridgeRoom(
       }
     },
   );
-  const terminalError = [
+  const errorsList = [
     inventory.error,
     history.error,
     status.error,
     doors.error,
-  ].find(isAccessError);
+  ];
+  const authError = errorsList.find(isAuthError);
+  const membershipError = errorsList.find(isMembershipAccessError);
+  const terminalError = errorsList.find(isAccessError);
+
   useEffect(() => {
-    if (terminalError)
-      notifyAccessLost(terminalError.status === 404 ? "deleted" : "revoked");
-  }, [terminalError]);
+    if (membershipError) {
+      notifyAccessLost(membershipError.status === 404 ? "deleted" : "revoked");
+    }
+  }, [membershipError]);
+
+  useEffect(() => {
+    if (authError) {
+      authExpiredRef.current = true;
+      haltSocketRef.current?.();
+    } else {
+      authExpiredRef.current = false;
+    }
+  }, [authError]);
 
   useEffect(() => {
     let disposed = false;
     let revoked = false;
     let socket: WebSocket | null = null;
     let pingTimer: number | undefined;
+    let pongTimer: number | undefined;
     let reconnectTimer: number | undefined;
     let attempt = 0;
+
+    function clearTimers() {
+      window.clearInterval(pingTimer);
+      window.clearTimeout(pongTimer);
+      window.clearTimeout(reconnectTimer);
+      pingTimer = undefined;
+      pongTimer = undefined;
+      reconnectTimer = undefined;
+    }
+
+    function sendPingWithDeadline(ws: WebSocket) {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      window.clearTimeout(pongTimer);
+      ws.send("ping");
+      pongTimer = window.setTimeout(() => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.close(4000, "Pong timeout");
+        }
+      }, 10_000);
+    }
+
+    haltSocketRef.current = () => {
+      clearTimers();
+      socket?.close(1000, "Auth expired");
+    };
+
     function connect(reconnect: boolean) {
-      if (disposed || revoked) return;
+      if (disposed || revoked || authExpiredRef.current) return;
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(
         `${protocol}//${window.location.host}${base}/ws`,
       );
       socket = ws;
       ws.addEventListener("open", () => {
-        if (disposed || revoked) {
+        if (disposed || revoked || authExpiredRef.current) {
           ws.close(1000, "Disposed");
           return;
         }
@@ -183,13 +261,16 @@ export function useFridgeRoom(
         setConnectionState("live");
         if (reconnect) revalidate();
         pingTimer = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) ws.send("ping");
-        }, 25000);
+          sendPingWithDeadline(ws);
+        }, 25_000);
       });
       ws.addEventListener("message", (event) => {
+        window.clearTimeout(pongTimer);
+        pongTimer = undefined;
         if (
           disposed ||
           revoked ||
+          authExpiredRef.current ||
           typeof event.data !== "string" ||
           event.data === "pong"
         )
@@ -204,7 +285,10 @@ export function useFridgeRoom(
       });
       ws.addEventListener("close", (event) => {
         window.clearInterval(pingTimer);
-        if (disposed || revoked) return;
+        window.clearTimeout(pongTimer);
+        pingTimer = undefined;
+        pongTimer = undefined;
+        if (disposed || revoked || authExpiredRef.current) return;
         if (event.code === 4003 || event.code === 4004) {
           revoked = true;
           setConnectionState("closed");
@@ -212,17 +296,38 @@ export function useFridgeRoom(
           return;
         }
         setConnectionState("reconnecting");
-        reconnectTimer = window.setTimeout(
-          () => connect(true),
-          Math.min(15000, 1000 * 2 ** attempt++),
+        const baseDelay = Math.min(15_000, 1000 * 2 ** attempt++);
+        const jitteredDelay = Math.round(
+          baseDelay * (0.75 + Math.random() * 0.5),
         );
+        reconnectTimer = window.setTimeout(() => connect(true), jitteredDelay);
       });
     }
+
+    function handleResume() {
+      if (disposed || revoked || authExpiredRef.current) return;
+      if (document.visibilityState === "hidden") return;
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        sendPingWithDeadline(socket);
+        return;
+      }
+      if (!socket || socket.readyState === WebSocket.CLOSED) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = undefined;
+        setConnectionState("connecting");
+        connect(true);
+      }
+    }
+
+    window.addEventListener("online", handleResume);
+    document.addEventListener("visibilitychange", handleResume);
     connect(false);
     return () => {
       disposed = true;
-      window.clearInterval(pingTimer);
-      window.clearTimeout(reconnectTimer);
+      haltSocketRef.current = null;
+      window.removeEventListener("online", handleResume);
+      document.removeEventListener("visibilitychange", handleResume);
+      clearTimers();
       socket?.close(1000, "Cleanup");
     };
   }, [base]);
@@ -246,8 +351,10 @@ export function useFridgeRoom(
     reloadReadings: () => void mutateHistory().catch(() => {}),
     reloadStatus: () => void mutateStatus().catch(() => {}),
     reloadDoors: () => void mutateDoors().catch(() => {}),
-    connectionState,
+    connectionState: terminalError ? "closed" : connectionState,
     reloadInventory,
-    reloadAll,
+    reloadAll: () => {
+      void reloadAll();
+    },
   };
 }

@@ -2,6 +2,7 @@ import { afterEach, test, expect, spyOn } from "bun:test";
 import {
   cleanup,
   render,
+  renderHook,
   screen,
   waitFor,
   fireEvent,
@@ -907,4 +908,111 @@ test("AddFood photo picker buttons reset input value before opening, survive can
   expect(container.querySelector("img")?.getAttribute("src")).toBe(
     "data:image/jpeg;base64,ZmFrZS1zZWNvbmQ=",
   );
+});
+
+test("NotificationPreferences uses 24h time input, validates cleared morning time, and blocks concurrent double submits", async () => {
+  const { NotificationPreferences } =
+    await import("@/features/account/NotificationPreferences");
+  const patches: unknown[] = [];
+  let resolvePatch!: () => void;
+
+  globalThis.fetch = Object.assign(
+    async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "PATCH") {
+        patches.push(JSON.parse(String(init.body)));
+        await new Promise<void>((resolve) => {
+          resolvePatch = resolve;
+        });
+        return json({ ok: true });
+      }
+      return json({
+        linked: true,
+        ready: true,
+        friend_url: null,
+        morning_enabled: true,
+        morning_time: "07:30",
+        inst_obstruct: true,
+        inst_warm: true,
+        inst_spoil: true,
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const { container } = render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <NotificationPreferences language="th" />
+    </SWRConfig>,
+  );
+
+  const timeInput = (await screen.findByLabelText(
+    "เวลา (ประเทศไทย)",
+  )) as HTMLInputElement;
+  expect(timeInput.type).toBe("time");
+  expect(timeInput.className).toContain("min-h-11");
+  expect(timeInput.className).toContain("text-base");
+
+  // Clearing time while morning summary is enabled blocks submit with Thai alert.
+  const user = userEvent.setup({ document });
+  const form = container.querySelector("form")!;
+  fireEvent.change(timeInput, { target: { value: "" } });
+  fireEvent.submit(form);
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect(patches).toHaveLength(0);
+
+  // Turning off morning summary allows submitting without time (no required block).
+  const morningToggle = screen.getByRole("checkbox", {
+    name: "ส่งสรุปให้ฉันทุกเช้า",
+  });
+  await user.click(morningToggle);
+  expect(timeInput.required).toBe(false);
+
+  // Turning morning summary back on and entering 08:45 submits once even on double submit.
+  await user.click(morningToggle);
+  expect(timeInput.required).toBe(true);
+  fireEvent.change(timeInput, { target: { value: "08:45" } });
+  expect(timeInput.value).toBe("08:45");
+
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(patches).toEqual([
+    {
+      morning_enabled: true,
+      morning_time: "08:45",
+      inst_obstruct: true,
+      inst_warm: true,
+      inst_spoil: true,
+    },
+  ]);
+
+  await act(async () => {
+    resolvePatch();
+  });
+});
+
+test("useAsyncActionLock ignores concurrent calls until the active task settles", async () => {
+  const { useAsyncActionLock } = await import("@/lib/use-async-action-lock");
+  let runs = 0;
+  let finish!: () => void;
+  const { result } = renderHook(() => useAsyncActionLock());
+
+  act(() => {
+    void result.current.run(async () => {
+      runs++;
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+    });
+    void result.current.run(async () => {
+      runs++;
+    });
+  });
+
+  expect(runs).toBe(1);
+  expect(result.current.busy).toBe(true);
+
+  await act(async () => {
+    finish();
+  });
+  expect(result.current.busy).toBe(false);
 });

@@ -2,7 +2,17 @@ import { expect, test } from "bun:test";
 import { foodGroups } from "@/features/inventory/fefo";
 import { mergeBuckets } from "@/features/devices/uptime-helpers";
 import { words } from "@/i18n/words";
-import { apiErrorMessage, ApiRequestError, readApiError } from "./api";
+import {
+  apiErrorMessage,
+  ApiRequestError,
+  isAccessError,
+  isAuthError,
+  isMembershipAccessError,
+  readApiError,
+  resetSessionExpiredCooldownForTest,
+  subscribeSessionExpired,
+} from "./api";
+import { copyTextSafe, readStorage, writeStorage } from "./browser";
 import { expiryLabel } from "./format";
 import { contactState } from "./node-contact";
 import {
@@ -252,8 +262,75 @@ test("readApiError and apiErrorMessage map allowlisted error codes safely withou
       { status: 400, headers: { "Content-Type": "application/json" } },
     ),
   );
-  expect(apiErrorMessage(unknownCode, "en")).toBe(words.en.actionFailed);
+  expect(apiErrorMessage(unknownCode, "en")).toBe(words.en.errInvalidInput);
   expect(apiErrorMessage(unknownCode, "en")).not.toContain("raw backend text");
+
+  const weirdStatus = new ApiRequestError(418, "TEAPOT");
+  expect(apiErrorMessage(weirdStatus, "en")).toBe(words.en.actionFailed);
+  expect(apiErrorMessage(new ApiRequestError(422), "th")).toBe(
+    words.th.errInvalidInput,
+  );
+  const timeoutErr = new DOMException("Timed out", "TimeoutError");
+  expect(apiErrorMessage(timeoutErr, "th")).toContain("หมดเวลา");
+  expect(apiErrorMessage(timeoutErr, "en")).toContain("timed out");
+});
+
+test("storage and clipboard helpers handle restricted contexts without throwing", async () => {
+  const originalWindow = globalThis.window;
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: {
+      getItem() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+      setItem() {
+        throw new DOMException("Blocked", "SecurityError");
+      },
+    },
+  };
+  try {
+    expect(readStorage("foodwarden_locale")).toBeNull();
+    expect(writeStorage("foodwarden_locale", "en")).toBe(false);
+  } finally {
+    (globalThis as Record<string, unknown>).window = originalWindow;
+  }
+  expect(await copyTextSafe("fw-test")).toBe(false);
+});
+
+test("401 auth errors are distinct from 403/404 membership access errors and deduplicate session expiry notifications", async () => {
+  resetSessionExpiredCooldownForTest();
+  let expiredCalls = 0;
+  const unsubscribe = subscribeSessionExpired(() => {
+    expiredCalls++;
+  });
+  try {
+    expect(isAuthError(new ApiRequestError(401))).toBe(true);
+    expect(isMembershipAccessError(new ApiRequestError(401))).toBe(false);
+    expect(isMembershipAccessError(new ApiRequestError(403))).toBe(true);
+    expect(isMembershipAccessError(new ApiRequestError(404))).toBe(true);
+    expect(isAccessError(new ApiRequestError(401))).toBe(true);
+
+    const r1 = new Response("{}", { status: 401 });
+    Object.defineProperty(r1, "url", {
+      value: "https://example.test/api/fridges/k/inventory",
+    });
+    const r2 = new Response("{}", { status: 401 });
+    Object.defineProperty(r2, "url", {
+      value: "https://example.test/api/fridges/k/status",
+    });
+    await Promise.all([readApiError(r1), readApiError(r2)]);
+    expect(expiredCalls).toBe(1);
+
+    resetSessionExpiredCooldownForTest();
+    const authRes = new Response("{}", { status: 401 });
+    Object.defineProperty(authRes, "url", {
+      value: "https://example.test/api/auth/get-session",
+    });
+    await readApiError(authRes);
+    expect(expiredCalls).toBe(1);
+  } finally {
+    unsubscribe();
+    resetSessionExpiredCooldownForTest();
+  }
 });
 
 test("mergeBuckets groups 72 uptime buckets into 24 compact mobile bars cleanly", () => {

@@ -360,3 +360,37 @@ test("authorization failures are terminal rather than automatic retry candidates
   }
   expect(isAccessError(new ApiRequestError(503))).toBe(false);
 });
+
+test("useFridgeRoom treats HTTP 401 as session expiration rather than revoked fridge membership", async () => {
+  Socket.sockets = [];
+  globalThis.WebSocket = Socket as unknown as typeof WebSocket;
+  globalThis.fetch = Object.assign(
+    async () =>
+      new Response(JSON.stringify({ error: "UNAUTHORIZED" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      }),
+    { preconnect: originalFetch.preconnect },
+  );
+
+  let lost = "";
+  const view = renderHook(
+    () =>
+      useFridgeRoom("test-fridge-401", null, (reason) => {
+        lost = reason;
+      }),
+    { wrapper },
+  );
+
+  await waitFor(() => expect(view.result.current.errors.inventory).toBe(true));
+  expect(lost).toBe("");
+  await waitFor(() =>
+    expect(view.result.current.connectionState).toBe("closed"),
+  );
+  const socketCount = Socket.sockets.length;
+  act(() => {
+    Socket.sockets[0]?.close(1006);
+  });
+  expect(Socket.sockets.length).toBe(socketCount);
+  view.unmount();
+});

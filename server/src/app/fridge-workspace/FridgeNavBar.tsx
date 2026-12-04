@@ -61,8 +61,8 @@ export function FridgeNavBar({
   );
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3 sm:flex-nowrap">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3 lg:flex-nowrap">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 lg:flex-nowrap">
         <Link
           to="/fridges"
           className={cn(
@@ -82,7 +82,7 @@ export function FridgeNavBar({
           >
             <SelectTrigger
               aria-label={t.fridgeName}
-              className="max-w-[13rem] min-w-[6.5rem] flex-1 font-medium sm:max-w-[15rem] sm:min-w-0 sm:flex-initial"
+              className="max-w-[13rem] min-w-[6.5rem] flex-1 font-medium sm:max-w-[15rem] sm:min-w-28 sm:flex-initial"
             >
               <SelectValue className="block truncate">
                 {fridge.name}
@@ -98,7 +98,7 @@ export function FridgeNavBar({
           </Select>
         )}
         <nav
-          className="hidden items-center gap-1 md:flex"
+          className="hidden min-w-0 items-center gap-1 overflow-x-auto md:flex"
           aria-label={fridge.name}
         >
           {navItems.map((item) => {
@@ -129,7 +129,7 @@ export function FridgeNavBar({
           type="button"
           aria-live="polite"
           onClick={onReconnect}
-          className={pillClass}
+          className={cn(pillClass, "max-md:h-11 pointer-coarse:h-11")}
         >
           {pillDot}
           <span>{connectionLabel(connectionState, language)}</span>
