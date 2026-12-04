@@ -32,7 +32,12 @@ export function BulkEditSheet({ view }: { view: InventoryView }) {
   } = view;
   const formId = useId();
   return (
-    <Dialog open={editing} onOpenChange={setEditing}>
+    <Dialog
+      open={editing && chosen.length > 0}
+      onOpenChange={(open) => {
+        if (!busy) setEditing(open);
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>

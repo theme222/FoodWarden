@@ -20,6 +20,17 @@ export function foodRoute(fridgeId: string, itemId?: string) {
   );
 }
 
+export function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, d!));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() + 1 === m &&
+    dt.getUTCDate() === d
+  );
+}
+
 export function addDaysBangkok(days: number): string {
   return new Date(Date.now() + days * 86_400_000 + 7 * 3600_000)
     .toISOString()
@@ -39,10 +50,7 @@ async function loadDecodedSource(file: File): Promise<{
 }> {
   if (typeof createImageBitmap === "function") {
     try {
-      const bitmap = await createImageBitmap(file, {
-        resizeWidth: 1440,
-        resizeQuality: "high",
-      });
+      const bitmap = await createImageBitmap(file);
       return {
         source: bitmap,
         width: bitmap.width,
@@ -50,7 +58,7 @@ async function loadDecodedSource(file: File): Promise<{
         release: () => bitmap.close(),
       };
     } catch {
-      /* Fall back to HTMLImageElement when resized ImageBitmap decoding is unsupported. */
+      /* Fall back to HTMLImageElement when ImageBitmap decoding is unsupported. */
     }
   }
   const url = URL.createObjectURL(file);

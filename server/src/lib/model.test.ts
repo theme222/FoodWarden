@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
-import { foodGroups } from "@/features/inventory/fefo";
 import { mergeBuckets } from "@/features/devices/uptime-helpers";
+import { foodGroups } from "@/features/inventory/fefo";
+import { isValidIsoDate } from "@/features/inventory/food-helpers";
+import { buildFavoriteShelves } from "@/features/inventory/inventory-selectors";
 import { words } from "@/i18n/words";
 import {
   apiErrorMessage,
@@ -343,4 +345,62 @@ test("mergeBuckets groups 72 uptime buckets into 24 compact mobile bars cleanly"
   expect(grouped).toHaveLength(24);
   expect(grouped[0]).toEqual({ online: 2400, offline: 600, unknown: 600 });
   expect(mergeBuckets(buckets, 1)).toBe(buckets);
+});
+
+test("isValidIsoDate rejects calendar overflows and malformed dates", () => {
+  expect(isValidIsoDate("2026-02-30")).toBe(false);
+  expect(isValidIsoDate("2026-02-29")).toBe(false);
+  expect(isValidIsoDate("2026-13-01")).toBe(false);
+  expect(isValidIsoDate("2026-2-5")).toBe(false);
+  expect(isValidIsoDate("2024-02-29")).toBe(true);
+  expect(isValidIsoDate("2026-12-04")).toBe(true);
+});
+
+test("buildFavoriteShelves obeys active filter, category, and sort", () => {
+  const nowS = Math.floor(Date.parse("2026-12-04T00:00:00Z") / 1000);
+  const items = [
+    {
+      id: "1",
+      nameEn: "Old Milk",
+      nameTh: "นมเก่า",
+      expiry: "2026-12-01",
+      category: "Dairy",
+      adviceEn: "",
+      adviceTh: "",
+      hasPhoto: false,
+    },
+    {
+      id: "2",
+      nameEn: "Fresh Berry",
+      nameTh: "เบอร์รี่",
+      expiry: "2026-12-20",
+      category: "Produce",
+      adviceEn: "",
+      adviceTh: "",
+      hasPhoto: false,
+    },
+  ];
+  const favorites = {
+    categories: ["Dairy", "Produce"],
+    items: [
+      {
+        item_key: "out-stock",
+        name_en: "Butter",
+        name_th: "เนย",
+        category: "Dairy",
+        count: 0,
+      },
+    ],
+  };
+
+  const expiredDairy = buildFavoriteShelves(items, favorites, nowS, {
+    filter: "expired",
+    category: "Dairy",
+    sort: "expiry",
+    language: "en",
+  });
+  expect(expiredDairy).toHaveLength(1);
+  expect(expiredDairy[0]!.category).toBe("Dairy");
+  expect(expiredDairy[0]!.entries).toHaveLength(1);
+  expect(expiredDairy[0]!.entries[0]!.food?.id).toBe("1");
 });

@@ -1,4 +1,4 @@
-import { Plus, Search, SlidersHorizontal, Square, Star } from "lucide-react";
+import { Plus, Search, SlidersHorizontal, Square, Star, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -53,7 +53,7 @@ function InventorySummary({ view }: { view: InventoryView }) {
   ];
 
   return (
-    <div className="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-4 sm:gap-2.5 sm:overflow-visible sm:pb-0">
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2.5">
       {summary.map(([key, label, count]) => {
         const active = filter === key;
         const dotClass = summaryDotClass[key];
@@ -62,22 +62,22 @@ function InventorySummary({ view }: { view: InventoryView }) {
             type="button"
             key={key}
             className={cn(
-              "flex min-h-11 shrink-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left whitespace-nowrap transition-colors sm:min-w-0 sm:px-3.5",
+              "flex min-h-11 min-w-0 cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors sm:px-3.5",
               summaryToneClass(key, active, count > 0),
             )}
             aria-pressed={active}
             onClick={() => setFilter(key)}
           >
-            <span className="inline-flex items-center gap-1.5 text-xs leading-tight font-medium whitespace-nowrap">
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-xs leading-normal font-medium">
               {dotClass && (
                 <span
                   className={cn("size-2 shrink-0 rounded-full", dotClass)}
                   aria-hidden="true"
                 />
               )}
-              {label}
+              <span className="min-w-0 truncate leading-normal">{label}</span>
             </span>
-            <strong className="text-sm leading-none font-bold tabular-nums sm:text-base">
+            <strong className="shrink-0 text-sm leading-none font-bold tabular-nums sm:text-base">
               {count}
             </strong>
           </button>
@@ -87,7 +87,13 @@ function InventorySummary({ view }: { view: InventoryView }) {
   );
 }
 
-function InventoryFilters({ view }: { view: InventoryView }) {
+function InventoryFilters({
+  view,
+  onSearchFocusChange,
+}: {
+  view: InventoryView;
+  onSearchFocusChange: (focused: boolean) => void;
+}) {
   const {
     language,
     th,
@@ -107,20 +113,37 @@ function InventoryFilters({ view }: { view: InventoryView }) {
   };
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative flex items-center">
-        <Search
-          size={18}
-          className="pointer-events-none absolute left-3 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          type="search"
-          aria-label={th ? "ค้นหาอาหาร" : "Search food"}
-          className="pl-9"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={th ? "ค้นหาอาหาร…" : "Search food…"}
-        />
+      <div className="flex items-center gap-1.5">
+        <div className="relative flex min-w-0 flex-1 items-center">
+          <Search
+            size={18}
+            className="pointer-events-none absolute left-3 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            enterKeyHint="search"
+            aria-label={th ? "ค้นหาอาหาร" : "Search food"}
+            className="pl-9"
+            value={search}
+            onFocus={() => onSearchFocusChange(true)}
+            onBlur={() => onSearchFocusChange(false)}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={th ? "ค้นหาอาหาร…" : "Search food…"}
+          />
+        </div>
+        {search && (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-11"
+            aria-label={th ? "ล้างคำค้นหา" : "Clear search"}
+            onClick={() => setSearch("")}
+          >
+            <X size={16} aria-hidden="true" />
+          </Button>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Select
@@ -181,13 +204,17 @@ function InventoryFilters({ view }: { view: InventoryView }) {
             aria-label={th ? "เรียงลำดับ" : "Sort"}
             className="w-auto min-w-[9rem] flex-1 sm:flex-none"
           >
-            <span className="flex items-center gap-1.5 truncate">
+            <span className="flex min-w-0 items-center gap-1.5">
               <SlidersHorizontal
                 size={15}
                 className="shrink-0 text-muted-foreground"
                 aria-hidden="true"
               />
-              <SelectValue>{sortLabels[sort]}</SelectValue>
+              <SelectValue>
+                <span className="block min-w-0 truncate leading-normal">
+                  {sortLabels[sort]}
+                </span>
+              </SelectValue>
             </span>
           </SelectTrigger>
           <SelectContent>
@@ -201,13 +228,20 @@ function InventoryFilters({ view }: { view: InventoryView }) {
   );
 }
 
-export function InventoryToolbar({ view }: { view: InventoryView }) {
+export function InventoryToolbar({
+  view,
+  onSearchFocusChange,
+}: {
+  view: InventoryView;
+  onSearchFocusChange: (focused: boolean) => void;
+}) {
   const {
     th,
     fridgeId,
     selecting,
     setSelecting,
     setSelected,
+    busy,
     items,
     favoritesOnly,
     setFavoritesOnly,
@@ -231,6 +265,7 @@ export function InventoryToolbar({ view }: { view: InventoryView }) {
             <Button
               type="button"
               variant="outline"
+              disabled={busy}
               onClick={() => {
                 setSelecting(!selecting);
                 setSelected(new Set());
@@ -252,7 +287,10 @@ export function InventoryToolbar({ view }: { view: InventoryView }) {
       {items.length > 0 ? (
         <>
           <InventorySummary view={view} />
-          <InventoryFilters view={view} />
+          <InventoryFilters
+            view={view}
+            onSearchFocusChange={onSearchFocusChange}
+          />
         </>
       ) : (
         (favoritesOnly || hasSavedFavorites) && (

@@ -7,6 +7,7 @@ import {
   waitFor,
   fireEvent,
   act,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig, useSWRConfig } from "swr";
@@ -460,7 +461,6 @@ test("private account preferences save selected values and favorite changes stay
 });
 
 test("bulk editing patches only supplied fields and preserves failed items for retry", async () => {
-  const { within } = await import("@testing-library/react");
   const patches: { url: string; body: unknown }[] = [];
   let reloads = 0;
   globalThis.fetch = Object.assign(
@@ -504,6 +504,11 @@ test("bulk editing patches only supplied fields and preserves failed items for r
   await user.click(dialog.getByRole("combobox", { name: "Food type" }));
   await user.click(await screen.findByRole("option", { name: "Meat" }));
   await user.click(dialog.getByRole("button", { name: "Save" }));
+  await dialog.findByText("Edit 1 pieces");
+  expect(
+    dialog.getByRole("combobox", { name: "Food type" }).textContent,
+  ).toContain("Meat");
+  await user.keyboard("{Escape}");
   await screen.findByText("1 selected");
   expect(reloads).toBe(1);
   expect(patches).toHaveLength(2);
@@ -1015,4 +1020,328 @@ test("useAsyncActionLock ignores concurrent calls until the active task settles"
     finish();
   });
   expect(result.current.busy).toBe(false);
+});
+
+test("Inventory selecting mode toggles selection on row tap, limits bulk edits to visible items, exits when emptied, and provides search clear button", async () => {
+  const deletedUrls: string[] = [];
+  const items: Food[] = [
+    {
+      id: "milk-1",
+      nameEn: "Milk",
+      nameTh: "นมสด",
+      expiry: "2030-01-01",
+      category: "Dairy",
+      adviceEn: "",
+      adviceTh: "",
+      hasPhoto: false,
+    },
+    {
+      id: "egg-1",
+      nameEn: "Eggs",
+      nameTh: "ไข่ไก่",
+      expiry: "2030-01-02",
+      category: "Dairy",
+      adviceEn: "",
+      adviceTh: "",
+      hasPhoto: false,
+    },
+  ];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "DELETE") deletedUrls.push(url);
+      return json({ items: [], categories: [], category_counts: {} });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  let viewItems = items;
+  const { rerender } = render(
+    <MemoryRouter>
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <ConfirmationProvider language="en">
+          <Inventory
+            fridgeId="kitchen"
+            language="en"
+            items={viewItems}
+            onChanged={() => {}}
+          />
+        </ConfirmationProvider>
+      </SWRConfig>
+    </MemoryRouter>,
+  );
+
+  const user = userEvent.setup({ document });
+  await user.click(screen.getByRole("button", { name: "Select" }));
+
+  // Row body should be a toggle button, not a navigation link, during selection mode.
+  const milkRowBtn = screen.getByRole("button", { name: /Milk/ });
+  expect(milkRowBtn.closest("a")).toBeNull();
+  await user.click(milkRowBtn);
+  await user.click(screen.getByRole("button", { name: /Eggs/ }));
+  expect(screen.getByText("2 selected")).toBeTruthy();
+
+  // Filter to Milk only -> chosen shrinks to 1 visible item (Eggs is hidden).
+  const searchbox = screen.getByRole("searchbox", { name: "Search food" });
+  fireEvent.change(searchbox, { target: { value: "Milk" } });
+  expect(screen.getByText("1 selected")).toBeTruthy();
+
+  // Clear search with size-11 Clear button -> shows all 2 items again.
+  const clearBtn = screen.getByRole("button", { name: "Clear search" });
+  expect(clearBtn.className).toContain("size-11");
+  await user.click(clearBtn);
+  expect(screen.getByText("2 selected")).toBeTruthy();
+
+  // Bulk delete all items -> once items array becomes empty, selection mode exits automatically.
+  await user.click(screen.getByRole("button", { name: "Take out" }));
+  const confirmDialog = within(await screen.findByRole("alertdialog"));
+  await user.click(confirmDialog.getByRole("button", { name: "Take out" }));
+  await waitFor(() => expect(deletedUrls).toHaveLength(2));
+
+  viewItems = [];
+  rerender(
+    <MemoryRouter>
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <ConfirmationProvider language="en">
+          <Inventory
+            fridgeId="kitchen"
+            language="en"
+            items={viewItems}
+            onChanged={() => {}}
+          />
+        </ConfirmationProvider>
+      </SWRConfig>
+    </MemoryRouter>,
+  );
+  expect(
+    screen.queryByRole("button", { name: "Select all visible food" }),
+  ).toBeNull();
+});
+
+test("AddFood aborts in-flight AI analysis when switching to manual entry and FoodPhoto resets error when food changes", async () => {
+  const { AddFood } = await import("@/features/inventory/AddFood");
+  const { FoodPhoto } = await import("@/features/inventory/FoodPhoto");
+  let aborted = false;
+
+  globalThis.fetch = Object.assign(
+    async (_input: RequestInfo | URL, init?: RequestInit) => {
+      await new Promise<void>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          aborted = true;
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+      return json({});
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const { container } = render(
+    <MemoryRouter>
+      <AddFood
+        fridgeId="kitchen-abort"
+        language="en"
+        onAdded={() => {}}
+        preparePhoto={async () => "ZmFrZS1waG90bw=="}
+      />
+    </MemoryRouter>,
+  );
+
+  const file = new File([new Uint8Array([1, 2])], "milk.jpg", {
+    type: "image/jpeg",
+  });
+  const cameraInput = container.querySelector(
+    'input[type="file"][capture]',
+  ) as HTMLInputElement;
+  fireEvent.change(cameraInput, { target: { files: [file] } });
+
+  const analyzeBtn = await screen.findByRole("button", {
+    name: "Analyze with AI",
+  });
+  const user = userEvent.setup({ document });
+  await user.click(analyzeBtn);
+
+  const cancelAiBtn = await screen.findByRole("button", {
+    name: "Cancel AI & fill manually",
+  });
+  await user.click(cancelAiBtn);
+
+  expect(aborted).toBe(true);
+  expect(await screen.findByLabelText("Food name")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  // FoodPhoto resets failed state when food.id changes without needing an external key.
+  const baseFood: Food = {
+    id: "p1",
+    nameEn: "Apple",
+    nameTh: "แอปเปิล",
+    expiry: "2030-01-01",
+    category: "Produce",
+    adviceEn: "",
+    adviceTh: "",
+    hasPhoto: true,
+  };
+  const photoView = render(
+    <FoodPhoto fridgeId="kitchen" food={baseFood} language="en" />,
+  );
+  const firstImg = photoView.container.querySelector("img")!;
+  fireEvent.error(firstImg);
+  expect(photoView.getByText("No photo for this item.")).toBeTruthy();
+
+  photoView.rerender(
+    <FoodPhoto
+      fridgeId="kitchen"
+      food={{ ...baseFood, id: "p2" }}
+      language="en"
+    />,
+  );
+  const secondImg = photoView.container.querySelector("img");
+  expect(secondImg?.getAttribute("src")).toContain("/p2/photo");
+});
+
+test("FridgeFavorites coalesces rapid category toggles, encodes item keys on delete, and falls back names", async () => {
+  const { FridgeFavorites } =
+    await import("@/features/inventory/FridgeFavorites");
+
+  const putBodies: string[][] = [];
+  const deleteUrls: string[] = [];
+  let releaseFirstPut!: () => void;
+  let putCount = 0;
+
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method === "PUT" && url.endsWith("/categories")) {
+        putCount++;
+        const parsed = JSON.parse(String(init?.body)) as {
+          categories: string[];
+        };
+        putBodies.push(parsed.categories);
+        if (putCount === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirstPut = resolve;
+          });
+        }
+        return json({ ok: true });
+      }
+      if (method === "DELETE") {
+        deleteUrls.push(url);
+        return json({ ok: true });
+      }
+      return json({
+        categories: [],
+        category_counts: { Produce: 1, Dairy: 2 },
+        items: [
+          {
+            item_key: "sauce/a?b#1",
+            name_en: "",
+            name_th: "ซอสลับ",
+            category: "Condiments",
+            count: 1,
+          },
+        ],
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const { container } = render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <FridgeFavorites fridgeId="kitchen" language="en" />
+    </SWRConfig>,
+  );
+
+  const summary = await screen.findByText("Favorite food types");
+  expect(summary.className).toContain("min-h-11");
+
+  const user = userEvent.setup({ document });
+  await user.click(summary);
+
+  const produceBtn = screen.getByRole("button", { name: /^Produce/ });
+  const dairyBtn = screen.getByRole("button", { name: /^Dairy/ });
+  expect(produceBtn.className).toContain("min-h-11");
+
+  // Rapidly click two categories back-to-back while the first PUT is still pending.
+  await user.click(produceBtn);
+  await user.click(dairyBtn);
+  expect(produceBtn.getAttribute("aria-pressed")).toBe("true");
+  expect(dairyBtn.getAttribute("aria-pressed")).toBe("true");
+
+  await act(async () => {
+    releaseFirstPut();
+  });
+  await waitFor(() => expect(putBodies).toHaveLength(2));
+  expect(putBodies[0]).toEqual(["Produce"]);
+  expect(putBodies[1]).toEqual(["Produce", "Dairy"]);
+
+  // Thai-only favorite falls back to name_th in EN UI and encodes item_key on DELETE.
+  expect(screen.getByText("ซอสลับ")).toBeTruthy();
+  const removeFavBtn = screen.getByRole("button", {
+    name: "Remove favorite ซอสลับ",
+  });
+  await user.click(removeFavBtn);
+  await waitFor(() =>
+    expect(deleteUrls).toContain(
+      "/api/fridges/kitchen/favorites/sauce%2Fa%3Fb%231",
+    ),
+  );
+  expect(container).toBeTruthy();
+});
+
+test("FoodDetail isolates onChanged errors after a successful PATCH and double-click delete opens confirm once", async () => {
+  const { FoodDetail } = await import("@/features/inventory/FoodDetail");
+  const originalFormData = globalThis.FormData;
+  globalThis.FormData = window.FormData;
+
+  const foodItem: Food = {
+    id: "fd-1",
+    nameEn: "Butter",
+    nameTh: "เนย",
+    expiry: "2030-05-01",
+    category: "Dairy",
+    adviceEn: "",
+    adviceTh: "",
+    hasPhoto: false,
+  };
+  let detailDeletes = 0;
+  globalThis.fetch = Object.assign(
+    async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "DELETE") detailDeletes++;
+      return json({ ok: true });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  try {
+    render(
+      <MemoryRouter>
+        <ConfirmationProvider language="en">
+          <FoodDetail
+            fridgeId="kitchen"
+            itemId="fd-1"
+            items={[foodItem]}
+            language="en"
+            onChanged={() => Promise.reject(new Error("Refresh glitch"))}
+          />
+        </ConfirmationProvider>
+      </MemoryRouter>,
+    );
+
+    const user = userEvent.setup({ document });
+    await user.click(screen.getByRole("button", { name: "Edit item" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Item updated")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Rapid double-click on Delete opens confirm once.
+    const delBtn = screen.getByRole("button", { name: "Take out / delete" });
+    fireEvent.click(delBtn);
+    fireEvent.click(delBtn);
+    const alerts = await screen.findAllByRole("alertdialog");
+    expect(alerts).toHaveLength(1);
+    expect(detailDeletes).toBe(0);
+  } finally {
+    globalThis.FormData = originalFormData;
+  }
 });

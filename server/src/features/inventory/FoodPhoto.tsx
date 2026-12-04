@@ -13,9 +13,12 @@ export function FoodPhoto({
   food: Food;
   language: Language;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const t = words[language];
   const emoji = CAT_EMOJIS[food.category] ?? "📦";
+  const photoSrc =
+    inventoryEndpoint(fridgeId) + "/" + encodeURIComponent(food.id) + "/photo";
+  const failed = failedSrc === photoSrc;
 
   if (!food.hasPhoto || failed) {
     return (
@@ -36,18 +39,13 @@ export function FoodPhoto({
     <div className="overflow-hidden rounded-xl border border-border bg-muted/30">
       <img
         className="max-h-72 w-full object-contain"
-        src={
-          inventoryEndpoint(fridgeId) +
-          "/" +
-          encodeURIComponent(food.id) +
-          "/photo"
-        }
+        src={photoSrc}
         alt={foodName(food, language)}
         width={800}
         height={600}
         decoding="async"
         fetchPriority="high"
-        onError={() => setFailed(true)}
+        onError={() => setFailedSrc(photoSrc)}
       />
     </div>
   );

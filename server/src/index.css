@@ -258,6 +258,10 @@
   select {
     -webkit-tap-highlight-color: transparent;
   }
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
   :focus-visible {
     outline: 3px solid var(--ring);
     outline-offset: 2px;

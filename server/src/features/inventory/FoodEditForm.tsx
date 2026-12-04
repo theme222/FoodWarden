@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { StatusAlert } from "@/components/status-alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -15,7 +16,7 @@ import {
 import { categories, categoryLabel, words } from "@/i18n/words";
 import { localTimestamp } from "@/lib/format";
 import type { Food, Language } from "@/lib/types";
-import { foodRoute } from "./food-helpers";
+import { foodRoute, isValidIsoDate } from "./food-helpers";
 
 export function FoodMatchingCopies({
   group,
@@ -81,6 +82,8 @@ export function FoodMatchingCopies({
   );
 }
 
+type EditField = "name_en" | "name_th" | "expiry" | "category";
+
 export function FoodEditForm({
   food,
   language,
@@ -92,17 +95,53 @@ export function FoodEditForm({
   busy: boolean;
   onSave: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const th = language === "th";
   const t = words[language];
   const formId = useId();
-  const defaultCategory = Object.hasOwn(categories, food.category)
+  const propCategory = Object.hasOwn(categories, food.category)
     ? food.category
     : "Other";
-  const [category, setCategory] = useState(defaultCategory);
+  const [draft, setDraft] = useState({
+    name_en: food.nameEn,
+    name_th: food.nameTh,
+    expiry: food.expiry,
+    category: propCategory,
+  });
+  const [dirty, setDirty] = useState<Set<EditField>>(() => new Set());
+  const [expiryError, setExpiryError] = useState<string | null>(null);
+
+  const nameEn = dirty.has("name_en") ? draft.name_en : food.nameEn;
+  const nameTh = dirty.has("name_th") ? draft.name_th : food.nameTh;
+  const expiry = dirty.has("expiry") ? draft.expiry : food.expiry;
+  const category = dirty.has("category") ? draft.category : propCategory;
+
+  function updateField(field: EditField, value: string) {
+    if (field === "expiry") setExpiryError(null);
+    setDraft((previous) => ({ ...previous, [field]: value }));
+    setDirty((previous) => {
+      if (previous.has(field)) return previous;
+      const next = new Set(previous);
+      next.add(field);
+      return next;
+    });
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (!isValidIsoDate(expiry.trim())) {
+      event.preventDefault();
+      setExpiryError(
+        th ? "วันหมดอายุไม่ถูกต้องตามปฏิทิน" : "Please enter a valid expiry date.",
+      );
+      return;
+    }
+    setExpiryError(null);
+    onSave(event);
+  }
 
   return (
     <form
       className="flex flex-col gap-4 rounded-xl border border-border bg-muted/35 p-4"
-      onSubmit={onSave}
+      onSubmit={handleSubmit}
     >
       <fieldset
         disabled={busy}
@@ -113,7 +152,8 @@ export function FoodEditForm({
           <Input
             id={`${formId}-name-en`}
             name="name_en"
-            defaultValue={food.nameEn}
+            value={nameEn}
+            onChange={(e) => updateField("name_en", e.target.value)}
             required
             maxLength={100}
           />
@@ -123,7 +163,8 @@ export function FoodEditForm({
           <Input
             id={`${formId}-name-th`}
             name="name_th"
-            defaultValue={food.nameTh}
+            value={nameTh}
+            onChange={(e) => updateField("name_th", e.target.value)}
             required
             maxLength={100}
           />
@@ -134,9 +175,12 @@ export function FoodEditForm({
             id={`${formId}-expiry`}
             name="expiry"
             type="date"
-            defaultValue={food.expiry}
+            value={expiry}
+            aria-invalid={Boolean(expiryError) || undefined}
+            onChange={(e) => updateField("expiry", e.target.value)}
             required
           />
+          {expiryError && <StatusAlert>{expiryError}</StatusAlert>}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${formId}-category`}>{t.category}</Label>
@@ -144,7 +188,7 @@ export function FoodEditForm({
           <Select
             value={category}
             onValueChange={(next) => {
-              if (next) setCategory(next);
+              if (next) updateField("category", next);
             }}
           >
             <SelectTrigger

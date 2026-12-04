@@ -80,7 +80,7 @@ export function FoodDetailHeader({
             <ArrowLeft size={16} aria-hidden="true" />
             {th ? "กลับ" : "Back"}
           </Link>
-          <h1 className="m-0 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+          <h1 className="m-0 text-xl font-bold tracking-tight break-words text-foreground sm:text-2xl">
             {foodName(food, language)}
           </h1>
         </div>
@@ -158,7 +158,7 @@ export function FoodExpirySummary({
           <h3 className="m-0 text-sm font-semibold text-foreground">
             {th ? "คำแนะนำการเก็บรักษา" : "Storage tip"}
           </h3>
-          <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+          <p className="m-0 text-sm leading-relaxed break-words text-muted-foreground">
             {advice}
           </p>
         </div>

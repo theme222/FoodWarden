@@ -5,7 +5,9 @@ import { useConfirm } from "@/components/confirmation";
 import { lineAction, useFavorites } from "@/features/line/line-data";
 import { foodName } from "@/i18n/words";
 import type { Food, Language } from "@/lib/types";
+import { useAsyncActionLock } from "@/lib/use-async-action-lock";
 import { useNow } from "@/lib/use-now";
+import { isValidIsoDate } from "./food-helpers";
 import {
   buildFavoriteShelves,
   filterAndSortInventory,
@@ -16,6 +18,13 @@ import {
 } from "./inventory-selectors";
 import { restoreRemovedFood } from "./restore-food";
 
+const EMPTY_PATCH = {
+  name_th: "",
+  name_en: "",
+  estimated_expiry_date: "",
+  category: "",
+};
+
 export function useInventory({
   fridgeId,
   items,
@@ -25,7 +34,7 @@ export function useInventory({
   fridgeId: string;
   items: Food[];
   language: Language;
-  onChanged: () => void;
+  onChanged: () => unknown;
 }) {
   const th = language === "th";
   const now = useNow();
@@ -55,14 +64,9 @@ export function useInventory({
   const favorites = useFavorites(fridgeId);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useAsyncActionLock();
   const [editing, setEditing] = useState(false);
-  const [patch, setPatch] = useState({
-    name_th: "",
-    name_en: "",
-    estimated_expiry_date: "",
-    category: "",
-  });
+  const [patch, setPatch] = useState(EMPTY_PATCH);
   const confirm = useConfirm();
 
   const favoriteCategories = new Set(favorites.data?.categories);
@@ -85,10 +89,16 @@ export function useInventory({
     language,
   });
 
+  const isSelecting = selecting && items.length > 0;
   const shelves = favoritesOnly
-    ? buildFavoriteShelves(items, favorites.data, now)
+    ? buildFavoriteShelves(visible, favorites.data, now, {
+        filter,
+        category,
+        sort,
+        language,
+      })
     : [];
-  const chosen = items.filter((food) => selected.has(food.id));
+  const chosen = visible.filter((food) => selected.has(food.id));
   const hasActiveFilters =
     Boolean(search.trim()) ||
     Boolean(category) ||
@@ -114,104 +124,122 @@ export function useInventory({
     });
   }
 
-  async function mutateItems(
+  async function executeBatch(
+    targets: Food[],
     method: "DELETE" | "PATCH",
     body?: Record<string, string>,
   ) {
-    if (busy || !chosen.length) return;
-    setBusy(true);
+    if (!targets.length) return;
     const succeeded = new Set<string>();
-    try {
-      for (let start = 0; start < chosen.length; start += 5) {
-        const batch = await Promise.allSettled(
-          chosen.slice(start, start + 5).map(async (food) => {
-            await lineAction(
-              `/api/fridges/${encodeURIComponent(fridgeId)}/inventory/${encodeURIComponent(food.id)}`,
-              method,
-              body,
-            );
-            return food.id;
-          }),
-        );
-        for (const result of batch) {
-          if (result.status === "fulfilled") succeeded.add(result.value);
-        }
-      }
-      setSelected(
-        (previous) => new Set([...previous].filter((id) => !succeeded.has(id))),
+    for (let start = 0; start < targets.length; start += 5) {
+      const batch = await Promise.allSettled(
+        targets.slice(start, start + 5).map(async (food) => {
+          await lineAction(
+            `/api/fridges/${encodeURIComponent(fridgeId)}/inventory/${encodeURIComponent(food.id)}`,
+            method,
+            body,
+          );
+          return food.id;
+        }),
       );
-      onChanged();
-      void favorites.mutate().catch(() => {});
-      setEditing(false);
-      if (succeeded.size === chosen.length) {
-        toast.success(
-          th
-            ? `${method === "DELETE" ? "นำออก" : "อัปเดต"} ${succeeded.size} ชิ้นแล้ว`
-            : `${succeeded.size} items ${method === "DELETE" ? "removed" : "updated"}`,
-        );
-      } else {
-        toast.error(
-          th
-            ? `สำเร็จ ${succeeded.size} จาก ${chosen.length} ชิ้น กรุณาลองรายการที่เหลืออีกครั้ง`
-            : `${succeeded.size} of ${chosen.length} succeeded. Retry remaining items.`,
-        );
+      for (const result of batch) {
+        if (result.status === "fulfilled") succeeded.add(result.value);
       }
-    } finally {
-      setBusy(false);
+    }
+    setSelected(
+      (previous) => new Set([...previous].filter((id) => !succeeded.has(id))),
+    );
+    try {
+      await onChanged();
+    } catch {
+      /* Mutation results are already tracked; ignore background reload failure. */
+    }
+    void favorites.mutate().catch(() => {});
+
+    if (succeeded.size === targets.length) {
+      setEditing(false);
+      setPatch(EMPTY_PATCH);
+      if (method === "DELETE" && succeeded.size >= items.length) {
+        setSelecting(false);
+      }
+      toast.success(
+        th
+          ? `${method === "DELETE" ? "นำออก" : "อัปเดต"} ${succeeded.size} ชิ้นแล้ว`
+          : `${succeeded.size} items ${method === "DELETE" ? "removed" : "updated"}`,
+      );
+    } else {
+      toast.error(
+        th
+          ? `สำเร็จ ${succeeded.size} จาก ${targets.length} ชิ้น กรุณาลองรายการที่เหลืออีกครั้ง`
+          : `${succeeded.size} of ${targets.length} succeeded. Retry remaining items.`,
+      );
     }
   }
 
   async function takeOutSingle(food: Food) {
-    if (busy) return;
-    const label = foodName(food, language);
-    if (
-      !(await confirm(
-        th ? `นำ "${label}" ออกจากตู้เย็น?` : `Take "${label}" out of the fridge?`,
-        th ? "นำออก" : "Take out",
-        "take",
-      ))
-    ) {
-      return;
-    }
-    setBusy(true);
-    try {
-      await lineAction(
-        `/api/fridges/${encodeURIComponent(fridgeId)}/inventory/${encodeURIComponent(food.id)}`,
-        "DELETE",
-      );
-      onChanged();
-      void favorites.mutate().catch(() => {});
-      toast.success(th ? `นำ "${label}" ออกแล้ว` : `Took out "${label}"`, {
-        duration: 6000,
-        action: {
-          label: th ? "เลิกทำ" : "Undo",
-          onClick: () =>
-            void restoreRemovedFood(fridgeId, food, label, th, onChanged),
-        },
-      });
-    } catch {
-      toast.error(th ? "นำออกไม่สำเร็จ ลองอีกครั้ง" : "Could not take out item");
-    } finally {
-      setBusy(false);
-    }
+    await run(async () => {
+      const label = foodName(food, language);
+      if (
+        !(await confirm(
+          th
+            ? `นำ "${label}" ออกจากตู้เย็น?`
+            : `Take "${label}" out of the fridge?`,
+          th ? "นำออก" : "Take out",
+          "take",
+        ))
+      ) {
+        return;
+      }
+      try {
+        await lineAction(
+          `/api/fridges/${encodeURIComponent(fridgeId)}/inventory/${encodeURIComponent(food.id)}`,
+          "DELETE",
+        );
+        try {
+          await onChanged();
+        } catch {
+          /* Deletion already succeeded. */
+        }
+        void favorites.mutate().catch(() => {});
+        toast.success(th ? `นำ "${label}" ออกแล้ว` : `Took out "${label}"`, {
+          duration: 6000,
+          action: {
+            label: th ? "เลิกทำ" : "Undo",
+            onClick: () =>
+              void restoreRemovedFood(fridgeId, food, label, th, async () => {
+                await onChanged();
+              }),
+          },
+        });
+      } catch {
+        toast.error(th ? "นำออกไม่สำเร็จ ลองอีกครั้ง" : "Could not take out item");
+      }
+    });
   }
 
   async function remove() {
-    if (
-      await confirm(
-        th
-          ? `นำอาหารที่เลือก ${chosen.length} ชิ้นออกจากตู้เย็น?`
-          : `Remove ${chosen.length} selected pieces?`,
-        th ? "นำออก" : "Take out",
-        "take",
-      )
-    ) {
-      await mutateItems("DELETE");
-    }
+    const targets = [...chosen];
+    if (!targets.length) return;
+    await run(async () => {
+      if (
+        !(await confirm(
+          th
+            ? `นำอาหารที่เลือก ${targets.length} ชิ้นออกจากตู้เย็น?`
+            : `Remove ${targets.length} selected pieces?`,
+          th ? "นำออก" : "Take out",
+          "take",
+        ))
+      ) {
+        return;
+      }
+      await executeBatch(targets, "DELETE");
+    });
   }
 
   async function edit(event: FormEvent) {
     event.preventDefault();
+    const targets = [...chosen];
+    if (!targets.length) return;
     const body = Object.fromEntries(
       Object.entries(patch)
         .filter(([, value]) => value.trim())
@@ -221,7 +249,16 @@ export function useInventory({
       toast.error(th ? "กรอกอย่างน้อยหนึ่งช่อง" : "Change at least one field");
       return;
     }
-    await mutateItems("PATCH", body);
+    if (
+      body.estimated_expiry_date &&
+      !isValidIsoDate(body.estimated_expiry_date)
+    ) {
+      toast.error(
+        th ? "วันหมดอายุไม่ถูกต้องตามปฏิทิน" : "Invalid calendar expiry date",
+      );
+      return;
+    }
+    await run(() => executeBatch(targets, "PATCH", body));
   }
 
   return {
@@ -242,7 +279,7 @@ export function useInventory({
     setFavoritesOnly,
     favorites,
     shelves,
-    selecting,
+    selecting: isSelecting,
     setSelecting,
     selected,
     setSelected,

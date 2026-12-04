@@ -118,11 +118,17 @@ export function AddFoodCaptureStep({
               variant="outline"
               size="lg"
               className="min-h-11"
-              disabled={busy}
+              disabled={photoBusy}
               onClick={onSkipToManual}
             >
               <PencilLine size={17} aria-hidden="true" />
-              {th ? "ใช้รูปนี้แล้วกรอกเอง" : "Use photo & fill manually"}
+              {analyzing
+                ? th
+                  ? "ยกเลิก AI แล้วกรอกเอง"
+                  : "Cancel AI & fill manually"
+                : th
+                  ? "ใช้รูปนี้แล้วกรอกเอง"
+                  : "Use photo & fill manually"}
             </Button>
           </div>
         )}

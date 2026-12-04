@@ -70,7 +70,7 @@ export function FavoritesShelves({ view }: { view: InventoryView }) {
                       </span>
                     )}
                   </div>
-                  <span className="truncate text-sm font-semibold text-foreground">
+                  <span className="line-clamp-2 py-0.5 text-sm leading-relaxed font-semibold break-words text-foreground">
                     {title}
                   </span>
                   <Badge

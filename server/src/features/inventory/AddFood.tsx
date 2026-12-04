@@ -14,7 +14,7 @@ import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { AddFoodCaptureStep } from "./AddFoodCaptureStep";
 import { AddFoodCategoryField, AddFoodPhotoField } from "./AddFoodFields";
-import { addDaysBangkok, prepareJpeg } from "./food-helpers";
+import { addDaysBangkok, isValidIsoDate, prepareJpeg } from "./food-helpers";
 import { inventoryEndpoint } from "./restore-food";
 
 interface AiDraftMeta {
@@ -47,8 +47,7 @@ function readStoredAddDraft(fridgeId: string): StoredAddDraft | null {
       step: record.step === "review" ? "review" : "capture",
       name: typeof record.name === "string" ? record.name : "",
       expiry:
-        typeof record.expiry === "string" &&
-        /^\d{4}-\d{2}-\d{2}$/.test(record.expiry)
+        typeof record.expiry === "string" && isValidIsoDate(record.expiry)
           ? record.expiry
           : addDaysBangkok(7),
       category:
@@ -77,13 +76,14 @@ export function AddFood({
   const t = words[language];
   const navigate = useNavigate();
   const formId = useId();
+  const [defaultExpiry] = useState(() => addDaysBangkok(7));
   const [initialDraft] = useState(() => readStoredAddDraft(fridgeId));
   const [step, setStep] = useState<"capture" | "review">(
     () => initialDraft?.step ?? "capture",
   );
   const [name, setName] = useState(() => initialDraft?.name ?? "");
   const [expiry, setExpiry] = useState(
-    () => initialDraft?.expiry ?? addDaysBangkok(7),
+    () => initialDraft?.expiry ?? defaultExpiry,
   );
   const [category, setCategory] = useState(
     () => initialDraft?.category ?? "Other",
@@ -98,14 +98,25 @@ export function AddFood({
   >(null);
   const [saving, setSaving] = useState(false);
   const photoSeq = useRef(0);
+  const analyzeAbortRef = useRef<AbortController | null>(null);
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const expiryInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    return () => {
+      analyzeAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       const hasDraft = Boolean(
-        name.trim() || step === "review" || category !== "Other",
+        name.trim() ||
+        step === "review" ||
+        category !== "Other" ||
+        expiry !== defaultExpiry ||
+        photo,
       );
       if (hasDraft) {
         sessionStorage.setItem(
@@ -118,7 +129,7 @@ export function AddFood({
     } catch {
       /* Ignore storage failures in restricted contexts. */
     }
-  }, [fridgeId, step, name, expiry, category]);
+  }, [fridgeId, step, name, expiry, category, defaultExpiry, photo]);
 
   function focusInvalidField(input: HTMLInputElement | null) {
     if (!input) return;
@@ -128,6 +139,9 @@ export function AddFood({
 
   async function selectPhoto(file: File | undefined) {
     if (!file) return;
+    analyzeAbortRef.current?.abort();
+    analyzeAbortRef.current = null;
+    setAnalyzing(false);
     const seq = ++photoSeq.current;
     setPhotoBusy(true);
     setError(null);
@@ -136,6 +150,7 @@ export function AddFood({
       const prepared = await preparePhoto(file);
       if (photoSeq.current !== seq) return;
       setPhoto(prepared);
+      setAiDraft(null);
     } catch {
       if (photoSeq.current !== seq) return;
       setError("photo");
@@ -148,6 +163,9 @@ export function AddFood({
 
   async function analyzeWithAi() {
     if (!photo || analyzing || photoBusy) return;
+    analyzeAbortRef.current?.abort();
+    const controller = new AbortController();
+    analyzeAbortRef.current = controller;
     setAnalyzing(true);
     setAnalyzeError(null);
     try {
@@ -156,12 +174,15 @@ export function AddFood({
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jpeg_base64: photo }),
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
       if (!response.ok) {
         const errorBody = (await response.json().catch(() => null)) as Record<
           string,
           unknown
         > | null;
+        if (controller.signal.aborted) return;
         const code =
           typeof errorBody?.error === "string" ? errorBody.error : "";
         if (code === "UNIDENTIFIABLE") {
@@ -195,6 +216,7 @@ export function AddFood({
         string,
         unknown
       > | null;
+      if (controller.signal.aborted) return;
       if (!body) {
         setAnalyzeError(
           th
@@ -215,7 +237,7 @@ export function AddFood({
           : "Other";
       const draftExpiry =
         typeof body.estimated_expiry_date === "string" &&
-        /^\d{4}-\d{2}-\d{2}$/.test(body.estimated_expiry_date)
+        isValidIsoDate(body.estimated_expiry_date)
           ? body.estimated_expiry_date
           : addDaysBangkok(7);
       const storageTh =
@@ -238,14 +260,23 @@ export function AddFood({
       });
       setError(null);
       setStep("review");
-    } catch {
+    } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === "AbortError")
+      ) {
+        return;
+      }
       setAnalyzeError(
         th
           ? "เชื่อมต่อ AI ไม่ได้ชั่วคราว สามารถกรอกข้อมูลเองได้"
           : "Could not reach AI right now. You can fill details manually.",
       );
     } finally {
-      setAnalyzing(false);
+      if (analyzeAbortRef.current === controller) {
+        analyzeAbortRef.current = null;
+        setAnalyzing(false);
+      }
     }
   }
 
@@ -258,7 +289,7 @@ export function AddFood({
       focusInvalidField(nameInputRef.current);
       return;
     }
-    if (!expiry) {
+    if (!isValidIsoDate(expiry)) {
       setError("expiry");
       focusInvalidField(expiryInputRef.current);
       return;
@@ -334,6 +365,9 @@ export function AddFood({
         onSelectPhoto={(file) => void selectPhoto(file)}
         onClearPhoto={() => {
           photoSeq.current++;
+          analyzeAbortRef.current?.abort();
+          analyzeAbortRef.current = null;
+          setAnalyzing(false);
           setPhotoBusy(false);
           setPhoto(null);
           setAiDraft(null);
@@ -342,7 +376,11 @@ export function AddFood({
         }}
         onAnalyze={() => void analyzeWithAi()}
         onSkipToManual={() => {
+          analyzeAbortRef.current?.abort();
+          analyzeAbortRef.current = null;
+          setAnalyzing(false);
           setAnalyzeError(null);
+          setError((prev) => (prev === "photo" ? null : prev));
           setStep("review");
         }}
       />
@@ -380,7 +418,10 @@ export function AddFood({
           variant="outline"
           size="sm"
           disabled={saving}
-          onClick={() => setStep("capture")}
+          onClick={() => {
+            setError((prev) => (prev === "photo" ? null : prev));
+            setStep("capture");
+          }}
         >
           <Camera size={15} aria-hidden="true" />
           {th ? "เปลี่ยนรูป / สแกนใหม่" : "Change photo"}
@@ -536,6 +577,7 @@ export function AddFood({
                   size="sm"
                   onClick={() => {
                     setPhoto(null);
+                    setAiDraft(null);
                     setError(null);
                   }}
                 >

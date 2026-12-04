@@ -12,6 +12,7 @@ export function InventoryRow({
   statusLabel,
   expiry,
   href,
+  onToggleSelect,
   photoUrl,
   selection,
   selected,
@@ -25,6 +26,7 @@ export function InventoryRow({
   statusLabel: string;
   expiry: string;
   href?: string;
+  onToggleSelect?: () => void;
   photoUrl?: string;
   selection?: ReactNode;
   selected?: boolean;
@@ -57,7 +59,7 @@ export function InventoryRow({
   );
 
   const detailsClass =
-    "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-md text-inherit no-underline";
+    "grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-md text-inherit no-underline";
 
   return (
     <li
@@ -78,6 +80,17 @@ export function InventoryRow({
           >
             {content}
           </Link>
+        ) : onToggleSelect ? (
+          <button
+            type="button"
+            className={cn(
+              detailsClass,
+              "min-h-11 cursor-pointer border-0 bg-transparent p-0 text-left",
+            )}
+            onClick={onToggleSelect}
+          >
+            {content}
+          </button>
         ) : (
           <div className={detailsClass}>{content}</div>
         )}

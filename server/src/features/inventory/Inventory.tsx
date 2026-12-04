@@ -1,10 +1,11 @@
 import { Pencil, RotateCcw, Trash2 } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { categoryLabel, foodName } from "@/i18n/words";
 import { expiryLabel } from "@/lib/format";
 import type { Food } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { BulkEditSheet } from "./BulkEditSheet";
 import { FavoritesShelves } from "./FavoritesShelves";
 import { FavoriteToggle } from "./FavoriteToggle";
@@ -45,7 +46,8 @@ function FoodGroupRow({ group, view }: { group: Food[]; view: InventoryView }) {
       status={state === "unknown" ? "neutral" : state}
       statusLabel={relText}
       expiry={food.expiry ? expiryLabel(food.expiry, language) : ""}
-      href={detailUrl}
+      href={selecting ? undefined : detailUrl}
+      onToggleSelect={selecting ? () => toggleGroup(group) : undefined}
       photoUrl={
         food.hasPhoto
           ? `/api/fridges/${encodeURIComponent(fridgeId)}/inventory/${encodeURIComponent(food.id)}/photo`
@@ -161,12 +163,23 @@ function InventoryContents({ view }: { view: InventoryView }) {
   );
 }
 
-function InventorySelection({ view }: { view: InventoryView }) {
-  const { th, selecting, busy, setEditing, setPatch, chosen, remove } = view;
+function InventorySelection({
+  view,
+  searchFocused,
+}: {
+  view: InventoryView;
+  searchFocused: boolean;
+}) {
+  const { th, selecting, busy, editing, setEditing, setPatch, chosen, remove } =
+    view;
   if (!chosen.length || !selecting) return null;
   return (
     <section
-      className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-30 mx-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-md md:bottom-5"
+      className={cn(
+        "z-30 mx-auto flex w-full max-w-xl flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur-md",
+        !searchFocused &&
+          "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:bottom-5",
+      )}
       aria-label={th ? "จัดการอาหารที่เลือก" : "Selected food actions"}
     >
       <strong className="px-1 text-sm font-semibold whitespace-nowrap text-foreground">
@@ -179,12 +192,14 @@ function InventorySelection({ view }: { view: InventoryView }) {
           size="sm"
           disabled={busy}
           onClick={() => {
-            setPatch({
-              name_th: "",
-              name_en: "",
-              estimated_expiry_date: "",
-              category: "",
-            });
+            if (!editing) {
+              setPatch({
+                name_th: "",
+                name_en: "",
+                estimated_expiry_date: "",
+                category: "",
+              });
+            }
             setEditing(true);
           }}
         >
@@ -208,6 +223,7 @@ function InventorySelection({ view }: { view: InventoryView }) {
 
 export function Inventory(props: Parameters<typeof useInventory>[0]) {
   const view = useInventory(props);
+  const [searchFocused, setSearchFocused] = useState(false);
   return (
     <>
       <section
@@ -215,10 +231,10 @@ export function Inventory(props: Parameters<typeof useInventory>[0]) {
         className="flex scroll-mt-20 flex-col gap-3"
         aria-labelledby="food-title"
       >
-        <InventoryToolbar view={view} />
+        <InventoryToolbar view={view} onSearchFocusChange={setSearchFocused} />
         <InventoryContents view={view} />
       </section>
-      <InventorySelection view={view} />
+      <InventorySelection view={view} searchFocused={searchFocused} />
       <BulkEditSheet view={view} />
     </>
   );
