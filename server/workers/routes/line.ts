@@ -21,7 +21,8 @@ import {
 } from "../lib/personal";
 import { enqueuePersonalTest } from "../lib/personal-notifications";
 import { notifyFridgeRoom } from "../lib/room";
-import type { AppBindings } from "../types";
+import type { ApiErrorEnvelope, AppBindings } from "../types";
+import { enforceTrustedOrigin } from "./middleware";
 
 export const lineRoutes = new Hono<{
   Bindings: AppBindings;
@@ -56,9 +57,23 @@ lineRoutes.onError((error, c) => {
   );
 });
 lineRoutes.post("/line/webhook", async (c) => {
-  if (!lineReady(c.env)) return c.json({ error: "SERVICE_UNAVAILABLE" }, 503);
+  if (!lineReady(c.env))
+    return c.json<ApiErrorEnvelope>(
+      {
+        error: "SERVICE_UNAVAILABLE",
+        message: "LINE integration is not configured.",
+      },
+      503,
+    );
   const body = await readLimitedBody(c.req.raw, 1_000_000);
-  if (!body) return c.json({ error: "PAYLOAD_TOO_LARGE" }, 413);
+  if (!body)
+    return c.json<ApiErrorEnvelope>(
+      {
+        error: "PAYLOAD_TOO_LARGE",
+        message: "Webhook payload is too large.",
+      },
+      413,
+    );
   if (
     !(await verifyLineSignature(
       body,
@@ -66,12 +81,18 @@ lineRoutes.post("/line/webhook", async (c) => {
       c.env.LINE_CHANNEL_SECRET!.trim(),
     ))
   )
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Invalid LINE signature." },
+      403,
+    );
   let payload: unknown;
   try {
     payload = JSON.parse(new TextDecoder().decode(body));
   } catch {
-    return c.json({ error: "INVALID_PAYLOAD" }, 400);
+    return c.json<ApiErrorEnvelope>(
+      { error: "INVALID_PAYLOAD", message: "Invalid webhook payload." },
+      400,
+    );
   }
   await processLineWebhook(c.env, payload, Math.floor(Date.now() / 1000));
   return c.json({ ok: true });
@@ -88,26 +109,12 @@ lineRoutes.use("*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
   const user = await getAuthenticatedUser(c.env, c.req.raw);
   if (!user)
-    return c.json(
+    return c.json<ApiErrorEnvelope>(
       { error: "UNAUTHORIZED", message: "Authentication is required." },
       401,
     );
-  if (c.req.method !== "GET") {
-    const origin = c.req.header("Origin");
-    const allowed = new Set([
-      new URL(c.env.BETTER_AUTH_URL || c.req.url).origin,
-    ]);
-    if (c.env.APP_ENV === "development")
-      for (const url of [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:8787",
-        "http://127.0.0.1:8787",
-      ])
-        allowed.add(url);
-    if (origin && !allowed.has(origin))
-      return c.json({ error: "FORBIDDEN", message: "Untrusted origin." }, 403);
-  }
+  const csrfError = enforceTrustedOrigin(c);
+  if (csrfError) return csrfError;
   c.set("user", user);
   await next();
 });
@@ -203,7 +210,10 @@ lineRoutes.post("/me/line/test", async (c) => {
 lineRoutes.get("/fridges/:fridgeId/line", async (c) => {
   const id = c.req.param("fridgeId");
   if (!(await membership(c.env, c.get("user"), id)))
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   const row = await c.env.DB.prepare(
     "SELECT line_target_id FROM fridges WHERE id=?",
   )
@@ -219,7 +229,10 @@ lineRoutes.get("/fridges/:fridgeId/line", async (c) => {
 lineRoutes.post("/fridges/:fridgeId/line/pair", async (c) => {
   const id = c.req.param("fridgeId");
   if (!(await membership(c.env, c.get("user"), id, true)))
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   return c.json(
     await createPairingCode(
       c.env,
@@ -234,7 +247,10 @@ lineRoutes.delete("/fridges/:fridgeId/line", async (c) => {
   const user = c.get("user");
   const id = c.req.param("fridgeId");
   if (!(await membership(c.env, user, id, true)))
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   const [updated] = await c.env.DB.batch([
     c.env.DB.prepare(
       "UPDATE fridges SET line_target_id=NULL WHERE id=? AND EXISTS(SELECT 1 FROM fridge_members WHERE fridge_id=? AND email=? AND role='owner')",
@@ -246,14 +262,21 @@ lineRoutes.delete("/fridges/:fridgeId/line", async (c) => {
       "UPDATE line_outbox SET failed=1 WHERE fridge_id=? AND NOT EXISTS(SELECT 1 FROM fridges WHERE id=? AND line_target_id IS NOT NULL)",
     ).bind(id, id),
   ]);
-  if (!updated?.meta.changes) return c.json({ error: "FORBIDDEN" }, 403);
+  if (!updated?.meta.changes)
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   await notifyFridgeRoom(c.env, id, { type: "line_settings_changed" });
   return c.json({ ok: true });
 });
 lineRoutes.post("/fridges/:fridgeId/line/test", async (c) => {
   const id = c.req.param("fridgeId");
   if (!(await membership(c.env, c.get("user"), id, true)))
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   if (!lineReady(c.env))
     throw new LinePairingError("LINE is not configured.", 503);
   const status = await enqueueFridgeLineTest(
@@ -267,17 +290,26 @@ lineRoutes.get("/fridges/:fridgeId/favorites", async (c) => {
   const id = c.req.param("fridgeId");
   const user = c.get("user");
   if (!(await membership(c.env, user, id)))
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   return c.json(await readFavorites(c.env.DB, user.id, id));
 });
 lineRoutes.put("/fridges/:fridgeId/favorites/categories", async (c) => {
   const id = c.req.param("fridgeId");
   const user = c.get("user");
   if (!(await membership(c.env, user, id)))
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   const body = await jsonInput(c.req.raw);
   if (!validCategories(body.categories))
-    return c.json({ error: "INVALID_PAYLOAD" }, 400);
+    return c.json<ApiErrorEnvelope>(
+      { error: "INVALID_PAYLOAD", message: "Invalid category selection." },
+      400,
+    );
   await c.env.DB.batch([
     c.env.DB.prepare(
       "DELETE FROM user_fridge_fav_categories WHERE fridge_id=? AND user_id=?",
@@ -294,19 +326,31 @@ lineRoutes.put("/fridges/:fridgeId/favorites/:itemId", async (c) => {
   const id = c.req.param("fridgeId");
   const user = c.get("user");
   if (!(await membership(c.env, user, id)))
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   if (!(await setFavorite(c.env.DB, user.id, id, c.req.param("itemId"))))
-    return c.json({ error: "NOT_FOUND" }, 404);
+    return c.json<ApiErrorEnvelope>(
+      { error: "NOT_FOUND", message: "Item not found." },
+      404,
+    );
   return c.json({ ok: true });
 });
 lineRoutes.delete("/fridges/:fridgeId/favorites/:key", async (c) => {
   const id = c.req.param("fridgeId");
   const user = c.get("user");
   if (!(await membership(c.env, user, id)))
-    return c.json({ error: "FORBIDDEN" }, 403);
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
   const key = c.req.param("key");
   if (!/^[a-f0-9]{64}$/.test(key))
-    return c.json({ error: "INVALID_PAYLOAD" }, 400);
+    return c.json<ApiErrorEnvelope>(
+      { error: "INVALID_PAYLOAD", message: "Invalid favorite item key." },
+      400,
+    );
   await c.env.DB.prepare(
     "DELETE FROM user_fridge_favorites WHERE fridge_id=? AND user_id=? AND item_key=?",
   )

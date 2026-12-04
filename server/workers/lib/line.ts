@@ -1,5 +1,5 @@
 import { LinePairingError } from "./line-pairing";
-import { retireUnreferencedPhoto } from "./storage";
+import { retireUnreferencedPhotos } from "./storage";
 import type { AppBindings } from "../types";
 import {
   doorLineMessage,
@@ -21,6 +21,8 @@ import {
   LINE_MAX_MESSAGES_PER_REQUEST,
   LINE_MAX_TEXT_LENGTH,
   capLineText,
+  classifyLinePushResponse,
+  type LinePushResult,
 } from "./line-format";
 import type { TelemetrySample } from "./telemetry";
 
@@ -90,10 +92,12 @@ async function sendLinePush(
   targetId: string,
   messages: LineTextMessage[],
   retryKey: string,
-): Promise<"accepted" | "retry" | "rejected"> {
+): Promise<LinePushResult> {
   const token = env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
   const to = targetId.trim();
-  if (!token || !to || messages.length === 0) return "retry";
+  if (!token || !to || messages.length === 0) {
+    return { outcome: "retry", rateLimited: false, retryAfterS: null };
+  }
 
   const baseUrl = (
     env.LINE_API_BASE_URL?.trim() || DEFAULT_LINE_BASE_URL
@@ -117,18 +121,9 @@ async function sendLinePush(
           })),
       }),
     });
-    const ok =
-      response.ok ||
-      (response.status === 409 &&
-        response.headers.has("x-line-accepted-request-id"));
-    await response.body?.cancel();
-    return ok
-      ? "accepted"
-      : response.status >= 500 || response.status === 429
-        ? "retry"
-        : "rejected";
+    return await classifyLinePushResponse(response);
   } catch {
-    return "retry";
+    return { outcome: "retry", rateLimited: false, retryAfterS: null };
   }
 }
 
@@ -321,14 +316,7 @@ async function cleanupOrphanedFoodCrops(
     cursor = page.cursor;
   }
 
-  let deletedCount = 0;
-  for (let i = 0; i < staleKeys.length; i += 1000) {
-    const batch = staleKeys.slice(i, i + 1000);
-    for (const key of batch) {
-      if (await retireUnreferencedPhoto(db, photos, key)) deletedCount++;
-    }
-  }
-  return deletedCount;
+  return retireUnreferencedPhotos(db, photos, staleKeys);
 }
 
 async function dispatchDailyExpiryDigests(
@@ -528,33 +516,37 @@ export async function dispatchLineOutbox(
         .run();
       continue;
     }
-    const ok = await sendLinePush(
+    const result = await sendLinePush(
       env,
       row.target_id,
       JSON.parse(row.messages_json) as LineTextMessage[],
       id,
     );
-    if (ok === "accepted") {
+    if (result.outcome === "accepted") {
       await env.DB.prepare(
         "DELETE FROM line_outbox WHERE id = ? AND lease_token = ?",
       )
         .bind(id, lease)
         .run();
       sent++;
-    } else if (ok === "rejected") {
+    } else if (result.outcome === "rejected") {
       await env.DB.prepare(
         "UPDATE line_outbox SET failed = 1, lease_until_s = 0 WHERE id = ? AND lease_token = ?",
       )
         .bind(id, lease)
         .run();
     } else {
-      const next =
-        nowS + Math.min(3600, 30 * 2 ** Math.min(row.attempts - 1, 7));
+      const backoffS = Math.min(3600, 30 * 2 ** Math.min(row.attempts - 1, 7));
+      const delayS =
+        result.retryAfterS !== null
+          ? Math.max(backoffS, result.retryAfterS)
+          : backoffS;
       await env.DB.prepare(
         "UPDATE line_outbox SET lease_until_s = 0, next_attempt_s = ? WHERE id = ? AND lease_token = ?",
       )
-        .bind(next, id, lease)
+        .bind(nowS + delayS, id, lease)
         .run();
+      if (result.rateLimited) break;
     }
   }
   return sent;

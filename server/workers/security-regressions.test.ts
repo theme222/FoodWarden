@@ -17,6 +17,7 @@ import {
 } from "./lib/ai-quota";
 import { updateInventoryItem, deleteInventoryItem } from "./lib/inventory";
 import { sanitizeLogFields } from "./lib/logger";
+import { OperationConflictError } from "./lib/operations";
 import { ingestStatus } from "./lib/status";
 import {
   maybeSendDoorSafetyAlerts,
@@ -499,5 +500,117 @@ describe("Deepsec regressions", () => {
 
     const autoRes = await exports.default.fetch("http://localhost/api/fridges");
     expect(autoRes.headers.get("X-Request-Id")).toMatch(/^[0-9a-f-]{8,}$/i);
+  });
+
+  it("rejects untrusted Origin on cookie-authenticated /api/fridges mutations", async () => {
+    const identity = await createSignedSessionForEmail(
+      bindings,
+      "http://localhost/",
+      { email: crypto.randomUUID() + "@example.com" },
+    );
+    const cookie = identity.cookieHeader.split(";")[0]!;
+
+    const blocked = await exports.default.fetch(
+      "http://localhost/api/fridges",
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "https://evil.example.com",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "CSRF Blocked" }),
+      },
+    );
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toEqual({
+      error: "FORBIDDEN",
+      message: "Untrusted origin.",
+    });
+
+    const allowed = await exports.default.fetch(
+      "http://localhost/api/fridges",
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "http://localhost",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "Trusted Origin" }),
+      },
+    );
+    expect(allowed.status).toBe(201);
+  });
+
+  it("honors LINE 429 Retry-After and stops dispatching remaining outbox rows", async () => {
+    const f1 = await fixture();
+    const f2 = await fixture();
+    const t = now() + 5000;
+    await bindings.DB.prepare(
+      "UPDATE fridges SET line_target_id = 'target-1' WHERE id = ?",
+    )
+      .bind(f1.id)
+      .run();
+    await bindings.DB.prepare(
+      "UPDATE fridges SET line_target_id = 'target-2' WHERE id = ?",
+    )
+      .bind(f2.id)
+      .run();
+
+    await maybeSendDoorSafetyAlerts(
+      bindings,
+      f1.id,
+      [{ node_id: "D", timestamp_s: t, status: "OBSTRUCTION_ERROR" }],
+      t,
+      false,
+    );
+    await maybeSendDoorSafetyAlerts(
+      bindings,
+      f2.id,
+      [{ node_id: "D", timestamp_s: t + 1, status: "OBSTRUCTION_ERROR" }],
+      t + 1,
+      false,
+    );
+
+    const mock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("rate limited", {
+        status: 429,
+        headers: { "Retry-After": "120" },
+      }),
+    );
+    try {
+      expect(await dispatchLineOutbox(bindings, t + 2)).toBe(0);
+      expect(mock).toHaveBeenCalledTimes(1);
+
+      const first = await bindings.DB.prepare(
+        "SELECT attempts, next_attempt_s FROM line_outbox WHERE fridge_id = ?",
+      )
+        .bind(f1.id)
+        .first<{ attempts: number; next_attempt_s: number }>();
+      const second = await bindings.DB.prepare(
+        "SELECT attempts FROM line_outbox WHERE fridge_id = ?",
+      )
+        .bind(f2.id)
+        .first<{ attempts: number }>();
+      expect(first).toEqual({ attempts: 1, next_attempt_s: t + 2 + 120 });
+      expect(second).toEqual({ attempts: 0 });
+    } finally {
+      mock.mockRestore();
+    }
+  });
+
+  it("throws OperationConflictError when status ingestion CAS contention persists", async () => {
+    const noopStmt = {
+      bind: () => noopStmt,
+      first: async () => null,
+    };
+    const contendedDb = {
+      prepare: () => noopStmt,
+      batch: async () => [{ meta: { changes: 0 } }],
+    } as unknown as D1Database;
+    await expect(
+      ingestStatus(contendedDb, "f1", { gatewaySeenS: 100, nodes: [] }, 100),
+    ).rejects.toBeInstanceOf(OperationConflictError);
   });
 });

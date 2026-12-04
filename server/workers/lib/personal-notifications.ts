@@ -22,6 +22,8 @@ import {
   LINE_MAX_MESSAGES_PER_REQUEST,
   LINE_MAX_TEXT_LENGTH,
   capLineText,
+  classifyLinePushResponse,
+  type LinePushResult,
 } from "./line-format";
 interface Message {
   type: "text";
@@ -32,14 +34,16 @@ async function push(
   target: string,
   messages: Message[],
   key: string,
-): Promise<"accepted" | "retry" | "rejected"> {
+): Promise<LinePushResult> {
   const safeMessages = messages
     .slice(0, LINE_MAX_MESSAGES_PER_REQUEST)
     .map((msg) => ({
       type: "text" as const,
       text: capLineText(msg.text, LINE_MAX_TEXT_LENGTH),
     }));
-  if (safeMessages.length === 0) return "rejected";
+  if (safeMessages.length === 0) {
+    return { outcome: "rejected", rateLimited: false, retryAfterS: null };
+  }
   try {
     const res = await fetch(
       `${env.LINE_API_BASE_URL?.replace(/\/+$/, "") || "https://api.line.me"}/v2/bot/message/push`,
@@ -54,18 +58,9 @@ async function push(
         body: JSON.stringify({ to: target, messages: safeMessages }),
       },
     );
-    const accepted =
-      res.ok ||
-      (res.status === 409 && res.headers.has("x-line-accepted-request-id"));
-    const status = res.status;
-    await res.body?.cancel();
-    return accepted
-      ? "accepted"
-      : status >= 500 || status === 429
-        ? "retry"
-        : "rejected";
+    return await classifyLinePushResponse(res);
   } catch {
-    return "retry";
+    return { outcome: "retry", rateLimited: false, retryAfterS: null };
   }
 }
 export async function enqueuePersonalTest(
@@ -163,18 +158,19 @@ export async function dispatchPersonalOutbox(
     const ids: unknown = JSON.parse(row.fridge_ids_json);
     let permitted =
       Array.isArray(ids) && ids.every((id) => typeof id === "string");
-    if (permitted)
-      for (const id of ids as string[]) {
-        const member = await env.DB.prepare(
-          `SELECT 1 FROM fridge_members fm JOIN user u ON lower(trim(u.email))=fm.email WHERE u.id=? AND fm.fridge_id=?`,
-        )
-          .bind(row.user_id, id)
-          .first();
-        if (!member) {
-          permitted = false;
-          break;
-        }
-      }
+    if (permitted && (ids as string[]).length > 0) {
+      const uniqueIds = Array.from(new Set(ids as string[]));
+      const membership = await env.DB.prepare(
+        `SELECT COUNT(DISTINCT fm.fridge_id) AS cnt
+         FROM json_each(?) j
+         JOIN fridge_members fm ON fm.fridge_id = j.value
+         JOIN user u ON lower(trim(u.email)) = fm.email
+         WHERE u.id = ?`,
+      )
+        .bind(JSON.stringify(uniqueIds), row.user_id)
+        .first<{ cnt: number }>();
+      permitted = (membership?.cnt ?? 0) === uniqueIds.length;
+    }
     const enabled =
       profile &&
       (row.alert_type === "morning"
@@ -206,29 +202,31 @@ export async function dispatchPersonalOutbox(
       JSON.parse(row.messages_json) as Message[],
       row.id,
     );
-    if (result === "accepted") {
+    if (result.outcome === "accepted") {
       await env.DB.prepare(
         "UPDATE user_line_outbox SET delivered_s=?,lease_until_s=0 WHERE id=? AND lease_token=?",
       )
         .bind(nowS, row.id, lease)
         .run();
       sent++;
-    } else if (result === "rejected") {
+    } else if (result.outcome === "rejected") {
       await env.DB.prepare(
         "UPDATE user_line_outbox SET failed=1,lease_until_s=0 WHERE id=? AND lease_token=?",
       )
         .bind(row.id, lease)
         .run();
     } else {
+      const backoffS = Math.min(3600, 30 * 2 ** Math.min(row.attempts - 1, 7));
+      const delayS =
+        result.retryAfterS !== null
+          ? Math.max(backoffS, result.retryAfterS)
+          : backoffS;
       await env.DB.prepare(
         "UPDATE user_line_outbox SET lease_until_s=0,next_attempt_s=? WHERE id=? AND lease_token=?",
       )
-        .bind(
-          nowS + Math.min(3600, 30 * 2 ** Math.min(row.attempts - 1, 7)),
-          row.id,
-          lease,
-        )
+        .bind(nowS + delayS, row.id, lease)
         .run();
+      if (result.rateLimited) break;
     }
   }
   return sent;

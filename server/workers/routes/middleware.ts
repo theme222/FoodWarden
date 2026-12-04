@@ -85,6 +85,32 @@ export async function requireGatewayFridge(
   return fridgeId;
 }
 
+export function enforceTrustedOrigin<E extends { Bindings: AppBindings }>(
+  c: Context<E>,
+): Response | null {
+  if (c.req.method === "GET" || c.req.method === "HEAD") return null;
+  const origin = c.req.header("Origin");
+  if (!origin) return null;
+  const allowed = new Set([new URL(c.env.BETTER_AUTH_URL || c.req.url).origin]);
+  if (c.env.APP_ENV === "development") {
+    for (const url of [
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "http://localhost:8787",
+      "http://127.0.0.1:8787",
+    ]) {
+      allowed.add(url);
+    }
+  }
+  if (!allowed.has(origin)) {
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Untrusted origin." },
+      403,
+    );
+  }
+  return null;
+}
+
 export async function requireUser(
   c: Context<{ Bindings: AppBindings }>,
 ): Promise<AuthenticatedUser | Response> {
@@ -99,6 +125,8 @@ export async function requireUser(
       401,
     );
   }
+  const csrfError = enforceTrustedOrigin(c);
+  if (csrfError) return csrfError;
   return user;
 }
 
