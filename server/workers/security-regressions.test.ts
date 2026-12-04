@@ -8,6 +8,7 @@ import {
   removeFridgeMember,
 } from "./lib/fridges";
 import { parseMultipartJpeg } from "./lib/ai-inventory";
+import { recordAudit } from "./lib/audit";
 import {
   withInferenceQuota,
   InferenceQuotaError,
@@ -859,5 +860,41 @@ describe("Deepsec regressions", () => {
         "new-pc-" + f.id,
       ),
     ).not.toBeNull();
+  });
+
+  it("degrades recordAudit gracefully when audit_log table does not exist yet", async () => {
+    const missingTableStmt = {
+      bind: () => missingTableStmt,
+      run: async () => {
+        throw new Error("D1_ERROR: no such table: audit_log");
+      },
+    };
+    const missingTableDb = {
+      prepare: () => missingTableStmt,
+    } as unknown as D1Database;
+
+    await expect(
+      recordAudit(missingTableDb, {
+        fridgeId: "fridge-1",
+        action: "fridge_settings_updated",
+      }),
+    ).resolves.toBeUndefined();
+
+    const failingStmt = {
+      bind: () => failingStmt,
+      run: async () => {
+        throw new Error("D1_ERROR: disk full");
+      },
+    };
+    const failingDb = {
+      prepare: () => failingStmt,
+    } as unknown as D1Database;
+
+    await expect(
+      recordAudit(failingDb, {
+        fridgeId: "fridge-1",
+        action: "fridge_settings_updated",
+      }),
+    ).rejects.toThrow("D1_ERROR: disk full");
   });
 });
