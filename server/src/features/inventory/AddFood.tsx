@@ -424,7 +424,7 @@ export function AddFood({
           }}
         >
           <Camera size={15} aria-hidden="true" />
-          {th ? "เปลี่ยนรูป / สแกนใหม่" : "Change photo"}
+          {th ? "เปลี่ยนรูป" : "Change photo"}
         </Button>
       </div>
 

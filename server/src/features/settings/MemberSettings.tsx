@@ -123,7 +123,7 @@ export function MemberSettings({ view }: { view: SettingsView }) {
         </Button>
       </div>
 
-      <ul className="m-0 divide-y divide-border rounded-xl border border-border/80 bg-muted/25 px-3">
+      <ul className="m-0 divide-y divide-border rounded-lg border border-border/80 bg-muted/25 px-3">
         {settings.members.map((member) => {
           const isLastOwner = member.role === "owner" && ownerCount <= 1;
           return (
@@ -163,7 +163,7 @@ export function MemberSettings({ view }: { view: SettingsView }) {
       </ul>
 
       <form
-        className="flex flex-col gap-3 rounded-xl border border-border/80 bg-muted/30 p-4"
+        className="flex flex-col gap-3 rounded-lg border border-border/80 bg-muted/30 p-4"
         onSubmit={(event) => void inviteMember(event)}
       >
         <div className="flex flex-col gap-1.5">

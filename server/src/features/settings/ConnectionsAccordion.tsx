@@ -2,7 +2,6 @@ import {
   Camera,
   Check,
   ChevronDown,
-  ChevronRight,
   Copy,
   KeyRound,
   RotateCcw,
@@ -58,19 +57,11 @@ function GatewayTokenAccordionItem({
             {t.gatewayTokenHelp}
           </span>
         </span>
-        {expanded ? (
-          <ChevronDown
-            size={18}
-            className="shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-        ) : (
-          <ChevronRight
-            size={18}
-            className="shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-        )}
+        <ChevronDown
+          size={18}
+          className={`shrink-0 text-muted-foreground transition-transform duration-150 ${expanded ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
       </button>
 
       {expanded && (
@@ -164,19 +155,11 @@ function GeminiKeyAccordionItem({
             {statusSubtitle}
           </span>
         </span>
-        {expanded ? (
-          <ChevronDown
-            size={18}
-            className="shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-        ) : (
-          <ChevronRight
-            size={18}
-            className="shrink-0 text-muted-foreground"
-            aria-hidden="true"
-          />
-        )}
+        <ChevronDown
+          size={18}
+          className={`shrink-0 text-muted-foreground transition-transform duration-150 ${expanded ? "rotate-180" : ""}`}
+          aria-hidden="true"
+        />
       </button>
 
       {expanded && (

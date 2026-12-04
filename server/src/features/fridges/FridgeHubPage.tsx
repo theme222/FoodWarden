@@ -87,6 +87,17 @@ export function FridgeHub({
       {fridges.length === 0 ? (
         <Card variant="empty" size="spacious">
           <p>{t.emptyFridges}</p>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              setError(null);
+              setOpenCreate(true);
+            }}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {t.createFridge}
+          </Button>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

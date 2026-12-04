@@ -104,8 +104,8 @@ export function useLineConnection({
                 ? "LINE รับคำขอแล้ว โปรดตรวจแชท"
                 : "LINE accepted the request. Check your chat."
               : th
-                ? "เข้าคิวส่งข้อความทดสอบแล้ว"
-                : "Test message queued.",
+                ? "กำลังส่งข้อความทดสอบไปที่ LINE"
+                : "Sending test message to LINE.",
           );
         }
         return;

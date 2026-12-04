@@ -31,14 +31,14 @@ export function FamilySetupGuide({ view }: { view: SettingsView }) {
     {
       done: progress.steps.hasDevices,
       label: th
-        ? "เชื่อม Gateway ด้วยโทเคนและรับข้อมูลจริง"
-        : "Connect gateway with token & verify device heartbeat",
+        ? "เชื่อมต่อกล้องและเซนเซอร์ของตู้เย็น"
+        : "Connect fridge camera and sensors",
     },
     {
       done: progress.steps.hasFamilyOrKey,
       label: th
-        ? "เชิญคนในครอบครัว หรือใส่ Gemini API key"
-        : "Invite family members or add Gemini API key",
+        ? "เชิญคนในครอบครัว หรือตั้งค่า AI"
+        : "Invite family members or set up AI",
     },
   ];
 

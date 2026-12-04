@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Devices } from "@/features/devices/Devices";
 import { Dashboard, ItemPage } from "@/features/fridges/DashboardPage";
 import type { FridgeRoomState } from "@/features/fridges/useFridgeRoom";
@@ -121,7 +122,16 @@ export function FridgeWorkspaceRoutes({
         path="settings"
         element={
           isOwner ? (
-            <Suspense fallback={<output>{t.loading}</output>}>
+            <Suspense
+              fallback={
+                <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+                  <output className="sr-only">{t.loading}</output>
+                  <Skeleton className="h-9 w-40" />
+                  <Skeleton className="h-36 w-full" />
+                  <Skeleton className="h-44 w-full" />
+                </div>
+              }
+            >
               <Settings
                 fridgeId={fridge.id}
                 language={language}
@@ -138,7 +148,14 @@ export function FridgeWorkspaceRoutes({
         path="sim"
         element={
           isOwner ? (
-            <Suspense fallback={<output>{t.loading}</output>}>
+            <Suspense
+              fallback={
+                <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
+                  <output className="sr-only">{t.loading}</output>
+                  <Skeleton className="h-32 w-full" />
+                </div>
+              }
+            >
               <GatewaySimulatorPage
                 fridgeId={fridge.id}
                 fridgeName={fridge.name}

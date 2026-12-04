@@ -1,6 +1,8 @@
-import { Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import { Checkbox } from "@/components/ui/checkbox";
 import { categoryLabel, foodName } from "@/i18n/words";
 import { expiryLabel } from "@/lib/format";
@@ -95,7 +97,7 @@ function FoodGroupRow({ group, view }: { group: Food[]; view: InventoryView }) {
 }
 
 function EmptyInventory({ view }: { view: InventoryView }) {
-  const { th, items, hasActiveFilters, resetFilters } = view;
+  const { th, fridgeId, items, hasActiveFilters, resetFilters } = view;
   const filteredEmpty = items.length > 0 && hasActiveFilters;
   const heading = filteredEmpty
     ? th
@@ -108,11 +110,19 @@ function EmptyInventory({ view }: { view: InventoryView }) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-card/60 px-4 py-10 text-center">
       <h3 className="m-0 text-base font-semibold text-foreground">{heading}</h3>
-      {filteredEmpty && (
+      {filteredEmpty ? (
         <Button type="button" variant="primary" onClick={resetFilters}>
           <RotateCcw size={17} aria-hidden="true" />
           {th ? "ล้างตัวกรอง" : "Reset filters"}
         </Button>
+      ) : (
+        <Link
+          className={buttonVariants({ variant: "primary" })}
+          to={`/fridges/${encodeURIComponent(fridgeId)}/add`}
+        >
+          <Plus size={17} aria-hidden="true" />
+          {th ? "เพิ่มอาหาร" : "Add food"}
+        </Link>
       )}
     </div>
   );

@@ -210,7 +210,7 @@ export function NotificationPreferences({ language }: { language: Language }) {
           disabled={busy}
           className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
         >
-          <div className="flex flex-col gap-3 rounded-xl border border-border/80 bg-muted/35 p-4">
+          <div className="flex flex-col gap-3 rounded-lg border border-border/80 bg-muted/35 p-4">
             <h3 className="m-0 text-sm font-bold text-foreground">
               {t.morning}
             </h3>
@@ -261,7 +261,7 @@ export function NotificationPreferences({ language }: { language: Language }) {
             </p>
           </div>
 
-          <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-muted/35 p-4">
+          <div className="flex flex-col gap-2 rounded-lg border border-border/80 bg-muted/35 p-4">
             <h3 className="m-0 mb-1 text-sm font-bold text-foreground">
               {t.instant}
             </h3>

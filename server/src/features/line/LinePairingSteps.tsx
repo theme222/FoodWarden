@@ -32,7 +32,7 @@ function AddLineFriend({ view }: { view: LineView }) {
   if (!data) return null;
   const friendUrl = safeFriendUrl(data.friend_url);
   return (
-    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 p-4">
+    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-border/80 bg-muted/35 p-4">
       <div className="flex flex-col gap-1.5">
         <h3 className="m-0 text-sm font-bold text-foreground">
           {th ? "1. เพิ่ม FoodWarden ใน LINE" : "1. Add FoodWarden in LINE"}
@@ -175,7 +175,7 @@ export function LinePairingSteps({ view }: { view: LineView }) {
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <AddLineFriend view={view} />
-      <div className="flex min-w-0 flex-col justify-between gap-3 rounded-xl border border-border/80 bg-muted/35 p-4">
+      <div className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-border/80 bg-muted/35 p-4">
         <div className="flex flex-col gap-1.5">
           <h3 className="m-0 text-sm font-bold text-foreground">
             {th ? "2. ส่งรหัสในแชทกับบอท" : "2. Send a code to the bot"}

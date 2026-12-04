@@ -41,8 +41,8 @@ function TelemetryAlerts({
           {alerts.length > 1 && " "}
           {alerts.includes("spoil") &&
             (th
-              ? "ค่า VOC สูง ลองตรวจอาหารในตู้"
-              : "High VOC. Check the food in the fridge.")}
+              ? "พบกลิ่นผิดปกติ ลองตรวจอาหารในตู้"
+              : "Unusual odor detected. Check the food in the fridge.")}
         </StatusAlert>
       )}
     </>
@@ -73,8 +73,8 @@ function DeviceHealthBar({
       : "Device status unavailable"
     : deviceSummary.allOk
       ? th
-        ? "อุปกรณ์ทั้งหมดออนไลน์ปกติ (C0 · F0 · D0)"
-        : "All 3 devices online (C0 · F0 · D0)"
+        ? "อุปกรณ์ตู้เย็นออนไลน์ครบ 3 ตัว"
+        : "All 3 fridge devices online"
       : th
         ? `สถานะอุปกรณ์: ออนไลน์ ${deviceSummary.healthyCount}/3`
         : `Devices: ${deviceSummary.healthyCount}/3 online`;
@@ -217,9 +217,11 @@ export function ItemPage({
   }
   if (!room.inventory) {
     return (
-      <output className="block text-sm text-muted-foreground">
-        {t.loading}
-      </output>
+      <div className="grid gap-3">
+        <output className="sr-only">{t.loading}</output>
+        <Skeleton className="h-44 w-full" />
+        <Skeleton className="h-28 w-full" />
+      </div>
     );
   }
   return (

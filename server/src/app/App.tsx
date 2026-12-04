@@ -135,7 +135,15 @@ function SignedIn({
           <Route
             path="/me"
             element={
-              <Suspense fallback={<output>{t.loading}</output>}>
+              <Suspense
+                fallback={
+                  <div className="mx-auto grid w-full max-w-3xl gap-3">
+                    <output className="sr-only">{t.loading}</output>
+                    <Skeleton className="h-9 w-40" />
+                    <Skeleton className="h-44 w-full" />
+                  </div>
+                }
+              >
                 <MyAccount
                   language={language}
                   colorTheme={colorTheme}

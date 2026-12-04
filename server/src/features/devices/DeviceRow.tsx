@@ -80,7 +80,7 @@ export function DeviceRow({
         <ChevronDown
           size={16}
           aria-hidden="true"
-          className="col-start-3 row-span-2 row-start-1 text-muted-foreground group-aria-expanded/device:rotate-180 @md:col-start-4 @md:row-span-1"
+          className="col-start-3 row-span-2 row-start-1 text-muted-foreground transition-transform duration-150 group-aria-expanded/device:rotate-180 @md:col-start-4 @md:row-span-1"
         />
       </Collapsible.Trigger>
 

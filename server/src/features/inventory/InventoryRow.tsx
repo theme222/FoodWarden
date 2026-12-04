@@ -64,8 +64,9 @@ export function InventoryRow({
   return (
     <li
       className={cn(
-        "grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-3 py-2.5 @xl:grid-cols-[minmax(0,1fr)_auto_auto] @xl:items-center @xl:gap-4",
-        selected && "bg-accent",
+        "grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-3 py-2.5 transition-colors @xl:grid-cols-[minmax(0,1fr)_auto_auto] @xl:items-center @xl:gap-4",
+        (href || onToggleSelect) && "hover:bg-muted/35",
+        selected && "bg-accent hover:bg-accent",
       )}
     >
       <div className="col-span-2 flex min-w-0 items-center gap-2 @xl:col-span-1">

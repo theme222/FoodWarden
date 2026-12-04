@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -213,7 +213,11 @@ function FoodDetailEditor({
             setError(null);
           }}
         >
-          <Pencil size={17} aria-hidden="true" />
+          {editing ? (
+            <X size={17} aria-hidden="true" />
+          ) : (
+            <Pencil size={17} aria-hidden="true" />
+          )}
           {editing ? t.cancel : t.editFood}
         </Button>
         <Button

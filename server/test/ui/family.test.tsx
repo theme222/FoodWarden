@@ -1335,7 +1335,7 @@ test("FoodDetail isolates onChanged errors after a successful PATCH and double-c
     expect(screen.queryByRole("alert")).toBeNull();
 
     // Rapid double-click on Delete opens confirm once.
-    const delBtn = screen.getByRole("button", { name: "Take out / delete" });
+    const delBtn = screen.getByRole("button", { name: "Take out" });
     fireEvent.click(delBtn);
     fireEvent.click(delBtn);
     const alerts = await screen.findAllByRole("alertdialog");

@@ -220,11 +220,11 @@ test("regression: deleting from FoodDetail shows visible Undo action that restor
   );
 
   const user = userEvent.setup({ document });
-  await user.click(screen.getByRole("button", { name: "นำออก / ลบ" }));
+  await user.click(screen.getByRole("button", { name: "นำออก" }));
   const confirmDialog = await screen.findByRole("alertdialog");
   await user.click(
     [...confirmDialog.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("นำออก / ลบ"),
+      b.textContent?.includes("นำออก"),
     )!,
   );
 

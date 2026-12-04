@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   segmentedControlClass,
   segmentedItemClass,
@@ -39,7 +40,15 @@ export function MonitoringLayout({
           {th ? "ประวัติ" : "History"}
         </NavLink>
       </nav>
-      <Suspense fallback={<output>{words[language].loading}</output>}>
+      <Suspense
+        fallback={
+          <div className="grid gap-3">
+            <output className="sr-only">{words[language].loading}</output>
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-56 w-full" />
+          </div>
+        }
+      >
         <Outlet />
       </Suspense>
     </div>
