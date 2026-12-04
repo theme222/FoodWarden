@@ -271,7 +271,16 @@ export async function processLineWebhook(
       await reply(
         env,
         event,
-        "รหัสไม่ถูกต้อง หมดอายุ หรือใช้แล้ว กรุณาสร้างรหัสใหม่ใน FoodWarden และส่งรหัสส่วนตัวในแชทกับบอทเท่านั้น",
+        lineMessage(
+          env,
+          "⚠️ เชื่อม LINE ไม่สำเร็จ",
+          [
+            "รหัสไม่ถูกต้อง หมดอายุ หรือถูกใช้ไปแล้ว",
+            "กรุณาสร้างรหัสใหม่ใน FoodWarden แล้วส่งรหัสส่วนตัวในแชทกับบอทอีกครั้ง",
+          ],
+          "สร้างรหัสใหม่",
+          "/me#line-connection",
+        ),
       );
       continue;
     }
@@ -295,15 +304,18 @@ export async function processLineWebhook(
       paired?.scope === "fridge" && paired.fridge_id
         ? lineMessage(
             env,
-            "เชื่อม LINE ของตู้เย็นแล้ว",
-            [shortLineLabel(paired.fridge_name ?? "ตู้เย็น")],
+            "✅ เชื่อม LINE ของตู้เย็นแล้ว",
+            [
+              shortLineLabel(paired.fridge_name ?? "ตู้เย็น"),
+              "พร้อมรับแจ้งเตือนเหตุประตู อุณหภูมิ กลิ่น และสรุปเช้า",
+            ],
             "ดูการตั้งค่า LINE",
             `${fridgePath(paired.fridge_id)}/settings#line-connection`,
           )
         : lineMessage(
             env,
-            "เชื่อม LINE ส่วนตัวแล้ว",
-            [],
+            "✅ เชื่อม LINE ส่วนตัวแล้ว",
+            ["พร้อมรับสรุปเช้าและแจ้งเตือนด่วนตามที่คุณตั้งค่าไว้"],
             "ดูการตั้งค่า LINE",
             "/me#line-connection",
           );

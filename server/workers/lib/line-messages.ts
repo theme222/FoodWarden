@@ -50,10 +50,13 @@ export function lineMessage(
   return content;
 }
 export const doorNotices = {
-  OBSTRUCTION_ERROR: ["พบสิ่งกีดขวางที่ประตู", "ตรวจว่าประตูปิดสนิทและมีสิ่งกีดขวางหรือไม่"],
-  TIMEOUT_ERROR: ["ประตูปิดไม่สำเร็จ", "ตรวจประตูและสิ่งกีดขวาง"],
-  FAULT_LOCKOUT: ["ชุดปิดประตูแจ้งข้อขัดข้อง", "ตรวจสถานะอุปกรณ์บนเว็บ"],
-  CONTRADICTION_ERROR: ["เซนเซอร์ประตูรายงานไม่ตรงกัน", "ตรวจว่าประตูปิดสนิท"],
+  OBSTRUCTION_ERROR: ["พบสิ่งกีดขวางที่ประตู", "ตรวจว่ามีของขวางและประตูปิดสนิทหรือไม่"],
+  TIMEOUT_ERROR: ["ประตูปิดไม่สำเร็จ", "ลองเดินไปปิดประตูและตรวจสิ่งกีดขวาง"],
+  FAULT_LOCKOUT: [
+    "มอเตอร์ปิดประตูหยุดทำงานชั่วคราว",
+    "ลองปิดประตูด้วยมือและตรวจสิ่งกีดขวาง",
+  ],
+  CONTRADICTION_ERROR: ["ตรวจสถานะประตูไม่แน่ชัด", "ลองเดินไปตรวจว่าประตูปิดสนิทหรือไม่"],
 } as const;
 export function doorLineMessage(
   env: AppBindings,
@@ -64,9 +67,9 @@ export function doorLineMessage(
 ) {
   return lineMessage(
     env,
-    notice[0],
-    [`${shortLineLabel(name)} · ${lineClock(timestamp)}`, notice[1]],
-    "ดูประวัติประตู",
+    `⚠️ ${notice[0]} · ${shortLineLabel(name)}`,
+    [`เวลา ${lineClock(timestamp)} น.`, notice[1]],
+    "ดูเหตุการณ์ประตู",
     `${fridgePath(fridgeId)}/monitoring/history?kind=door&date=${bangkokDay(timestamp)}`,
   );
 }
@@ -113,18 +116,31 @@ export function sensorLineMessage(
   nodeId: string,
 ) {
   const warm = metric === "temperature";
+  const label = shortLineLabel(name);
   return lineMessage(
     env,
-    warm ? "อุณหภูมิตู้เย็นสูง" : "มีกลิ่นผิดปกติในตู้เย็น",
+    warm
+      ? `⚠️ อุณหภูมิตู้เย็นสูง (${value.toFixed(1)}°C) · ${label}`
+      : `⚠️ มีกลิ่นผิดปกติในตู้เย็น · ${label}`,
     [
-      `${shortLineLabel(name)} · ${lineClock(timestamp)}`,
+      `เวลา ${lineClock(timestamp)} น.`,
       warm
-        ? `${value.toFixed(1)}°C · ตรวจว่าประตูปิดสนิท`
-        : `มีกลิ่นผิดปกติ (VOC สูง: ${Math.round(value)}) ควรตรวจอาหารในตู้`,
+        ? "ตรวจว่าประตูปิดสนิทและไม่มีของขวาง"
+        : "อาจมีอาหารเริ่มเสียหรือกลิ่นแรง ควรเปิดตรวจอาหารในตู้",
     ],
-    "ดูกราฟ",
+    warm ? "ดูกราฟอุณหภูมิ" : "ดูแนวโน้มคุณภาพอากาศ",
     `${fridgePath(fridgeId)}/monitoring?${new URLSearchParams({ metric, node: nodeId })}`,
   );
+}
+
+export function formatYesterdaySummary(
+  doorFaults: number,
+  sensorAlerts: number,
+): string {
+  const parts: string[] = [];
+  if (doorFaults > 0) parts.push(`ประตูขัดข้อง ${doorFaults} ครั้ง`);
+  if (sensorAlerts > 0) parts.push(`เตือนอุณหภูมิ/กลิ่น ${sensorAlerts} ครั้ง`);
+  return parts.length > 0 ? `• เมื่อวาน: ${parts.join(" · ")}` : "";
 }
 export function lineFoodLabel(
   item: { name_th: string; name_en: string; estimated_expiry_date: string },

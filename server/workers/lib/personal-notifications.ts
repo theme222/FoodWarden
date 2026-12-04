@@ -2,6 +2,7 @@ import type { AppBindings } from "../types";
 import {
   doorLineMessage,
   doorNotices,
+  formatYesterdaySummary,
   fridgePath,
   lineFoodLabel,
   lineMessage,
@@ -77,8 +78,8 @@ export async function enqueuePersonalTest(
     throw new LinePairingError("Connect your LINE account first.", 409);
   const text = lineMessage(
     env,
-    "ทดสอบ LINE ส่วนตัวสำเร็จ",
-    [],
+    "✅ ทดสอบแจ้งเตือน LINE ส่วนตัวสำเร็จ",
+    ["พร้อมรับสรุปเช้าและแจ้งเตือนด่วนจากตู้เย็นของคุณ"],
     "ดูการตั้งค่า LINE",
     "/me#line-connection",
   );
@@ -475,27 +476,29 @@ export async function queueMorningDigests(
     if (!included.size) continue;
     const single =
       included.size === 1 ? included.entries().next().value : undefined;
+    const scope = single?.[1] ?? `${included.size} ตู้เย็น`;
     const text = lineMessage(
       env,
-      "สรุปตู้เย็นเช้านี้",
+      `☀️ สรุปตู้เย็นเช้านี้ · ${scope}`,
       [
-        `${single?.[1] ?? `${included.size} ตู้เย็น`} · อาหารที่ควรตรวจ ${totalFoods} รายการ`,
+        totalFoods > 0 ? `อาหารที่ควรตรวจ ${totalFoods} รายการ` : "",
         ...highlights
           .sort((a, b) => a.expiry.localeCompare(b.expiry))
           .slice(0, 3)
-          .map((item) =>
-            single
-              ? item.label
-              : shortLineLabel(`${item.fridge}: ${item.label}`),
+          .map(
+            (item) =>
+              `• ${
+                single
+                  ? item.label
+                  : shortLineLabel(`${item.fridge}: ${item.label}`)
+              }`,
           ),
-        totalFoods > 3 ? `และอีก ${totalFoods - 3} รายการ` : "",
-        missingFavorites ? `ของโปรดหมด ${missingFavorites} รายการ` : "",
-        autoClosed ? `ประตูปิดเอง ${autoClosed} ครั้งใน 24 ชั่วโมงที่ผ่านมา` : "",
-        doorFaults || sensorObservations
-          ? `เมื่อวาน: เหตุประตู ${doorFaults} · ค่าที่เข้าคิวเตือน ${sensorObservations}`
-          : "",
+        totalFoods > 3 ? `• และอีก ${totalFoods - 3} รายการ` : "",
+        missingFavorites ? `• ของโปรดหมด ${missingFavorites} รายการ` : "",
+        autoClosed ? `• ประตูปิดเอง ${autoClosed} ครั้งใน 24 ชั่วโมงที่ผ่านมา` : "",
+        formatYesterdaySummary(doorFaults, sensorObservations),
       ],
-      single ? "เปิดตู้เย็น" : "ดูตู้เย็นทั้งหมด",
+      single ? (totalFoods > 0 ? "ตรวจอาหารในตู้" : "เปิดตู้เย็น") : "ดูตู้เย็นทั้งหมด",
       single ? fridgePath(single[0]) : "/fridges",
     );
     await env.DB.prepare(

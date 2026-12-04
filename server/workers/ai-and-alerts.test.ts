@@ -33,6 +33,7 @@ import { processAlertJobs } from "./lib/alert-jobs";
 import {
   doorLineMessage,
   doorNotices,
+  formatYesterdaySummary,
   lineFoodLabel,
   sensorLineMessage,
 } from "./lib/line-messages";
@@ -1246,8 +1247,9 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
     const digestText = digests[0]?.messages[0]?.text ?? "";
     expect(digestText).toContain("โยเกิร์ต");
     expect(digestText).toContain("ผักสลัด");
-    expect(digestText).toContain("เหตุประตู 1");
-    expect(digestText).toContain("ค่าที่เข้าคิวเตือน 1");
+    expect(digestText).toContain("ประตูขัดข้อง 1 ครั้ง");
+    expect(digestText).toContain("เตือนอุณหภูมิ/กลิ่น 1 ครั้ง");
+    expect(digestText).not.toContain("ค่าที่เข้าคิวเตือน");
     expect(digestText).not.toContain("Strawberry Jam");
 
     // Second cron run within 20h window via Worker scheduled handler respects cooldown.
@@ -1275,9 +1277,21 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
       310,
       "F0",
     );
-    expect(vocText).toContain("มีกลิ่นผิดปกติในตู้เย็น");
-    expect(vocText).toContain("มีกลิ่นผิดปกติ (VOC สูง: 310) ควรตรวจอาหารในตู้");
-    expect(vocText).not.toContain("ดัชนี VOC สูง");
+    expect(vocText).toContain("⚠️ มีกลิ่นผิดปกติในตู้เย็น · ตู้เย็นบ้าน");
+    expect(vocText).toContain("อาจมีอาหารเริ่มเสียหรือกลิ่นแรง ควรเปิดตรวจอาหารในตู้");
+    expect(vocText).not.toContain("VOC");
+
+    const warmText = sensorLineMessage(
+      envStub,
+      "fridge-1",
+      "ตู้เย็นบ้าน",
+      1790000000,
+      "temperature",
+      10.5,
+      "F0",
+    );
+    expect(warmText).toContain("⚠️ อุณหภูมิตู้เย็นสูง (10.5°C) · ตู้เย็นบ้าน");
+    expect(formatYesterdaySummary(1, 0)).toBe("• เมื่อวาน: ประตูขัดข้อง 1 ครั้ง");
 
     expect(
       lineFoodLabel(

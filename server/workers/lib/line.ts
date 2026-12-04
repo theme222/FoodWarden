@@ -4,6 +4,7 @@ import type { AppBindings } from "../types";
 import {
   doorLineMessage,
   doorNotices,
+  formatYesterdaySummary,
   fridgePath,
   lineFoodLabel,
   lineMessage,
@@ -361,16 +362,14 @@ async function dispatchDailyExpiryDigests(
     const total = items[0]?.total ?? 0;
     const message = lineMessage(
       env,
-      "สรุปตู้เย็นเช้านี้",
+      `☀️ สรุปตู้เย็นเช้านี้ · ${shortLineLabel(fridge.name)}`,
       [
-        `${shortLineLabel(fridge.name)} · อาหารที่ควรตรวจ ${total} รายการ`,
-        ...items.map((item) => lineFoodLabel(item, today)),
-        total > 3 ? `และอีก ${total - 3} รายการ` : "",
-        faults || sensorAlerts
-          ? `เมื่อวาน: เหตุประตู ${faults} · ค่าที่เข้าคิวเตือน ${sensorAlerts}`
-          : "",
+        total > 0 ? `อาหารที่ควรตรวจ ${total} รายการ` : "",
+        ...items.map((item) => `• ${lineFoodLabel(item, today)}`),
+        total > 3 ? `• และอีก ${total - 3} รายการ` : "",
+        formatYesterdaySummary(faults, sensorAlerts),
       ],
-      "เปิดตู้เย็น",
+      total > 0 ? "ตรวจอาหารในตู้" : "เปิดตู้เย็น",
       fridgePath(fridge.id),
     );
 
@@ -655,8 +654,11 @@ export async function enqueueFridgeLineTest(
         type: "text",
         text: lineMessage(
           env,
-          "ทดสอบ LINE ของตู้เย็นสำเร็จ",
-          [shortLineLabel(config.name)],
+          "✅ ทดสอบแจ้งเตือน LINE ของตู้เย็นสำเร็จ",
+          [
+            shortLineLabel(config.name),
+            "พร้อมรับแจ้งเตือนเมื่อประตู อุณหภูมิ หรือกลิ่นผิดปกติ",
+          ],
           "ดูการตั้งค่า LINE",
           `${fridgePath(config.id)}/settings#line-connection`,
         ),
