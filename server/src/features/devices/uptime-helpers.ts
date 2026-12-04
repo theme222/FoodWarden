@@ -2,6 +2,10 @@ import { words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
 
 export type Bucket = { online: number; offline: number; unknown: number };
+export type MergedBucket = Bucket & {
+  startIndex: number;
+  bucketCount: number;
+};
 
 export type Uptime = {
   startS: number;
@@ -97,20 +101,36 @@ export function summarizeOverallStatus(
   return hasInterruption ? "degraded" : "operational";
 }
 
-export function mergeBuckets(buckets: Bucket[], groupSize: number): Bucket[] {
-  if (groupSize <= 1 || buckets.length <= groupSize) return buckets;
-  const merged: Bucket[] = [];
+export function mergeBuckets(
+  buckets: Bucket[],
+  groupSize: number,
+): MergedBucket[] {
+  if (groupSize <= 1 || buckets.length <= groupSize) {
+    return buckets.map((bucket, index) => ({
+      ...bucket,
+      startIndex: index,
+      bucketCount: 1,
+    }));
+  }
+  const merged: MergedBucket[] = [];
   for (let i = 0; i < buckets.length; i += groupSize) {
     let online = 0;
     let offline = 0;
     let unknown = 0;
-    for (let j = i; j < Math.min(i + groupSize, buckets.length); j++) {
+    const end = Math.min(i + groupSize, buckets.length);
+    for (let j = i; j < end; j++) {
       const bucket = buckets[j]!;
       online += bucket.online;
       offline += bucket.offline;
       unknown += bucket.unknown;
     }
-    merged.push({ online, offline, unknown });
+    merged.push({
+      online,
+      offline,
+      unknown,
+      startIndex: i,
+      bucketCount: end - i,
+    });
   }
   return merged;
 }

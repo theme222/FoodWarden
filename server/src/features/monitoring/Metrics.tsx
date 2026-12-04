@@ -100,9 +100,15 @@ export function Metrics({
                     now={now}
                     language={language}
                   />
+                  {failed && (
+                    <span className="font-medium text-bad-ink">
+                      {" "}
+                      · {t.failed}
+                    </span>
+                  )}
                 </>
               ) : failed ? (
-                t.failed
+                <span className="font-medium text-bad-ink">{t.failed}</span>
               ) : (
                 t.waitingReadings
               )}
@@ -132,7 +138,7 @@ export function Metrics({
           aria-controls="sensor-metrics-grid"
           onClick={() => setMobileExpanded((prev) => !prev)}
         >
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 flex-1 py-0.5 leading-normal break-words">
             <span className="font-semibold tabular-nums">{tempText}</span>
             {compactStatusText && (
               <>

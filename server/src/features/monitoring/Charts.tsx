@@ -91,8 +91,9 @@ function ChartResultsView({
       </Card>
     );
   }
+  if (isLoading) return null;
   if (!points.length) {
-    if (hasError || isLoading) return null;
+    if (hasError) return null;
     return (
       <Card variant="empty" size="spacious">
         <span
@@ -185,11 +186,7 @@ function ChartContents({
     () => mergeTelemetryWithLatest(state.data ?? [], latest, minTimeS),
     [state.data, latest, minTimeS],
   );
-  const nodes = [
-    ...new Set(
-      allPoints.map((point) => point.nodeId).concat(node ? [node] : []),
-    ),
-  ].sort();
+  const nodes = [...new Set(allPoints.map((point) => point.nodeId))].sort();
   const activeNode =
     [node, latest?.nodeId].find(
       (id): id is string => id !== undefined && nodes.includes(id),
@@ -247,7 +244,8 @@ function ChartContents({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void state.mutate()}
+              disabled={state.isValidating}
+              onClick={() => void state.mutate().catch(() => {})}
             >
               {th ? "ลองใหม่" : "Retry"}
             </Button>

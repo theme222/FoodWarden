@@ -1345,3 +1345,174 @@ test("FoodDetail isolates onChanged errors after a successful PATCH and double-c
     globalThis.FormData = originalFormData;
   }
 });
+
+test("Charts drops stale ?node= query values and hides results while loading even when latest exists", async () => {
+  const { Charts } = await import("@/features/monitoring/Charts");
+  const now = Math.floor(Date.now() / 1000);
+  let resolveFetch: ((res: Response) => void) | null = null;
+  globalThis.fetch = Object.assign(
+    () =>
+      new Promise<Response>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    { preconnect: originalFetch.preconnect },
+  );
+
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <MemoryRouter
+        initialEntries={[
+          "/fridges/kitchen/monitoring?node=stale-node&range=1h",
+        ]}
+      >
+        <Charts
+          fridgeId="kitchen"
+          language="en"
+          latest={{
+            nodeId: "F0",
+            timeS: now,
+            temperature: 4.2,
+            voc: 95,
+            light: 12,
+          }}
+        />
+      </MemoryRouter>
+    </SWRConfig>,
+  );
+
+  // While initial range fetch is pending, loading skeleton shows without simultaneous chart/table output.
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText("Readings table")).toBeNull();
+
+  await act(async () => {
+    resolveFetch?.(
+      json({
+        samples: [
+          {
+            node_id: "F0",
+            timestamp_s: now - 120,
+            temp_celsius: 4.1,
+            voc_index: 90,
+            light_ldr: 10,
+          },
+        ],
+      }),
+    );
+  });
+
+  expect(await screen.findByText("Readings table")).toBeTruthy();
+  expect(screen.queryByText("No sensor readings in this period.")).toBeNull();
+});
+
+test("ReadingTable Escape cancels edit, Older clears pending draft without blur race, and page errors hide stale rows", async () => {
+  const { Charts } = await import("@/features/monitoring/Charts");
+  const now = Math.floor(Date.now() / 1000);
+  let failPageThree = false;
+  const pageCalls: number[] = [];
+
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("mode=page")) {
+        const parsed = new URL(url, "http://localhost");
+        const page = Number(parsed.searchParams.get("page") ?? "1");
+        pageCalls.push(page);
+        if (page === 3 && failPageThree) {
+          return json({ error: "Server error" }, 500);
+        }
+        return json({
+          samples: [
+            {
+              node_id: "F0",
+              timestamp_s: now - page * 60,
+              temp_celsius: page === 1 ? 4.4 : 7.7,
+              voc_index: 100,
+              light_ldr: 10,
+            },
+          ],
+          total: 25,
+          page,
+          pageSize: 10,
+          totalPages: 3,
+        });
+      }
+      return json({
+        samples: [
+          {
+            node_id: "F0",
+            timestamp_s: now - 60,
+            temp_celsius: 4.4,
+            voc_index: 100,
+            light_ldr: 10,
+          },
+        ],
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const { container } = render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <MemoryRouter>
+        <Charts
+          fridgeId="kitchen"
+          language="en"
+          latest={{
+            nodeId: "F0",
+            timeS: now,
+            temperature: 4.4,
+            voc: 100,
+            light: 10,
+          }}
+        />
+      </MemoryRouter>
+    </SWRConfig>,
+  );
+
+  const user = userEvent.setup({ document });
+  await user.click(await screen.findByText("Readings table"));
+  await waitFor(() => expect(pageCalls).toContain(1));
+
+  const pageInput = (await screen.findByRole("textbox", {
+    name: "Current page",
+  })) as HTMLInputElement;
+
+  // Escape after typing "3" cancels cleanly and keeps page 1 even when blur follows.
+  fireEvent.focus(pageInput);
+  fireEvent.change(pageInput, { target: { value: "3" } });
+  fireEvent.keyDown(pageInput, { key: "Escape" });
+  fireEvent.blur(pageInput);
+  expect(pageInput.value).toBe("1");
+  expect(pageCalls).not.toContain(3);
+
+  // Typing "5" then tapping "Older" discards draft, jumps to page 2, and clears "5" from input.
+  fireEvent.focus(pageInput);
+  fireEvent.change(pageInput, { target: { value: "5" } });
+  const olderBtn = screen.getByRole("button", { name: "Older" });
+  fireEvent.pointerDown(olderBtn);
+  fireEvent.blur(pageInput);
+  fireEvent.click(olderBtn);
+
+  await waitFor(() => expect(pageInput.value).toBe("2"));
+  expect(pageCalls).not.toContain(5);
+  await waitFor(() =>
+    expect(
+      container.querySelector('[data-slot="table"] tbody')?.textContent,
+    ).toContain("7.7"),
+  );
+
+  // Move from page 2 to an uncached failing page 3 -> shows alert instead of stale page 2 rows while keeping Newer working.
+  failPageThree = true;
+  await user.click(screen.getByRole("button", { name: "Older" }));
+  expect(await screen.findByText("Could not load readings table")).toBeTruthy();
+  expect(container.querySelector('[data-slot="table"]')).toBeNull();
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+
+  await user.click(screen.getByRole("button", { name: "Newer" }));
+  await waitFor(() => expect(pageInput.value).toBe("2"));
+  await waitFor(() =>
+    expect(
+      container.querySelector('[data-slot="table"] tbody')?.textContent,
+    ).toContain("7.7"),
+  );
+});

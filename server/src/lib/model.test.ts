@@ -343,8 +343,46 @@ test("mergeBuckets groups 72 uptime buckets into 24 compact mobile bars cleanly"
   }));
   const grouped = mergeBuckets(buckets, 3);
   expect(grouped).toHaveLength(24);
-  expect(grouped[0]).toEqual({ online: 2400, offline: 600, unknown: 600 });
-  expect(mergeBuckets(buckets, 1)).toBe(buckets);
+  expect(grouped[0]).toEqual({
+    online: 2400,
+    offline: 600,
+    unknown: 600,
+    startIndex: 0,
+    bucketCount: 3,
+  });
+  const unmerged = mergeBuckets(buckets, 1);
+  expect(unmerged).toHaveLength(72);
+  expect(unmerged[0]).toEqual({
+    online: 1200,
+    offline: 0,
+    unknown: 0,
+    startIndex: 0,
+    bucketCount: 1,
+  });
+});
+
+test("mergeBuckets tracks exact startIndex and bucketCount for uneven final bars", () => {
+  const buckets = Array.from({ length: 50 }, (_, idx) => ({
+    online: idx === 49 ? 1800 : 3600,
+    offline: idx === 49 ? 1800 : 0,
+    unknown: 0,
+  }));
+  const grouped = mergeBuckets(buckets, Math.ceil(buckets.length / 24));
+  expect(grouped).toHaveLength(17);
+  expect(grouped[0]).toEqual({
+    online: 10800,
+    offline: 0,
+    unknown: 0,
+    startIndex: 0,
+    bucketCount: 3,
+  });
+  expect(grouped[16]).toEqual({
+    online: 5400,
+    offline: 1800,
+    unknown: 0,
+    startIndex: 48,
+    bucketCount: 2,
+  });
 });
 
 test("isValidIsoDate rejects calendar overflows and malformed dates", () => {

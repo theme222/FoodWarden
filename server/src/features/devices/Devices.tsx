@@ -30,9 +30,7 @@ function DevicesStatusBanner({
       </StatusAlert>
     );
   }
-  const attentionCount =
-    summary.degradedNodeIds.length ||
-    summary.nodes.length - summary.healthyCount;
+  const attentionCount = summary.nodes.length - summary.healthyCount;
   return (
     <StatusAlert variant="warning">
       {th
@@ -151,8 +149,8 @@ export function Devices({
               />
             ))}
           </div>
-          <details className="rounded-xl border border-border bg-card p-4 shadow-xs">
-            <summary className="w-fit cursor-pointer text-sm font-semibold text-foreground select-none">
+          <details className="group rounded-xl border border-border bg-card px-3 py-2.5 shadow-xs sm:p-4">
+            <summary className="-my-2 flex min-h-11 w-full cursor-pointer items-center text-sm font-semibold text-foreground select-none group-open:mb-0">
               {language === "th" ? "ดูผังตำแหน่งอุปกรณ์" : "View device placement"}
             </summary>
             <div className="pt-3">
@@ -160,7 +158,7 @@ export function Devices({
                 summary={summary}
                 selectedId={activeExpanded}
                 onSelect={(id) =>
-                  setExpandedId((prev) => (prev === id ? null : id))
+                  setExpandedId(activeExpanded === id ? null : id)
                 }
                 language={language}
               />

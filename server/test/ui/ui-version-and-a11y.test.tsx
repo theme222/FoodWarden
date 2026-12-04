@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import axe from "axe-core";
@@ -12,12 +13,14 @@ import { MemoryRouter } from "react-router-dom";
 import { SWRConfig } from "swr";
 import { ThemeLanguagePicker } from "@/features/account/ThemeLanguagePicker";
 import { SignInPanel } from "@/features/auth/SignInPage";
+import { Devices } from "@/features/devices/Devices";
 import { DeviceUptime } from "@/features/devices/DeviceUptime";
 import { FridgeSchematic } from "@/features/devices/FridgeSchematic";
 import { summarizeDeviceHealth } from "@/features/devices/device-health";
 import { Metrics } from "@/features/monitoring/Metrics";
 import { GatewaySimulator } from "@/features/simulator/GatewaySimulator";
 import { StatusAlert } from "@/components/status-alert";
+import { words } from "@/i18n/words";
 import type { ColorTheme } from "@/lib/types";
 
 const originalFetch = globalThis.fetch;
@@ -350,4 +353,125 @@ test("DeviceUptime supports iOS touch tap-to-open, tap-to-move, tap-again-to-clo
   fireEvent.click(bars[71]!);
   fireEvent.pointerLeave(bars[71]!, { pointerType: "mouse" });
   expect(screen.getByRole("status").textContent).toContain("Partial outage");
+});
+
+test("Metrics displays failure text alongside Retry even when stale latest readings exist", () => {
+  const now = 1_800_000_000;
+  render(
+    <MemoryRouter>
+      <Metrics
+        fridgeId="kitchen"
+        latest={{
+          nodeId: "F0",
+          timeS: now - 30,
+          temperature: 4.5,
+          voc: 110,
+          light: 5,
+        }}
+        now={now}
+        language="en"
+        failed
+        onRetry={() => {}}
+      />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByText(words.en.failed, { exact: false })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Retry latest readings" }),
+  ).toBeTruthy();
+});
+
+test("DeviceUptime shows exact remaining duration on uneven compact mobile merged bars", async () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query === "(max-width: 639px)",
+    media: query,
+    onchange: null,
+    addListener: () => {},
+    removeListener: () => {},
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+
+  try {
+    const nowS = 1_800_000_000;
+    const bucketS = 3600;
+    const startS = nowS - 50 * bucketS;
+    const buckets = Array.from({ length: 50 }, () => ({
+      online: bucketS,
+      offline: 0,
+      unknown: 0,
+    }));
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response(
+          JSON.stringify({
+            startS,
+            endS: nowS,
+            bucketS,
+            nodes: [{ id: "C0", buckets }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      { preconnect: originalFetch.preconnect },
+    );
+
+    render(
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <DeviceUptime fridgeId="kitchen-uneven" language="en" />
+      </SWRConfig>,
+    );
+
+    const c0Group = await screen.findByRole("group", {
+      name: "Camera and gateway (C0)",
+    });
+    const bars = within(c0Group).getAllByRole("button");
+    expect(bars).toHaveLength(17);
+
+    fireEvent.click(bars[16]!);
+    const popover = await waitFor(() => screen.getByRole("status"));
+    expect(popover.textContent).toContain("Online 2h");
+    expect(popover.textContent).not.toContain("Online 3h");
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+test("Devices counts degraded + missing nodes together and collapses initial node on first schematic tap", () => {
+  const now = Math.floor(Date.now() / 1000);
+  const { container } = render(
+    <MemoryRouter>
+      <Devices
+        heartbeat={{
+          gatewaySeenS: now,
+          receivedS: now,
+          nodes: [
+            { id: "C0", reported: true, reportedS: now, lastKnownS: now },
+            {
+              id: "F0",
+              reported: true,
+              reportedS: now - 900,
+              lastKnownS: now - 900,
+            },
+            { id: "D0", reported: false, reportedS: null, lastKnownS: null },
+          ],
+        }}
+        doorEvents={[]}
+        error={false}
+        language="en"
+      />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByRole("alert").textContent).toContain(
+    "2 device(s) need attention",
+  );
+  const details = container.querySelector("details")!;
+  details.open = true;
+  const f0Chip = within(details).getByRole("button", { name: /^F0 ·/ });
+  expect(f0Chip.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(f0Chip);
+  expect(f0Chip.getAttribute("aria-pressed")).toBe("false");
 });

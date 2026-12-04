@@ -89,12 +89,12 @@ export function DoorEventsSection({
         <p className="m-0 text-sm text-muted-foreground">{t.emptyDoorEvents}</p>
       ) : (
         <ul className="m-0 grid list-none gap-2 p-0">
-          {doorEvents.slice(0, 3).map((event) => {
+          {doorEvents.slice(0, 3).map((event, index) => {
             const isAlert =
               event.status !== "SUCCESS" && event.status !== "CLOSING";
             return (
               <li
-                key={`${event.nodeId}-${event.timestampS}-${event.status}`}
+                key={`${event.nodeId}-${event.timestampS}-${event.status}-${index}`}
                 className={cn(
                   "flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2.5",
                   isAlert
@@ -102,7 +102,7 @@ export function DoorEventsSection({
                     : "border-border/80 bg-muted/35 text-foreground",
                 )}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <strong className="text-sm font-semibold">
                     {doorStatusLabel(event.status, language)}
                   </strong>

@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -30,8 +31,33 @@ export function SensorPlot({
   const label = readoutMetricName(series, language);
   const gradId = `chart-grad-${metric}`;
   const valueCount = points.filter((point) => point[metric] !== null).length;
+  const plotRef = useRef<HTMLDivElement>(null);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    if (dismissed) return;
+    function handleOutsidePointer(event: PointerEvent) {
+      if (
+        !(event.target instanceof Node) ||
+        !plotRef.current?.contains(event.target)
+      ) {
+        setDismissed(true);
+      }
+    }
+    document.addEventListener("pointerdown", handleOutsidePointer);
+    return () =>
+      document.removeEventListener("pointerdown", handleOutsidePointer);
+  }, [dismissed]);
+
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 [&_.recharts-cartesian-axis-tick]:text-xs">
+    <div
+      ref={plotRef}
+      onPointerDown={() => setDismissed(false)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setDismissed(false);
+      }}
+      className="flex min-w-0 touch-pan-y flex-col gap-1.5 [&_.recharts-cartesian-axis-tick]:text-xs"
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 className="m-0 text-sm font-bold text-foreground">
           {metric === "voc" ? `${label} (VOC)` : `${label} (${series.unit})`}
@@ -41,7 +67,7 @@ export function SensorPlot({
         <ResponsiveContainer width="100%" height={height} minWidth={0}>
           <AreaChart
             data={points}
-            margin={{ right: 16, top: 14, bottom: 4, left: 0 }}
+            margin={{ right: 20, top: 14, bottom: 4, left: 0 }}
           >
             <defs>
               <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -58,7 +84,7 @@ export function SensorPlot({
               dataKey="timeS"
               type="number"
               domain={["dataMin", "dataMax"]}
-              padding={{ left: 16, right: 16 }}
+              padding={{ left: 16, right: 12 }}
               tickFormatter={(time: number) => axisTime.format(time * 1000)}
               minTickGap={36}
             />
@@ -75,6 +101,8 @@ export function SensorPlot({
               strokeDasharray="4 4"
             />
             <Tooltip
+              active={dismissed ? false : undefined}
+              wrapperStyle={{ pointerEvents: "none" }}
               labelFormatter={(time) => localTimestamp(Number(time), language)}
             />
             <Area
@@ -95,7 +123,7 @@ export function SensorPlot({
                     }
                   : false
               }
-              activeDot={{ r: 5 }}
+              activeDot={dismissed ? false : { r: 5 }}
               isAnimationActive={false}
             />
           </AreaChart>

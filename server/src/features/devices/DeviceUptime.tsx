@@ -16,8 +16,8 @@ import {
   nodeTitle,
   readUptime,
   summarizeOverallStatus,
-  type Bucket,
   type BucketStatus,
+  type MergedBucket,
 } from "./uptime-helpers";
 
 const BAR_COLORS: Record<BucketStatus, string> = {
@@ -149,10 +149,10 @@ export function DeviceUptime({
   );
   const report = isAccessError(state.error) ? undefined : state.data;
 
-  const hasPinnedSlot = pinnedSlot !== null;
+  const hasInspected = inspectedSlot !== null;
 
   useEffect(() => {
-    if (!hasPinnedSlot) return;
+    if (!hasInspected) return;
     function handleOutsidePointer(event: PointerEvent) {
       if (
         !(event.target instanceof Element) ||
@@ -165,7 +165,7 @@ export function DeviceUptime({
     document.addEventListener("pointerdown", handleOutsidePointer);
     return () =>
       document.removeEventListener("pointerdown", handleOutsidePointer);
-  }, [hasPinnedSlot]);
+  }, [hasInspected]);
 
   const statusText: Record<BucketStatus, string> = {
     operational: th ? "ปกติ" : "Operational",
@@ -282,11 +282,10 @@ export function DeviceUptime({
           <ul className="m-0 grid list-none gap-4 p-0">
             {report.nodes.map(({ id, buckets }) => {
               const groupSize =
-                compactMobile && buckets.length > 24 && buckets.length % 3 === 0
-                  ? 3
+                compactMobile && buckets.length > 24
+                  ? Math.ceil(buckets.length / 24)
                   : 1;
               const displayBuckets = mergeBuckets(buckets, groupSize);
-              const displayBucketS = report.bucketS * groupSize;
               const knownTotal = buckets.reduce(
                 (sum, b) => sum + b.online + b.offline,
                 0,
@@ -294,16 +293,24 @@ export function DeviceUptime({
               const onlineTotal = buckets.reduce((sum, b) => sum + b.online, 0);
               const windowS = Math.max(1, report.endS - report.startS);
               const inspected =
-                inspectedSlot?.nodeId === id ? inspectedSlot.index : null;
-              const inspectedBucket: Bucket | null =
+                inspectedSlot?.nodeId === id &&
+                inspectedSlot.index >= 0 &&
+                inspectedSlot.index < displayBuckets.length
+                  ? inspectedSlot.index
+                  : null;
+              const inspectedBucket: MergedBucket | null =
                 inspected !== null ? (displayBuckets[inspected] ?? null) : null;
               const inspectedStart =
-                inspected !== null
-                  ? report.startS + inspected * displayBucketS
+                inspectedBucket !== null
+                  ? report.startS + inspectedBucket.startIndex * report.bucketS
                   : 0;
               const inspectedEnd =
-                inspected !== null
-                  ? Math.min(report.endS, inspectedStart + displayBucketS)
+                inspectedBucket !== null
+                  ? Math.min(
+                      report.endS,
+                      inspectedStart +
+                        inspectedBucket.bucketCount * report.bucketS,
+                    )
                   : 0;
               const inspectedStatus = inspectedBucket
                 ? classifyBucket(inspectedBucket)
@@ -418,13 +425,14 @@ export function DeviceUptime({
                       {displayBuckets.map((bucket, index) => {
                         const status = classifyBucket(bucket);
                         const slotStart =
-                          report.startS + index * displayBucketS;
+                          report.startS + bucket.startIndex * report.bucketS;
                         const known = bucket.online + bucket.offline;
                         const label = `${formatTime.format(slotStart * 1000)} · ${statusText[status]}${known > 0 ? ` (${formatUptimePercent(bucket.online, known, language)})` : ""}`;
                         const active = inspected === index;
                         const pinned =
                           pinnedSlot?.nodeId === id &&
-                          pinnedSlot.index === index;
+                          pinnedSlot.index === index &&
+                          index < displayBuckets.length;
                         return (
                           <button
                             key={slotStart}
@@ -509,7 +517,7 @@ export function DeviceUptime({
                     </fieldset>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
                     <span className="shrink-0">
                       {range === "24h"
                         ? th
@@ -520,18 +528,18 @@ export function DeviceUptime({
                           : "72h ago"}
                     </span>
                     <span
-                      className="h-px flex-1 bg-border"
+                      className="hidden h-px min-w-4 flex-1 bg-border sm:block"
                       aria-hidden="true"
                     />
                     {knownTotal >= 60 && (
-                      <span className="shrink-0">
+                      <span className="min-w-0">
                         {th ? "มีข้อมูล" : "Coverage"}{" "}
                         {percent(knownTotal / windowS)} ·{" "}
                         {formatDuration(knownTotal, th)}
                       </span>
                     )}
                     <span
-                      className="h-px flex-1 bg-border"
+                      className="hidden h-px min-w-4 flex-1 bg-border sm:block"
                       aria-hidden="true"
                     />
                     <span className="shrink-0">{th ? "ตอนนี้" : "Now"}</span>

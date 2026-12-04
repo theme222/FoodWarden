@@ -61,7 +61,8 @@ function ActivityResults({
               variant="outline"
               size="sm"
               type="button"
-              onClick={() => void state.mutate()}
+              disabled={state.isValidating}
+              onClick={() => void state.mutate().catch(() => {})}
             >
               {th ? "ลองใหม่" : "Retry"}
             </Button>

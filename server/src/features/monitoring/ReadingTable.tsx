@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import useSWR from "swr";
+import { StatusAlert } from "@/components/status-alert";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -36,6 +38,7 @@ export function ReadingTable({
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [editingPage, setEditingPage] = useState<string | null>(null);
+  const skipNextBlurCommitRef = useRef(false);
   const th = language === "th";
   const nodeQuery = activeNode ? `&node=${encodeURIComponent(activeNode)}` : "";
   const url =
@@ -77,11 +80,17 @@ export function ReadingTable({
       })();
 
   function jumpToPage(nextPage: number) {
+    skipNextBlurCommitRef.current = false;
     setPage(Math.min(pages, Math.max(1, nextPage)));
     setEditingPage(null);
   }
 
   function commitEditingPage() {
+    if (skipNextBlurCommitRef.current) {
+      skipNextBlurCommitRef.current = false;
+      setEditingPage(null);
+      return;
+    }
     if (editingPage === null) return;
     const parsed = Number.parseInt(editingPage, 10);
     if (Number.isFinite(parsed)) {
@@ -96,50 +105,78 @@ export function ReadingTable({
       onToggle={(event) => setOpen(event.currentTarget.open)}
       className="rounded-xl border border-border bg-card px-4 py-2 shadow-xs"
     >
-      <summary className="cursor-pointer py-2 text-sm font-semibold text-foreground select-none">
-        {th ? "ตารางค่าที่วัดได้" : "Readings table"}
-        {open && (
-          <>
-            {" "}
-            (<span className="tabular-nums">{totalCount}</span>)
-          </>
-        )}
+      <summary className="flex min-h-11 cursor-pointer items-center py-2 text-sm font-semibold text-foreground select-none">
+        <span>
+          {th ? "ตารางค่าที่วัดได้" : "Readings table"}
+          {open && (
+            <>
+              {" "}
+              (<span className="tabular-nums">{totalCount}</span>)
+            </>
+          )}
+        </span>
       </summary>
-      <div className="pt-1 pb-2">
-        <Table
-          className="min-w-[440px] [&_th:first-child]:min-w-[11rem]"
-          scrollLabel={th ? "ตารางค่าที่วัดได้" : "Readings table"}
-        >
-          <TableHeader>
-            <TableRow>
-              <TableHead scope="col">
-                {th ? "เวลา (ไทย)" : "Time (Bangkok)"}
-              </TableHead>
-              {series.map((entry) => (
-                <TableHead key={entry.key} scope="col">
-                  {entry.key === "voc"
-                    ? "VOC"
-                    : `${readoutMetricName(entry, language)} (${entry.unit})`}
+      {open && state.error ? (
+        <div className="pt-1 pb-2">
+          <StatusAlert
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={state.isValidating}
+                onClick={() => void state.mutate().catch(() => {})}
+              >
+                {th ? "ลองใหม่" : "Retry"}
+              </Button>
+            }
+          >
+            {th ? "โหลดตารางค่าที่วัดไม่ได้" : "Could not load readings table"}
+          </StatusAlert>
+        </div>
+      ) : open && state.isLoading && !state.data ? (
+        <div className="grid gap-2 pt-1 pb-2">
+          <output className="sr-only">{th ? "กำลังโหลด…" : "Loading…"}</output>
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
+        </div>
+      ) : (
+        <div className="pt-1 pb-2">
+          <Table
+            className="min-w-[440px] [&_th:first-child]:min-w-[11rem]"
+            scrollLabel={th ? "ตารางค่าที่วัดได้" : "Readings table"}
+          >
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">
+                  {th ? "เวลา (ไทย)" : "Time (Bangkok)"}
                 </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={`${row.nodeId}:${row.timeS}`}>
-                <TableCell className="tabular-nums">
-                  {localTimestamp(row.timeS, language)}
-                </TableCell>
-                {series.map(({ key }) => (
-                  <TableCell key={key} className="tabular-nums">
-                    {row[key] ?? "—"}
-                  </TableCell>
+                {series.map((entry) => (
+                  <TableHead key={entry.key} scope="col">
+                    {entry.key === "voc"
+                      ? "VOC"
+                      : `${readoutMetricName(entry, language)} (${entry.unit})`}
+                  </TableHead>
                 ))}
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={`${row.nodeId}:${row.timeS}`}>
+                  <TableCell className="tabular-nums">
+                    {localTimestamp(row.timeS, language)}
+                  </TableCell>
+                  {series.map(({ key }) => (
+                    <TableCell key={key} className="tabular-nums">
+                      {row[key] ?? "—"}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
       {pages > 1 && (
         <div className="flex items-center justify-between gap-2 border-t border-border py-2.5">
           <Button
@@ -147,6 +184,9 @@ export function ReadingTable({
             variant="outline"
             size="sm"
             disabled={current <= 1}
+            onPointerDown={() => {
+              skipNextBlurCommitRef.current = true;
+            }}
             onClick={() => jumpToPage(current - 1)}
           >
             {th ? "ใหม่กว่า" : "Newer"}
@@ -158,6 +198,7 @@ export function ReadingTable({
               aria-label={th ? "หน้าปัจจุบัน" : "Current page"}
               value={editingPage ?? String(current)}
               onFocus={(event) => {
+                skipNextBlurCommitRef.current = false;
                 setEditingPage(String(current));
                 event.currentTarget.select();
               }}
@@ -169,14 +210,16 @@ export function ReadingTable({
                 if (event.key === "Enter") {
                   event.preventDefault();
                   commitEditingPage();
+                  skipNextBlurCommitRef.current = true;
                   event.currentTarget.blur();
                 } else if (event.key === "Escape") {
+                  skipNextBlurCommitRef.current = true;
                   setEditingPage(null);
                   event.currentTarget.blur();
                 }
               }}
               style={{ width: `${Math.max(2, String(pages).length) + 1}ch` }}
-              className="min-h-8 rounded-xs border-0 bg-transparent px-1 text-center text-xs font-semibold text-foreground tabular-nums underline decoration-dashed underline-offset-4 focus:bg-secondary focus:no-underline focus:outline-2 focus:outline-ring"
+              className="min-h-11 min-w-11 rounded-xs border-0 bg-transparent px-1 text-center text-base font-semibold text-foreground tabular-nums underline decoration-dashed underline-offset-4 focus:bg-secondary focus:no-underline focus:outline-2 focus:outline-ring sm:min-h-8 sm:min-w-8 sm:text-xs"
             />
             <span>/ {pages}</span>
           </div>
@@ -185,6 +228,9 @@ export function ReadingTable({
             variant="outline"
             size="sm"
             disabled={current >= pages}
+            onPointerDown={() => {
+              skipNextBlurCommitRef.current = true;
+            }}
             onClick={() => jumpToPage(current + 1)}
           >
             {th ? "เก่ากว่า" : "Older"}
