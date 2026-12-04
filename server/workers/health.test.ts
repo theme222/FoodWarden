@@ -26,6 +26,7 @@ const EXPECTED_TABLES = [
   "ai_reservations",
   "alert_cooldowns",
   "alert_jobs",
+  "audit_log",
   "door_events",
   "fridge_members",
   "fridge_secrets",

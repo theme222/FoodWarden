@@ -613,4 +613,251 @@ describe("Deepsec regressions", () => {
       ingestStatus(contendedDb, "f1", { gatewaySeenS: 100, nodes: [] }, 100),
     ).rejects.toBeInstanceOf(OperationConflictError);
   });
+
+  it("records control-plane audit_log entries without secret leakage and retains them after fridge deletion", async () => {
+    const identity = await createSignedSessionForEmail(
+      bindings,
+      "http://localhost/",
+      { email: crypto.randomUUID() + "@example.com" },
+    );
+    const cookie = identity.cookieHeader.split(";")[0]!;
+
+    const createRes = await exports.default.fetch(
+      "http://localhost/api/fridges",
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "http://localhost",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "Audited Fridge" }),
+      },
+    );
+    expect(createRes.status).toBe(201);
+    const { id: fridgeId } = (await createRes.json()) as { id: string };
+
+    const secretKey = "AIzaSyAuditSecretKey1234567890";
+    const putRes = await exports.default.fetch(
+      `http://localhost/api/fridges/${fridgeId}/settings`,
+      {
+        method: "PUT",
+        headers: {
+          Cookie: cookie,
+          Origin: "http://localhost",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: "Renamed", gemini_api_key: secretKey }),
+      },
+    );
+    expect(putRes.status).toBe(200);
+
+    const rotRes = await exports.default.fetch(
+      `http://localhost/api/fridges/${fridgeId}/gateway-token/rotate`,
+      {
+        method: "POST",
+        headers: { Cookie: cookie, Origin: "http://localhost" },
+      },
+    );
+    expect(rotRes.status).toBe(200);
+    const { gateway_token: rotatedToken } = (await rotRes.json()) as {
+      gateway_token: string;
+    };
+
+    const memberEmail = `member-${crypto.randomUUID()}@example.com`;
+    const addMemberRes = await exports.default.fetch(
+      `http://localhost/api/fridges/${fridgeId}/members`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: cookie,
+          Origin: "http://localhost",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email: memberEmail, role: "member" }),
+      },
+    );
+    expect(addMemberRes.status).toBe(201);
+
+    const rmMemberRes = await exports.default.fetch(
+      `http://localhost/api/fridges/${fridgeId}/members/${encodeURIComponent(memberEmail)}`,
+      {
+        method: "DELETE",
+        headers: { Cookie: cookie, Origin: "http://localhost" },
+      },
+    );
+    expect(rmMemberRes.status).toBe(200);
+
+    const delRes = await exports.default.fetch(
+      `http://localhost/api/fridges/${fridgeId}`,
+      {
+        method: "DELETE",
+        headers: { Cookie: cookie, Origin: "http://localhost" },
+      },
+    );
+    expect(delRes.status).toBe(200);
+
+    const { results } = await bindings.DB.prepare(
+      "SELECT action, detail_json, actor_user_id FROM audit_log WHERE fridge_id = ? ORDER BY rowid",
+    )
+      .bind(fridgeId)
+      .all<{
+        action: string;
+        detail_json: string | null;
+        actor_user_id: string;
+      }>();
+    expect(results.map((r) => r.action)).toEqual([
+      "fridge_settings_updated",
+      "gateway_token_rotated",
+      "member_upserted",
+      "member_removed",
+      "fridge_deleted",
+    ]);
+    for (const entry of results) {
+      expect(entry.actor_user_id).toBe(identity.userId);
+      expect(entry.detail_json ?? "").not.toContain(secretKey);
+      expect(entry.detail_json ?? "").not.toContain(rotatedToken);
+    }
+  });
+
+  it("prunes >30-day expired operational rows in runDailyCronTasks while preserving recent rows", async () => {
+    const f = await fixture();
+    const identity = await createSignedSessionForEmail(
+      bindings,
+      "http://localhost/",
+      { email: crypto.randomUUID() + "@example.com" },
+    );
+    const t = now() + 100_000;
+    const staleS = t - 31 * 86_400;
+    const freshS = t - 3600;
+
+    await bindings.DB.batch([
+      bindings.DB.prepare(
+        "INSERT INTO line_outbox (id, fridge_id, alert_type, target_id, messages_json, created_s, next_attempt_s) VALUES (?, ?, 'test', 'tgt', '[]', ?, ?)",
+      ).bind("old-lo-" + f.id, f.id, staleS, staleS),
+      bindings.DB.prepare(
+        "INSERT INTO line_outbox (id, fridge_id, alert_type, target_id, messages_json, created_s, next_attempt_s) VALUES (?, ?, 'test', 'tgt', '[]', ?, ?)",
+      ).bind("new-lo-" + f.id, f.id, freshS, freshS),
+      bindings.DB.prepare(
+        "INSERT INTO user_line_outbox (id, user_id, alert_type, event_key, fridge_ids_json, target_id, messages_json, created_s, next_attempt_s, delivered_s) VALUES (?, ?, 'test', ?, '[]', 'tgt', '[]', ?, ?, ?)",
+      ).bind(
+        "old-ulo-" + f.id,
+        identity.userId,
+        "k-old-" + f.id,
+        staleS,
+        staleS,
+        staleS,
+      ),
+      bindings.DB.prepare(
+        "INSERT INTO user_line_outbox (id, user_id, alert_type, event_key, fridge_ids_json, target_id, messages_json, created_s, next_attempt_s) VALUES (?, ?, 'test', ?, '[]', 'tgt', '[]', ?, ?)",
+      ).bind(
+        "new-ulo-" + f.id,
+        identity.userId,
+        "k-new-" + f.id,
+        freshS,
+        freshS,
+      ),
+      bindings.DB.prepare(
+        "INSERT INTO draft_operations (fridge_id, kind, operation_id, request_hash, state, created_s) VALUES (?, 'checkin', ?, 'h', 'done', ?)",
+      ).bind(f.id, "old-do-" + f.id, staleS),
+      bindings.DB.prepare(
+        "INSERT INTO draft_operations (fridge_id, kind, operation_id, request_hash, state, created_s) VALUES (?, 'checkin', ?, 'h', 'done', ?)",
+      ).bind(f.id, "new-do-" + f.id, freshS),
+      bindings.DB.prepare(
+        "INSERT INTO ai_reservations (id, owner_email, fridge_id, started_s, active_until_s) VALUES (?, ?, ?, ?, ?)",
+      ).bind("old-ai-" + f.id, f.email, f.id, staleS, staleS + 60),
+      bindings.DB.prepare(
+        "INSERT INTO ai_reservations (id, owner_email, fridge_id, started_s, active_until_s) VALUES (?, ?, ?, ?, ?)",
+      ).bind("new-ai-" + f.id, f.email, f.id, freshS, freshS + 60),
+      bindings.DB.prepare(
+        "INSERT INTO line_webhook_attempts (event_id, source_hash, created_at_s, processed) VALUES (?, 'src', ?, 1)",
+      ).bind("old-wh-" + f.id, staleS),
+      bindings.DB.prepare(
+        "INSERT INTO line_webhook_attempts (event_id, source_hash, created_at_s, processed) VALUES (?, 'src', ?, 1)",
+      ).bind("new-wh-" + f.id, freshS),
+      bindings.DB.prepare(
+        "INSERT INTO line_pairing_codes (code_hash, scope, user_id, session_id, fridge_id, created_at_s, expires_at_s) VALUES (?, 'user', ?, 's', NULL, ?, ?)",
+      ).bind("old-pc-" + f.id, identity.userId, staleS, staleS + 600),
+      bindings.DB.prepare(
+        "INSERT INTO line_pairing_codes (code_hash, scope, user_id, session_id, fridge_id, created_at_s, expires_at_s) VALUES (?, 'user', ?, 's', NULL, ?, ?)",
+      ).bind("new-pc-" + f.id, identity.userId, freshS, t + 600),
+    ]);
+
+    await runDailyCronTasks(bindings, t);
+
+    const checkRow = async (sql: string, key: string) =>
+      bindings.DB.prepare(sql).bind(key).first();
+    expect(
+      await checkRow(
+        "SELECT id FROM line_outbox WHERE id = ?",
+        "old-lo-" + f.id,
+      ),
+    ).toBeNull();
+    expect(
+      await checkRow(
+        "SELECT id FROM line_outbox WHERE id = ?",
+        "new-lo-" + f.id,
+      ),
+    ).not.toBeNull();
+    expect(
+      await checkRow(
+        "SELECT id FROM user_line_outbox WHERE id = ?",
+        "old-ulo-" + f.id,
+      ),
+    ).toBeNull();
+    expect(
+      await checkRow(
+        "SELECT id FROM user_line_outbox WHERE id = ?",
+        "new-ulo-" + f.id,
+      ),
+    ).not.toBeNull();
+    expect(
+      await checkRow(
+        "SELECT operation_id FROM draft_operations WHERE operation_id = ?",
+        "old-do-" + f.id,
+      ),
+    ).toBeNull();
+    expect(
+      await checkRow(
+        "SELECT operation_id FROM draft_operations WHERE operation_id = ?",
+        "new-do-" + f.id,
+      ),
+    ).not.toBeNull();
+    expect(
+      await checkRow(
+        "SELECT id FROM ai_reservations WHERE id = ?",
+        "old-ai-" + f.id,
+      ),
+    ).toBeNull();
+    expect(
+      await checkRow(
+        "SELECT id FROM ai_reservations WHERE id = ?",
+        "new-ai-" + f.id,
+      ),
+    ).not.toBeNull();
+    expect(
+      await checkRow(
+        "SELECT event_id FROM line_webhook_attempts WHERE event_id = ?",
+        "old-wh-" + f.id,
+      ),
+    ).toBeNull();
+    expect(
+      await checkRow(
+        "SELECT event_id FROM line_webhook_attempts WHERE event_id = ?",
+        "new-wh-" + f.id,
+      ),
+    ).not.toBeNull();
+    expect(
+      await checkRow(
+        "SELECT code_hash FROM line_pairing_codes WHERE code_hash = ?",
+        "old-pc-" + f.id,
+      ),
+    ).toBeNull();
+    expect(
+      await checkRow(
+        "SELECT code_hash FROM line_pairing_codes WHERE code_hash = ?",
+        "new-pc-" + f.id,
+      ),
+    ).not.toBeNull();
+  });
 });

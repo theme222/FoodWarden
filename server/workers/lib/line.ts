@@ -390,6 +390,78 @@ async function dispatchDailyExpiryDigests(
   return sentFridges;
 }
 
+const RETENTION_WINDOW_S = 30 * 86_400;
+const RETENTION_BATCH_LIMIT = 500;
+
+async function pruneExpiredOperationalRows(
+  db: D1Database,
+  nowS: number,
+): Promise<void> {
+  const cutoffS = nowS - RETENTION_WINDOW_S;
+  await db.batch([
+    db
+      .prepare(
+        `DELETE FROM line_outbox
+         WHERE rowid IN (
+           SELECT rowid FROM line_outbox
+           WHERE created_s < ? AND lease_until_s <= ?
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, nowS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM user_line_outbox
+         WHERE rowid IN (
+           SELECT rowid FROM user_line_outbox
+           WHERE created_s < ? AND lease_until_s <= ?
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, nowS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM draft_operations
+         WHERE rowid IN (
+           SELECT rowid FROM draft_operations
+           WHERE created_s < ? AND state IN ('done', 'pending')
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM ai_reservations
+         WHERE rowid IN (
+           SELECT rowid FROM ai_reservations
+           WHERE started_s < ? AND active_until_s < ?
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, cutoffS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM line_webhook_attempts
+         WHERE rowid IN (
+           SELECT rowid FROM line_webhook_attempts
+           WHERE created_at_s < ?
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM line_pairing_codes
+         WHERE rowid IN (
+           SELECT rowid FROM line_pairing_codes
+           WHERE expires_at_s < ? OR (revoked = 1 AND created_at_s < ?)
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, cutoffS, RETENTION_BATCH_LIMIT),
+  ]);
+}
+
 export async function runDailyCronTasks(
   env: AppBindings,
   nowS: number,
@@ -397,6 +469,7 @@ export async function runDailyCronTasks(
   const [cropOutcome, digestOutcome] = await Promise.allSettled([
     cleanupOrphanedFoodCrops(env.DB, env.PHOTOS, nowS),
     dispatchDailyExpiryDigests(env, nowS),
+    pruneExpiredOperationalRows(env.DB, nowS),
   ]);
 
   return {

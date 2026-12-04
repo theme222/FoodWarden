@@ -11,6 +11,7 @@ import {
   upsertFridgeMember,
   type MemberRole,
 } from "../lib/fridges";
+import { recordAudit } from "../lib/audit";
 import { notifyFridgeRoom } from "../lib/room";
 import type { ApiErrorEnvelope, AppBindings } from "../types";
 import {
@@ -133,6 +134,14 @@ fridgesRoutes.patch("/fridges/:fridgeId", async (c) => {
     ))
   )
     return ownerRevoked(c);
+  await recordAudit(c.env.DB, {
+    fridgeId: auth.fridgeId,
+    actorEmail: auth.user.email,
+    actorUserId: auth.user.id,
+    action: "fridge_settings_updated",
+    detail: { updated_name: true },
+    createdAtS: nowS,
+  });
   return c.json({ ok: true });
 });
 
@@ -149,6 +158,12 @@ fridgesRoutes.delete("/fridges/:fridgeId", async (c) => {
     ))
   )
     return ownerRevoked(c);
+  await recordAudit(c.env.DB, {
+    fridgeId: auth.fridgeId,
+    actorEmail: auth.user.email,
+    actorUserId: auth.user.id,
+    action: "fridge_deleted",
+  });
   await notifyFridgeRoom(c.env, auth.fridgeId, { type: "fridge_deleted" });
   return c.json({ ok: true, deleted: true });
 });
@@ -253,6 +268,18 @@ fridgesRoutes.put("/fridges/:fridgeId/settings", async (c) => {
     auth.user.email,
   );
   if (!updated) return ownerRevoked(c);
+  await recordAudit(c.env.DB, {
+    fridgeId: auth.fridgeId,
+    actorEmail: auth.user.email,
+    actorUserId: auth.user.id,
+    action: "fridge_settings_updated",
+    detail: {
+      updated_name: name !== undefined,
+      updated_gemini_key: geminiApiKey !== undefined,
+      cleared_gemini_key: geminiApiKey === null,
+    },
+    createdAtS: nowS,
+  });
   return c.json(updated);
 });
 
@@ -268,6 +295,13 @@ fridgesRoutes.post("/fridges/:fridgeId/gateway-token/rotate", async (c) => {
     auth.user.email,
   );
   if (!gatewayToken) return ownerRevoked(c);
+  await recordAudit(c.env.DB, {
+    fridgeId: auth.fridgeId,
+    actorEmail: auth.user.email,
+    actorUserId: auth.user.id,
+    action: "gateway_token_rotated",
+    createdAtS: nowS,
+  });
   return c.json({ gateway_token: gatewayToken });
 });
 
@@ -323,6 +357,14 @@ fridgesRoutes.post("/fridges/:fridgeId/members", async (c) => {
       409,
     );
   }
+  await recordAudit(c.env.DB, {
+    fridgeId: auth.fridgeId,
+    actorEmail: auth.user.email,
+    actorUserId: auth.user.id,
+    action: "member_upserted",
+    detail: { member_email: email, role },
+    createdAtS: nowS,
+  });
   return c.json({ ok: true, email, role }, 201);
 });
 
@@ -362,6 +404,13 @@ fridgesRoutes.delete("/fridges/:fridgeId/members/:email", async (c) => {
     );
   }
 
+  await recordAudit(c.env.DB, {
+    fridgeId: auth.fridgeId,
+    actorEmail: auth.user.email,
+    actorUserId: auth.user.id,
+    action: "member_removed",
+    detail: { member_email: email },
+  });
   await notifyFridgeRoom(c.env, auth.fridgeId, {
     type: "member_revoked",
     email,

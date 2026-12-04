@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { getAuthenticatedUser, type AuthenticatedUser } from "../lib/auth";
 import { getMemberRole, isValidFridgeId } from "../lib/fridges";
+import { recordAudit } from "../lib/audit";
 import { enqueueFridgeLineTest } from "../lib/line";
 import { logError } from "../lib/logger";
 import {
@@ -267,6 +268,12 @@ lineRoutes.delete("/fridges/:fridgeId/line", async (c) => {
       { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
       403,
     );
+  await recordAudit(c.env.DB, {
+    fridgeId: id,
+    actorEmail: user.email,
+    actorUserId: user.id,
+    action: "fridge_line_disconnected",
+  });
   await notifyFridgeRoom(c.env, id, { type: "line_settings_changed" });
   return c.json({ ok: true });
 });
