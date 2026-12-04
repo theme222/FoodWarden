@@ -1,7 +1,11 @@
 import { words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import type { DeviceHealthSummary, DeviceHealthTier } from "./device-health";
+import {
+  tierBadge,
+  type DeviceHealthSummary,
+  type DeviceHealthTier,
+} from "./device-health";
 
 function tierColor(tier: DeviceHealthTier): string {
   if (tier === "ok") return "var(--fresh)";
@@ -28,14 +32,6 @@ function chipDotClass(tier: DeviceHealthTier, selected: boolean): string {
   if (tier === "late") return "bg-soon";
   if (tier === "off") return "bg-destructive";
   return "bg-muted-foreground/65";
-}
-
-export function tierBadge(tier: DeviceHealthTier, language: Language): string {
-  const th = language === "th";
-  if (tier === "ok") return th ? "ปกติ" : "OK";
-  if (tier === "late") return th ? "ช้า" : "Slow";
-  if (tier === "off") return th ? "ขาดการติดต่อ" : "No reply";
-  return th ? "รอข้อมูล" : "Not seen";
 }
 
 export function FridgeSchematic({

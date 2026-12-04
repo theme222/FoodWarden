@@ -3,8 +3,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { summarizeDeviceHealth } from "@/features/devices/device-health";
-import { FridgeSchematic, tierBadge } from "@/features/devices/FridgeSchematic";
+import {
+  summarizeDeviceHealth,
+  tierBadge,
+} from "@/features/devices/device-health";
+import { FridgeSchematic } from "@/features/devices/FridgeSchematic";
 import type { FridgeRoomState } from "@/features/fridges/useFridgeRoom";
 import { foodGroups } from "@/features/inventory/fefo";
 import { CAT_EMOJIS } from "@/features/inventory/food-helpers";

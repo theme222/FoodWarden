@@ -74,3 +74,11 @@ export function deviceHelpTip(
     ? "ตัวปิดประตู (D0) ใช้ไฟบ้าน 12V และ Wi-Fi MQTT ตรวจปลั๊กไฟและระยะแขนกลปิดประตู"
     : "Door closer D0 requires 12V power and local Wi-Fi MQTT. Check power adapter and arm alignment.";
 }
+
+export function tierBadge(tier: DeviceHealthTier, language: Language): string {
+  const th = language === "th";
+  if (tier === "ok") return th ? "ปกติ" : "OK";
+  if (tier === "late") return th ? "ช้า" : "Slow";
+  if (tier === "off") return th ? "ขาดการติดต่อ" : "No reply";
+  return th ? "รอข้อมูล" : "Not seen";
+}

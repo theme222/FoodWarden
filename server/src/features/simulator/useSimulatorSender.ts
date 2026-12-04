@@ -67,13 +67,19 @@ export function useSimulatorSender(
         },
         body: bodyText,
       });
-      const formatted = formatResponseBody(await res.text());
+      const { ok, status } = res;
+      const responseText = await res
+        .text()
+        .catch(() =>
+          th ? "อ่านข้อมูลตอบกลับไม่ได้" : "Could not read the response body",
+        );
+      const formatted = formatResponseBody(responseText);
       setLastResult({
-        ok: res.ok,
-        text: `${res.status} POST ${endpoint}\n${formatted}`,
+        ok,
+        text: `${status} POST ${endpoint}\n${formatted}`,
       });
-      appendLog(endpoint, res.status, res.ok, formatted);
-      return { ok: res.ok, status: res.status };
+      appendLog(endpoint, status, ok, formatted);
+      return { ok, status };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setLastResult({

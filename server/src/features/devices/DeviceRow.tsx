@@ -4,9 +4,8 @@ import { Badge } from "@/components/ui/badge";
 import { words } from "@/i18n/words";
 import { localTimestamp } from "@/lib/format";
 import type { Language } from "@/lib/types";
-import { deviceHelpTip } from "./device-health";
+import { deviceHelpTip, tierBadge } from "./device-health";
 import type { DeviceHealthSummary } from "./device-health";
-import { tierBadge } from "./FridgeSchematic";
 
 function nodeTitle(nodeId: string, language: Language): string {
   const t = words[language];

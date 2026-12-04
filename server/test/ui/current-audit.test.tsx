@@ -1,8 +1,9 @@
-import { test, expect, afterEach } from "bun:test";
+import { test, expect, afterEach, mock } from "bun:test";
 import { renderHook, waitFor, act, cleanup } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import type { ReactNode } from "react";
 import { useFridgeRoom } from "../../src/features/fridges/useFridgeRoom";
+import { useSimulatorSender } from "../../src/features/simulator/useSimulatorSender";
 const originalFetch = globalThis.fetch;
 const originalWebSocket = globalThis.WebSocket;
 const originalFormData = globalThis.FormData;
@@ -244,4 +245,32 @@ test("regression: deleting from FoodDetail shows visible Undo action that restor
     "/api/fridges/audit-fridge/inventory/item-del-1/restore",
   );
   await waitFor(() => expect(changedCalls).toBe(2));
+});
+
+test("regression: simulator keeps the HTTP status when the response body fails", async () => {
+  globalThis.fetch = Object.assign(
+    async () => {
+      const response = new Response(null, { status: 503 });
+      response.text = async () => {
+        throw new Error("Response stream interrupted");
+      };
+      return response;
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const onSuccess = mock(() => {});
+  const { result } = renderHook(() =>
+    useSimulatorSender("test", false, onSuccess),
+  );
+
+  await act(async () => {
+    expect(await result.current.send("/api/test", {})).toBe(false);
+  });
+
+  expect(result.current.logs[0]).toMatchObject({
+    ok: false,
+    status: 503,
+    responseText: "Could not read the response body",
+  });
+  expect(onSuccess).not.toHaveBeenCalled();
 });
