@@ -44,6 +44,6 @@
   "vars": {
     "APP_ENV": "production",
     "BETTER_AUTH_URL": "https://foodwarden.newisnooby.workers.dev",
-    "MAINTENANCE_MODE": "1",
+    "MAINTENANCE_MODE": "0",
   },
 }
