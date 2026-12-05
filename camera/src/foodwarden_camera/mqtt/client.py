@@ -52,6 +52,7 @@ class DoorMQTTClient:
         client_key_path: str | None = None,
         on_door_event: Callable[[DoorEventEnvelope], None] | None = None,
         on_door_telemetry: Callable[[DoorTelemetryPayload], None] | None = None,
+        on_door_status: Callable[[str, bool], None] | None = None,
         on_connection_change: Callable[[bool], None] | None = None,
         on_node_seen: Callable[[str, int], None] | None = None,
     ) -> None:
@@ -65,6 +66,7 @@ class DoorMQTTClient:
 
         self.on_door_event = on_door_event
         self.on_door_telemetry = on_door_telemetry
+        self.on_door_status = on_door_status
         self.on_connection_change = on_connection_change
         self.on_node_seen = on_node_seen
 
@@ -286,6 +288,8 @@ class DoorMQTTClient:
         else:
             self.node_online[node_id] = False
         logger.info("Node '%s' status update: %s", node_id, state)
+        if self.on_door_status:
+            self.on_door_status(node_id, is_online)
 
     def set_door_state(self, is_open: bool) -> None:
         """Updates internal door open/closed tracking."""

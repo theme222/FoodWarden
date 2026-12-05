@@ -104,6 +104,7 @@ class GatewayOrchestrator:
             ca_cert_path=settings.mqtt_tls_ca_cert,
             on_door_event=self._on_door_event,
             on_door_telemetry=self._on_door_telemetry,
+            on_door_status=self._on_door_status,
             on_connection_change=self._on_mqtt_connection_change,
             on_node_seen=self.sync_manager.record_node_seen,
         )
@@ -132,6 +133,7 @@ class GatewayOrchestrator:
 
         # Safety & State Tracking
         self._is_door_closing: bool = False
+        self._door_close_sent_at: float | None = None
         self._last_abort_at: float | None = None
         self._last_person_seen_at: float | None = None
         self._latest_ldr_light: int | None = None
@@ -357,6 +359,7 @@ class GatewayOrchestrator:
 
         if evt_type == "CLOSING":
             self._is_door_closing = True
+            self._door_close_sent_at = time.monotonic()
             logger.info("Motorized door closure initiated by Node 'D'")
         elif evt_type in (
             "SUCCESS",
@@ -366,6 +369,7 @@ class GatewayOrchestrator:
             "FAULT_LOCKOUT",
         ):
             self._is_door_closing = False
+            self._door_close_sent_at = None
             if evt_type == "SUCCESS":
                 self.window.update_door_state(is_open=False)
             elif evt_type == "OBSTRUCTION_ERROR":
@@ -381,9 +385,42 @@ class GatewayOrchestrator:
         )
         self.refresh_connection_indicators()
 
+    def _on_door_status(self, node_id: str, is_online: bool) -> None:
+        """Triggered on Node 'D' ONLINE/OFFLINE lifecycle updates (LWT & reconnect)."""
+        if self._is_door_closing:
+            logger.info(
+                "Node '%s' status changed to %s; clearing active closing state",
+                node_id,
+                "ONLINE" if is_online else "OFFLINE",
+            )
+            self._is_door_closing = False
+            self._door_close_sent_at = None
+        self.refresh_connection_indicators()
+
     def _on_door_telemetry(self, telem: DoorTelemetryPayload) -> None:
         """Triggered upon 1 Hz periodic telemetry from Node 'D'."""
         self.sync_manager.record_node_seen(telem.node_id, telem.timestamp)
+        motor_state = (telem.motor_state or telem.state or "").upper()
+        if motor_state == "CLOSING":
+            self._is_door_closing = True
+        elif self._is_door_closing and motor_state in (
+            "IDLE",
+            "IDLE_OPEN",
+            "IDLE_CLOSED",
+            "FAULT",
+        ):
+            if (
+                self._door_close_sent_at is None
+                or (time.monotonic() - self._door_close_sent_at) >= 3.0
+            ):
+                logger.warning(
+                    "Clearing stale _is_door_closing state (Node '%s' reports %s)",
+                    telem.node_id,
+                    motor_state,
+                )
+                self._is_door_closing = False
+                self._door_close_sent_at = None
+
         with self._contradiction_lock:
             self._latest_door_ir_closed = telem.ir_closed
             self._latest_door_node_id = telem.node_id
@@ -599,10 +636,13 @@ class GatewayOrchestrator:
             self._last_person_seen_at is None
             or (now_mono - self._last_person_seen_at) >= close_timeout_s
         )
+        online_map = getattr(self.mqtt, "node_online", None)
+        door_explicitly_offline = isinstance(online_map, dict) and online_map.get("D0") is False
         need_ajar_close_check = (
             ajar_s >= close_timeout_s
             and person_clear_ok
             and not self._is_door_closing
+            and not door_explicitly_offline
             and abort_cooldown_ok
         )
         need_closing_abort_check = self._is_door_closing
@@ -648,6 +688,7 @@ class GatewayOrchestrator:
                     close_timeout_s,
                 )
                 self._is_door_closing = True
+                self._door_close_sent_at = time.monotonic()
                 close_cmd = self.mqtt.send_close_door(node_id="D0", timeout_s=30)
                 close_cmd_id = getattr(close_cmd, "cmd_id", "-")
                 log_timing(
@@ -670,6 +711,7 @@ class GatewayOrchestrator:
                 conf,
             )
             self._is_door_closing = False
+            self._door_close_sent_at = None
             self._last_abort_at = time.monotonic()
             abort_cmd = self.mqtt.send_abort(node_id="D0", reason="HUMAN_APPROACH")
             abort_cmd_id = getattr(abort_cmd, "cmd_id", "-")
