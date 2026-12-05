@@ -21,7 +21,7 @@ Every interface file follows a 3-letter naming format:
 * **`C`** — **Camera** Logger & Edge Gateway (Pi-top [4] / Raspberry Pi 4)
 * **`F`** — **Fridge** Internal Sensor Node (KidBright32)
 * **`D`** — **Door** Closer Actuator Node (KidBright32)
-* **`S`** — **Server** Cloud Backend (Firebase / Cloud Functions)
+* **`S`** — **Server** Cloud Backend (Cloudflare Workers / D1 / R2)
 * **`G`** — **Gemini** 3.5 Flash Lite Multimodal API
 * **`L`** — **LINE** Notification Service (Messaging API)
 
@@ -79,7 +79,7 @@ The FoodWarden system features two primary user-facing interfaces: the local PyQ
 
 | File | Endpoints | Direction | Transport & Security | Description |
 |---|---|---|---|---|
-| [`FUC.md`](FUC.md) | Fridge ↔ Camera | Inbound Telemetry (`F → C`) | BLE GATT (AES-128-GCM) | Encrypted sensor telemetry and two-way BLE time synchronization: temperature (LM73), VOC index (SGP40), light (LDR), sequence counter, and RTC calibration. |
+| [`FUC.md`](FUC.md) | Fridge ↔ Camera | Inbound Telemetry (`F → C`) | BLE GATT (AES-128-GCM) | Encrypted sensor telemetry and two-way BLE time synchronization: temperature (SHT31), VOC index (SGP40), light (LDR), sequence counter, and RTC calibration. |
 | [`CBD.md`](CBD.md) | Camera ↔ Door | Bidirectional (`B`) | MQTT over TLS | Door actuation commands (`CLOSE_DOOR`, `ABORT`), safety events (`CLOSING`, `SUCCESS`, `OBSTRUCTION_ERROR`, `ABORTED`, `TIMEOUT_ERROR`), and 1 Hz telemetry. |
 | [`CBS.md`](CBS.md) | Camera ↔ Server | Bidirectional / Client-Server (`B`) | HTTPS (Bearer Token) | Telemetry sync, check-in cropped images returning bilingual metadata (`name_th`, `name_en`), check-out FEFO verification, and door event logs. |
 | [`SBG.md`](SBG.md) | Server ↔ Gemini | Bidirectional (`B`) | HTTPS (Gen AI SDK) | Context-enriched prompt calls to Gemini 3.5 Flash Lite returning bilingual metadata (`name_th`, `name_en`, `category`, `estimated_expiry_date`). |

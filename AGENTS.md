@@ -21,11 +21,12 @@ Before writing or modifying code, familiarize yourself with:
 ### Repository Directory Structure
 The repository is split into decoupled subprojects and shared interface definitions:
 * **[`interface/`](interface/README.md):** Shared interface contracts defining payloads, packet formats, schemas, and bitwise structures across all system boundaries (`CBD.md`, `FUC.md`, `CBS.md`, `SBG.md`, `SUL.md`). **ASK FOR APPROVAL BEFORE MAKING ANY CHANGES TO FILES IN THIS DIRECTORY**
-* **[`camera/`](camera/README.md) (Node `'C'` — Gateway):** Runs on Pi-top [4] (Raspberry Pi 4) in **Python**. Handles local YOLO11n vision, Mosquitto TLS broker, BLE GATT telemetry decryption & time sync, LCD display UI, and Cloudflare HTTPS client.
+* **[`camera/`](camera/README.md) (Node `'C'` — Gateway):** Runs on Pi-top [4] (Raspberry Pi 4) in **Python**. Handles local YOLO26n vision, Mosquitto TLS broker, BLE GATT telemetry decryption & time sync, LCD display UI, and Cloudflare HTTPS client.
 * **[`fridge/`](fridge/README.md) (Node `'F'` — Fridge Sensor):** Runs on KidBright32 (ESP32) in **C++/FreeRTOS**. Battery-powered internal sensor using deep sleep, sampling SHT31 (temp), SGP40 (VOC), and LDR (door light), communicating via AES-128-GCM encrypted BLE GATT (calibrating RTC time directly over BLE with zero Wi-Fi required).
 * **[`door/`](door/README.md) (Node `'D'` — Door Closer):** Runs on KidBright32 (ESP32) in **C++/FreeRTOS**. 12V mains-powered actuator driving worm gear motor via TB6612FNG driver, with INA219 current obstruction detection, limit switch ISR, optical IR closed sensor, and MQTT over TLS.
-* **[`server/`](server/README.md) (Server `'S'` — Cloud Backend):** Runs on **Cloudflare** using **TypeScript**. Cloud Functions orchestrate Gemini 3.5 Flash Lite (`'G'`) with inventory context, manage D1 database, enforce security rules, and send LINE (`'L'`) alerts.
-* **[`resources/`](resources/README.md):** External non-text resource files.
+* **[`server/`](server/README.md) (Server `'S'` — Cloud Backend):** Runs on **Cloudflare** using **TypeScript**. Cloudflare Workers orchestrate Gemini 3.5 Flash Lite (`'G'`) with inventory context, manage D1 database and R2 storage, enforce security rules, and send LINE (`'L'`) alerts.
+* **[`latency_results/`](latency_results/README.md):** Measured end-to-end latency, power duty-cycle, and BLE PDR benchmark CSVs and summary report.
+* **[`resources/`](resources/README.md):** External project specifications, testing guides, and non-text resource files.
 
 *(Each directory will contain its own localized README, build configuration, and pinout/hardware diagrams.)*
 
@@ -42,17 +43,18 @@ All code developed for this project must satisfy these specific engineering stan
 * **Battery Safety:** Lithium battery packs on Node `'F'` must incorporate BMS protection boards (DW01A or LiFePO4 BMS); charging unattended is prohibited.
 * **Physical Isolation:** 12V/high-power lines must have common ground with logic but isolated power rails; no exposed mains wiring; sensors inside the fridge must be moisture-sealed with silica desiccant.
 
-### B. Engineering Depth Menu (E1–E5, E7 Focus; Exclude E6 & E8)
+### B. Engineering Depth Menu (E1–E5 Focus; Exclude E6, E7 & E8)
 1. **E1 (RTOS Multitasking):** Microcontroller firmware on ESP32 must use FreeRTOS with at least 3 discrete tasks with defined priorities, communicating strictly via queues, semaphores, or event groups (no monolithic blocking loops).
 2. **E2 (Interrupt-Driven I/O):** Time-critical inputs (e.g., limit switch hit, emergency abort, UI pushbuttons) must be handled by hardware ISRs with deferred task notification (no busy-waiting or polling loops).
 3. **E3 (Low Power):** Node `'F'` must maximize battery life via ESP32 deep sleep cycles, waking only to sample and transmit encrypted BLE GATT telemetry before sleeping (operates with zero Wi-Fi overhead; time synchronization is performed directly over BLE). Power consumption and battery runtime must be documented.
-4. **E4 (Reliable Communication):** Message acknowledgments and retries between nodes; the Gateway must implement store-and-forward telemetry buffering when Internet connectivity is down.
+4. **E4 (Reliable Communication):** Message acknowledgments and retries between nodes (MQTTS QoS 1 + `ack_cmd_id` on Node `'D'`; BLE GATT RTC batch retention & door-alert retries on Node `'F'`); the Gateway must implement persistent SQLite store-and-forward telemetry, door-event, and check-in buffering when Internet connectivity is down.
 5. **E5 (Security):** 
    * Encrypted and authenticated connection to the cloud backend (Server `'S'`) via **HTTPS with Bearer token authentication** ([`CBS.md`](interface/CBS.md)).
    * Local MQTT connection between Gateway and Node `'D'` must use **MQTT over TLS** with server certificate validation (`CBD.md`).
    * Telemetry from Node `'F'` must be encrypted with **AES-128-GCM** with Additional Authenticated Data (AAD) at the application layer (`FUC.md`).
    * **Never commit secrets, tokens, Wi-Fi credentials, or private keys to Git.** Store secrets in `secrets.h` for C++ and `.env` for Python/TypeScript, with matching variable names across nodes.
-6. **E7 (On-Device AI):** Local YOLO object detection (grocery bounding box) and human presence detection running directly on the Gateway edge hardware (Pi-top [4]), explicitly confirmed by course TAs as satisfying E7 for edge processing.
+
+*(Note: Local YOLO26n object detection and human presence detection on the Pi-top [4] Gateway satisfies Rubric **M4** closed-loop AI, not **E7**, because the updated 28 Nov 2026 rubric restricts E7 strictly to models running on an MCU.)*
 
 ---
 

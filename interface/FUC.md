@@ -178,7 +178,7 @@ When Node `'C'` receives a telemetry payload:
 Node 'F' (GATT Server)                        Node 'C' (GATT Client)
          |                                              |
          |-- Wakes from deep sleep                      |
-         |-- Samples LM73, SGP40, LDR                   |
+         |-- Samples SHT31, SGP40, LDR                  |
          |-- Advertises Service (0000FFF0...) -------->| (Scans & detects Node 'F')
          |                                              |
          |<-- Connect Request --------------------------|

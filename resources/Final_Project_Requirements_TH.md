@@ -125,11 +125,11 @@
 |---|---|---|
 | E1 | RTOS multitasking | FreeRTOS อย่างน้อย **3 task** พร้อมเหตุผลของลำดับความสำคัญ สื่อสารกันผ่าน queue, semaphore หรือ event group |
 | E2 | Interrupt-driven I/O | อย่างน้อย 1 อินพุตจัดการด้วย ISR พร้อม deferred processing (ไม่ใช้ busy polling) |
-| E3 | Low power | Deep/light sleep พร้อมวัดกระแสที่ใช้จริงและประมาณอายุแบตเตอรี่ |
+| E3 | Low power | Deep/light sleep พร้อมวัดกระแสที่ใช้จริงและประมาณอายุแบตเตอรี่ (วัดกระแสแต่ละโหมด เช่น sleep, sensing, transmitting อย่างละครั้งบน node ที่ใช้แบต 1 ตัว แล้วคำนวณจาก duty cycle พร้อมระบุสมมติฐานถือว่าเพียงพอ ไม่ต้อง log ต่อเนื่อง) |
 | E4 | Reliable communication | Acknowledgement/retry ระหว่าง node–gateway และ store-and-forward (บัฟเฟอร์) เมื่ออินเทอร์เน็ต/คลาวด์ล่ม |
-| E5 | Security | การเชื่อมต่อคลาวด์แบบเข้ารหัสและยืนยันตัวตน (เช่น MQTT over TLS พร้อม credentials) ไม่มี secret ใน repository |
+| E5 | Security | การเชื่อมต่อคลาวด์แบบเข้ารหัสและยืนยันตัวตน (เช่น MQTT over TLS พร้อม credentials) ไม่มี secret ใน repository (การเข้ารหัสลิงก์ node–gateway เป็นทางเลือก) |
 | E6 | OTA update | อัปเดต firmware ผ่านอากาศ และสาธิตได้ |
-| E7 | On-device AI | โมเดล AI รันบน MCU เอง (เช่น ESP32-S3 กับ TinyML, ESP-DL, Edge Impulse) |
+| E7 | On-device AI | โมเดล AI รันบน MCU เอง (เช่น ESP32-S3 กับ TinyML, ESP-DL, Edge Impulse) ทั้งบน sensor node หรือ gateway ตราบใดที่บอร์ดนั้นเป็น MCU (**โมเดลที่รันบน Raspberry Pi หรือคอมพิวเตอร์ไม่นับเป็น E7**) |
 | E8 | Low-level driver/protocol | เขียนไดรเวอร์เองระดับ register หรือ bus (I2C/SPI/UART) หรือโปรโตคอล multi-hop/mesh ข้าม **3 node ขึ้นไป** (เช่น ESP-NOW mesh, LoRa) การเชื่อมต่อ point-to-point ธรรมดาที่ใช้ทำ M3 **ไม่นับ** |
 
 ### III. การพัฒนา/Implementation (20 คะแนน)
@@ -209,8 +209,10 @@
 | เสาร์ 24 ต.ค. 2026 | ลงทะเบียนกลุ่มและหัวข้อ |
 | ศุกร์ 30 ต.ค. 2026 | ส่ง Proposal |
 | ศุกร์ 20 พ.ย. 2026 | Checkpoint video (data flow ครบวงจร) |
-| อังคาร 8 ธ.ค. 2026 | นำเสนอสุดท้าย; ส่งงานทั้งหมดภายใน 23:59 |
-| พุธ 9 ธ.ค. 2026 เวลา 06:00 | สิ้นสุดช่วง grace; หลังจากนี้ −5 คะแนนต่อวัน |
+| 23:59 คืนก่อนวันนำเสนอ | ส่งแบบประเมินตนเอง (Self-assessment ข้อ 16–60) บน MyCourseVille |
+| จันทร์ 30 พ.ย. 2026, 11:00–13:00 | นำเสนอรอบแรก (1 ห้อง สำหรับกลุ่มที่พร้อมก่อน) |
+| อังคาร 8 ธ.ค. 2026 | นำเสนอสุดท้าย 09:00–12:00 (3 ห้อง); ส่งงานทั้งหมดภายใน 23:59 |
+| พุธ 9 ธ.ค. 2026 เวลา 06:00 | สิ้นสุดช่วง grace และกำหนดส่ง Peer Evaluation รายบุคคล; หลังจากนี้ −5 คะแนนต่อวัน |
 
 ## 7. FAQ
 นิสิตสามารถสอบถามเพิ่มเติมได้ใน Tab Q&A

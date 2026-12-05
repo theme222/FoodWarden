@@ -85,7 +85,7 @@ This document specifies the hardware configuration, physical interconnections, p
 | **MQTT Broker (Server)** | **Eclipse Mosquitto (`mosquitto`)** | `mosquitto >=2.0` (Systemd Daemon) | Local TLS-encrypted MQTT broker (`MQTTS`, port `8883`). Client (Node `'D'`) validates the broker certificate using `MQTT_TLS_CA_CERT`, while the broker authenticates Node `'D'` via username/password credentials (`MQTT_USERNAME`, `MQTT_PASSWORD`). (Node `'F'` communicates via BLE GATT, not MQTT). |
 | **MQTT Client** | **`paho-mqtt`** | `paho-mqtt >=2.1.0` | Connects local Python gateway services to the Mosquitto broker to publish `CLOSE_DOOR` / `ABORT` and receive door events ([`CBD.md`](../interface/CBD.md)). |
 | **Bluetooth GATT Client** | **`bleak`** + **`cryptography`** | `bleak >=0.22`, `cryptography >=43.0` | Scans for Node `'F'`, connects to Service `0000FFF0...`, writes current Unix timestamp to `0000FFF2...`, reads telemetry on `0000FFF1...`, and decrypts `AES-128-GCM` payloads with AAD verification using `AESGCM` ([`FUC.md`](../interface/FUC.md)). |
-| **Cloud Client & Cache** | **`httpx`** + **`sqlite3`** | `httpx >=0.27` | Communicates with Firebase Cloud Functions ([`CBS.md`](../interface/CBS.md)) — including 60-second `POST /api/status` component connectivity heartbeats (`C0`, `F0`, `D0`) — and buffers telemetry locally in SQLite during Internet outages (E4 store-and-forward). |
+| **Cloud Client & Cache** | **`httpx`** + **`sqlite3`** | `httpx >=0.27` | Communicates with Cloudflare Workers ([`CBS.md`](../interface/CBS.md)) — including 60-second `POST /api/status` component connectivity heartbeats (`C0`, `F0`, `D0`) — and buffers telemetry, door events, and check-ins locally in SQLite during Internet outages (E4 store-and-forward). |
 | **Code Quality Tools** | **`ruff`**, **`mypy`**, **`pytest`** | Dev dependency group | Linting, formatting, strict static type checking, and unit testing. |
 
 ---
@@ -132,8 +132,8 @@ To maximize accessibility for all household members, **every on-screen instructi
    * **Check-In Workflow:**
      * Displays AI draft prediction (`name_th`, `name_en`, `category_th`) with the expiration date highlighted in `DD/MM/YYYY` format.
      * **`▲` (Up) / `▼` (Down):** Increments or decrements the highlighted date segment (Day / Month / Year).
-     * **`O` (Select):** Advances to the next date segment, and final press commits check-in via `POST /api/inventory/checkin`.
-     * **`X` (Cancel):** Immediately cancels the operation without committing and returns to Idle.
+     * **`O` (Select):** Advances through date segments (`Day → Month → Year`), and final press commits check-in via `POST /api/inventory/checkin`.
+     * **`X` (Back / Cancel):** Steps backward through date segments (`Year → Month → Day`); pressing **`X`** on `Day` (or while loading) cancels the operation without committing and returns to Idle.
      * *(Inactivity fallback: 5-second countdown timer auto-commits draft values).*
    * **Check-Out Workflow:**
      * Displays FEFO-sorted candidate matches with their `item_id`s.
@@ -141,7 +141,6 @@ To maximize accessibility for all household members, **every on-screen instructi
      * **`O` (Select):** Confirms checkout of the highlighted item and dispatches `POST /api/inventory/checkout`.
      * **`X` (Cancel):** Immediately cancels and returns to Idle.
      * *(Inactivity fallback: 5-second countdown timer auto-selects the top FEFO candidate).*
-   * **Global Invariant:** At **any** point during any workflow, pressing **`X`** immediately aborts and returns to the home screen.
 
 ### C. Local Bilingual Data Model (`CBS.md` Client)
 
@@ -160,7 +159,7 @@ class BilingualFoodItem:
     estimated_expiry_date: str           # ISO 8601 "YYYY-MM-DD"
     storage_recommendation_th: str       # e.g. "เก็บในช่องแช่เย็นหลัก"
     storage_recommendation_en: str       # e.g. "Store in main refrigerator shelf"
-    image_storage_path: str              # Firebase Storage path to uploaded JPEG
+    image_storage_path: str              # Cloudflare R2 storage path to uploaded JPEG
     confidence: float
 ```
 

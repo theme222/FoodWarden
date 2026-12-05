@@ -38,6 +38,6 @@
 ---
 
 ## 4. Tests & Quantitative Metrics
-- [ ] **Obstruction Cutoff Response Time:** Measure latency (`ms`) from physical stall/current spike to motor reversal and verify safe mechanical force.
-- [ ] **Limit Switch ISR Latency:** Verify immediate motor stop when `GPIO 35` trips with zero mechanical overrun.
-- [ ] **End-to-End Actuation Latency:** Measure elapsed time from Gateway `'C'` publishing `CLOSE_DOOR` to motor start and `SUCCESS` confirmation.
+- [x] **Obstruction Cutoff Response Time:** Measured latency from first over-current sample to motor short-brake (`11.41 ms` mean, `13.27 ms` max across `N = 11` bench trials; `224 µs` from 2nd-sample trip to brake — see [`latency_results/README.md`](../latency_results/README.md)).
+- [x] **Limit Switch ISR Latency:** Verified immediate hardware ISR braking (`60.70 µs` mean, `48.0 µs` median across `N = 33` trials; S1 Emergency Abort ISR `64.30 µs` mean across `N = 10` trials — see [`latency_results/README.md`](../latency_results/README.md)).
+- [x] **End-to-End Actuation Latency:** Measured `CLOSE_DOOR` MQTTS RTT (`73.12 ms` mean, `N = 20`) and Vision `ABORT → Brake` (`57.20 ms` MQTTS + brake, `974.28 ms` incl. YOLO26n inference, `N = 20` — see [`latency_results/README.md`](../latency_results/README.md)).

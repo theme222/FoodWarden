@@ -56,6 +56,11 @@ FoodWarden tackles this problem by resolving three preventable points of failure
 
 We will choose **E1, E2, E3, E5, E7** as the engineering depth items that will be completed.
 
+> [!NOTE]
+> **Post-Proposal Updates (for Final Report):**
+> * **Engineering Depth (`E7` → `E4`):** Following the 28 Nov 2026 rubric update clarifying that models running on a Raspberry Pi do not count toward `E7` (MCU-only), the final selected 5 items are **`E1, E2, E3, E4, E5`** (local YOLO26n on the Pi-top [4] Gateway still fulfills **`M4`** closed-loop AI).
+> * **Cloud Backend (`S`):** Migrated from Firebase to **Cloudflare Workers + D1 + R2 + Durable Objects** (still 0 Baht / free tier).
+
 ---
 
 ## Member Roles

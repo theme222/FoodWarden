@@ -70,7 +70,7 @@ Usually this is `/dev/ttyUSB0`. All commands below assume `/dev/ttyUSB0` (replac
 
 ## Path 2: AI Vision Sensor → Actuator (`vision-abort`)
 
-* **Rubric Category:** End-to-End Latency (`sensor → actuator`, closed-loop AI — Rubric M4 + E7)
+* **Rubric Category:** End-to-End Latency (`sensor → actuator`, closed-loop AI — Rubric M4)
 * **Hardware Plugged Into Pi-top USB:** **Node `'D'` ONLY** (Node `'F'` stays on battery / unplugged)
 * **What It Measures (`N = 20` trials):**
   1. `YOLO26n Person Inference` (`yolo_ms` on Pi-top 4 CPU)

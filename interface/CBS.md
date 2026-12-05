@@ -414,7 +414,7 @@ Ingests batched environmental sensor samples collected by Node `'C'` from Node `
 ```
 
 > [!NOTE]
-> If an individual hardware sensor (LM73, SGP40, or LDR) is disconnected or fails to produce a reading, its corresponding field is transmitted as `null`.
+> If an individual hardware sensor (SHT31, SGP40, or LDR) is disconnected or fails to produce a reading, its corresponding field is transmitted as `null`.
 
 #### Response Schema (`200 OK`)
 

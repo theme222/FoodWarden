@@ -17,7 +17,7 @@ And copy over `secrets.h` or `.env` whichever you are using to the correct subsy
 `camera` is the Camera logger with ID: C
 `door` is the Door closer with ID: D
 `fridge` is the Fridge sensor with ID: F
-`server` is the Firebase server with ID: S
+`server` is the Cloudflare server with ID: S
 `interface` contains all inter system communication (make sure if you want to change this guy you talk to the dudes who is running the other system as well)
 
 *Technically Gemini API is `G` and Line Notif is `L`*
