@@ -235,9 +235,13 @@ inline bool readBusVoltageV(Adafruit_INA219& ina, float& out_volts) {
  */
 inline void initDigitalInputs() {
   pinMode(door_config::PIN_IR_DOOR_CLOSED, INPUT);
+  // ESP32 GPIO 34-39 are input-only and lack internal pull-up/pull-down resistors.
   pinMode(door_config::PIN_LIMIT_SWITCH,
-          (door_config::LIMIT_SWITCH_ACTIVE_LEVEL == HIGH) ? INPUT_PULLDOWN
-                                                           : INPUT_PULLUP);
+          (door_config::PIN_LIMIT_SWITCH >= 34)
+              ? INPUT
+              : ((door_config::LIMIT_SWITCH_ACTIVE_LEVEL == HIGH)
+                     ? INPUT_PULLDOWN
+                     : INPUT_PULLUP));
   pinMode(door_config::PIN_BTN_EMERGENCY_ABORT, INPUT_PULLUP);
   pinMode(door_config::PIN_BTN_DEBUG_CLOSE, INPUT_PULLUP);
 }
@@ -248,14 +252,14 @@ inline void initDigitalInputs() {
 inline bool readActiveLowPin(int pin) { return digitalRead(pin) == LOW; }
 
 /**
- * @brief Returns true when TCRT5000 (IO32) detects the door is closed (LOW).
+ * @brief Returns true when TCRT5000 (IO34) detects the door is closed (LOW).
  */
 inline bool isIrDoorClosed() {
   return readActiveLowPin(door_config::PIN_IR_DOOR_CLOSED);
 }
 
 /**
- * @brief Returns true when the Home Limit Switch (IO33, active HIGH) is depressed.
+ * @brief Returns true when the Home Limit Switch (IO35, active HIGH) is depressed.
  */
 inline bool isLimitSwitchHomed() {
   return digitalRead(door_config::PIN_LIMIT_SWITCH) ==
@@ -384,6 +388,47 @@ inline void displayMatrixCurrentMa(Adafruit_8x16minimatrix& matrix,
     snprintf(buf, sizeof(buf), "%u", static_cast<unsigned int>(current_ma));
   }
   displayMatrixText(matrix, buf);
+}
+
+/**
+ * @brief Resets the TwoWire bus serving the INA219 (and re-initializes the
+ *        shared HT16K33 LED matrix when on I2C0) to clear wedged I2C states.
+ */
+inline void resetIna219I2CBus(Adafruit_8x16minimatrix& matrix,
+                             bool& inout_matrix_ok) {
+  TwoWire& bus = getIna219Wire();
+  bus.end();
+  if (door_config::INA219_USE_I2C1) {
+    bus.begin(door_config::PIN_I2C1_SDA, door_config::PIN_I2C1_SCL,
+              door_config::I2C_FREQ_HZ);
+  } else {
+    bus.begin(door_config::PIN_I2C0_SDA, door_config::PIN_I2C0_SCL,
+              door_config::I2C_FREQ_HZ);
+  }
+  bus.setTimeOut(door_config::I2C_TIMEOUT_MS);
+
+  if (!door_config::INA219_USE_I2C1) {
+    inout_matrix_ok = initLedMatrix(matrix);
+  }
+}
+
+/**
+ * @brief Attempts to re-initialize the INA219 sensor, falling back to an I2C
+ *        bus reset if the sensor does not ACK on the first try.
+ * @param out_bus_reset Set to true if the TwoWire bus was reset.
+ * @return true if the INA219 responded and calibration was re-applied.
+ */
+inline bool recoverCurrentSensor(Adafruit_INA219& ina,
+                                 Adafruit_8x16minimatrix& matrix,
+                                 bool& inout_matrix_ok,
+                                 bool& out_bus_reset) {
+  out_bus_reset = false;
+  if (initCurrentSensor(ina)) {
+    return true;
+  }
+  resetIna219I2CBus(matrix, inout_matrix_ok);
+  out_bus_reset = true;
+  return initCurrentSensor(ina);
 }
 
 // ------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from foodwarden_camera.hardware.buttons import ButtonController, ButtonType
+from foodwarden_camera.hardware.display import DisplayKeepAlive
 from foodwarden_camera.hardware.pir import PIRController
 
 
@@ -208,3 +209,86 @@ def test_pir_requires_one_second_continuous_detection() -> None:
     # Dropping LOW clears confirmed motion
     controller.update_raw_motion(False, now_monotonic=201.3)
     assert controller.is_motion_detected is False
+
+
+def test_display_keepalive_x11_disables_dpms_after_force_on() -> None:
+    cmds = DisplayKeepAlive.x11_keepalive_commands(force_on=True)
+    assert ["xset", "dpms", "force", "on"] in cmds
+    assert ["xset", "dpms", "0", "0", "0"] in cmds
+    assert ["xset", "-dpms"] in cmds
+    assert ["xset", "s", "off"] in cmds
+    assert ["xset", "s", "noblank"] in cmds
+    assert ["xset", "s", "reset"] in cmds
+
+    # xset -dpms MUST come after dpms force on and dpms 0 0 0 so DPMS stays disabled
+    disable_idx = cmds.index(["xset", "-dpms"])
+    assert disable_idx > cmds.index(["xset", "dpms", "force", "on"])
+    assert disable_idx > cmds.index(["xset", "dpms", "0", "0", "0"])
+    assert ["xset", "dpms", "force", "off"] not in cmds
+
+
+def test_display_keepalive_wayland_stops_swayidle_and_recovers_wlopm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
+    monkeypatch.setenv("DISPLAY", ":0")
+
+    available = {"pkill", "xset", "wlopm"}
+    monkeypatch.setattr(
+        "shutil.which",
+        lambda name: f"/usr/bin/{name}" if name in available else None,
+    )
+
+    wlopm_state = {"stdout": "HDMI-A-1 on\n"}
+    ran_cmds: list[list[str]] = []
+
+    def fake_run(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        ran_cmds.append(cmd)
+        if cmd == ["wlopm"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout=wlopm_state["stdout"], stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("subprocess.run", fake_run)
+
+    keepalive = DisplayKeepAlive(keepalive_interval_s=30.0, wake_throttle_s=0.0)
+    keepalive.prevent_os_sleep(force_on=True)
+
+    assert ["pkill", "-x", "swayidle"] in ran_cmds
+    assert ["wlopm", "--on", "*"] in ran_cmds
+    assert ran_cmds.index(["xset", "-dpms"]) > ran_cmds.index(["xset", "dpms", "force", "on"])
+
+    # Periodic check when HDMI-A-1 is already ON should not force wlopm --on *
+    ran_cmds.clear()
+    keepalive.prevent_os_sleep(force_on=False)
+    assert ["wlopm"] in ran_cmds
+    assert ["wlopm", "--on", "*"] not in ran_cmds
+
+    # Periodic check when HDMI-A-1 reports OFF must immediately force it back ON
+    ran_cmds.clear()
+    wlopm_state["stdout"] = "HDMI-A-1 off\n"
+    keepalive.prevent_os_sleep(force_on=False)
+    assert ["wlopm"] in ran_cmds
+    assert ["wlopm", "--on", "*"] in ran_cmds
+
+
+def test_display_keepalive_wlr_randr_parsing_and_offscreen_noop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sample_output = (
+        'HDMI-A-1 "Vendor Display"\n'
+        "  Enabled: no\n"
+        'HDMI-A-2 "Secondary"\n'
+        "  Enabled: yes\n"
+    )
+    assert DisplayKeepAlive._parse_disabled_wlr_randr_outputs(sample_output) == ["HDMI-A-1"]
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    mock_run = MagicMock()
+    monkeypatch.setattr("subprocess.run", mock_run)
+
+    keepalive = DisplayKeepAlive()
+    keepalive.prevent_os_sleep(force_on=True)
+    keepalive.ensure_awake(force=True)
+    mock_run.assert_not_called()

@@ -230,22 +230,94 @@ void test_soft_start_ramp_and_stall_blanking() {
                           door_protocol::computeSoftStartDuty(0, 220, 0));
 
   uint8_t count = 0;
-  // During 150 ms inrush blanking, even 500 mA must not trip
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(100, 500, count));
+  // During 150 ms inrush blanking, even 900 mA must not trip
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(100, 900, count));
   TEST_ASSERT_EQUAL_UINT8(0, count);
 
-  // First sample >= 225 mA after blanking increments count to 1 (no trip yet)
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(150, 225, count));
+  // First sample >= 750 mA after blanking increments count to 1 (no trip yet)
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(150, 750, count));
   TEST_ASSERT_EQUAL_UINT8(1, count);
 
-  // Dropping below 225 mA resets consecutive count
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(160, 224, count));
+  // Dropping below 750 mA resets consecutive count
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(160, 749, count));
   TEST_ASSERT_EQUAL_UINT8(0, count);
 
-  // Two consecutive >= 225 mA samples trip cutoff
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(170, 225, count));
-  TEST_ASSERT_TRUE(door_protocol::evaluateStallSample(180, 240, count));
+  // Two consecutive >= 750 mA samples trip cutoff
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(170, 750, count));
+  TEST_ASSERT_TRUE(door_protocol::evaluateStallSample(180, 780, count));
   TEST_ASSERT_EQUAL_UINT8(2, count);
+}
+
+void test_ina219_health_debounce_and_recovery() {
+  door_protocol::Ina219HealthTracker tracker = {true, 0, 0};
+
+  // Single or double transient I2C glitch must NOT trip fault yet
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(false, tracker)));
+  TEST_ASSERT_TRUE(tracker.healthy);
+  TEST_ASSERT_EQUAL_UINT8(1, tracker.consecutive_errors);
+
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(false, tracker)));
+  TEST_ASSERT_TRUE(tracker.healthy);
+  TEST_ASSERT_EQUAL_UINT8(2, tracker.consecutive_errors);
+
+  // One good sample resets the transient error counter
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(true, tracker)));
+  TEST_ASSERT_TRUE(tracker.healthy);
+  TEST_ASSERT_EQUAL_UINT8(0, tracker.consecutive_errors);
+
+  // 3 consecutive failures trip TRIPPED_FAULT
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(false, tracker)));
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(false, tracker)));
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::TRIPPED_FAULT),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(false, tracker)));
+  TEST_ASSERT_FALSE(tracker.healthy);
+  TEST_ASSERT_EQUAL_UINT8(0, tracker.consecutive_ok);
+
+  // Partial recovery followed by an error resets consecutive_ok back to 0
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(true, tracker)));
+  TEST_ASSERT_EQUAL_UINT8(1, tracker.consecutive_ok);
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(false, tracker)));
+  TEST_ASSERT_FALSE(tracker.healthy);
+  TEST_ASSERT_EQUAL_UINT8(0, tracker.consecutive_ok);
+
+  // 3 consecutive good samples auto-recover
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(true, tracker)));
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::NONE),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(true, tracker)));
+  TEST_ASSERT_EQUAL_UINT8(
+      static_cast<uint8_t>(door_protocol::Ina219HealthTransition::RECOVERED),
+      static_cast<uint8_t>(
+          door_protocol::evaluateIna219HealthSample(true, tracker)));
+  TEST_ASSERT_TRUE(tracker.healthy);
+  TEST_ASSERT_EQUAL_UINT8(0, tracker.consecutive_errors);
 }
 
 void test_rtos_shared_state_and_clock() {
@@ -277,6 +349,7 @@ void setup() {
   RUN_TEST(test_serialize_all_door_events);
   RUN_TEST(test_serialize_telemetry_and_status);
   RUN_TEST(test_soft_start_ramp_and_stall_blanking);
+  RUN_TEST(test_ina219_health_debounce_and_recovery);
   RUN_TEST(test_rtos_shared_state_and_clock);
   UNITY_END();
 }

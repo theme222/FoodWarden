@@ -45,11 +45,31 @@ else
     echo "allowed_users=anybody" | sudo tee /etc/X11/Xwrapper.config >/dev/null
 fi
 
-# 2. Ensure Bluetooth is unblocked and powered on, and check uv package manager
-echo "[2/6] Enabling Bluetooth adapter and checking uv..."
+# 2. Ensure Bluetooth is unblocked and powered on (now and on every boot), and check uv
+echo "[2/6] Enabling Bluetooth adapter (with boot power-on service) and checking uv..."
 sudo rfkill unblock bluetooth || true
 sudo systemctl enable --now bluetooth || true
 sudo bluetoothctl power on || true
+
+# Persist boot-time `bluetoothctl power on` for USB Bluetooth dongles (e.g. TP-Link UB500)
+# that initialize in Powered: no state after reboot despite AutoEnable=true.
+sudo tee /etc/systemd/system/foodwarden-bt-power.service >/dev/null <<'EOF'
+[Unit]
+Description=Power on Bluetooth adapter for FoodWarden Node C
+After=bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'rfkill unblock bluetooth || true; sleep 2; bluetoothctl power on'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target bluetooth.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now foodwarden-bt-power.service || true
+
 if ! command -v uv >/dev/null 2>&1 && [ ! -f "$USER_HOME/.local/bin/uv" ]; then
     curl -LsSf https://astral.sh/uv/install.sh | sh
 fi
@@ -102,8 +122,31 @@ if [ ! -f "$CAMERA_DIR/.env" ]; then
     echo "Created $CAMERA_DIR/.env with MOCK_CLOUD=true and PIR_GPIO_PIN=22."
 fi
 
-# 6. Configure Kiosk Autostart & Desktop Launcher Icon
-echo "[6/6] Configuring Kiosk Autostart & Desktop Icon..."
+# 6. Disable OS Screen Blanking (Keep HDMI Synced) & Configure Kiosk Autostart
+echo "[6/6] Disabling OS HDMI screen blanking and configuring Kiosk Autostart..."
+# Disable Raspberry Pi OS screen blanking across X11, Wayfire, and Labwc so HDMI never
+# drops to "No Signal" (FoodWarden manages sleep visually via its dark PyQt overlay).
+if command -v raspi-config >/dev/null 2>&1; then
+    sudo raspi-config nonint do_blanking 1 || true
+fi
+pkill -x swayidle 2>/dev/null || true
+
+# Persist X11 no-blanking / no-DPMS settings for Xorg / Openbox / OS Lite sessions
+sudo mkdir -p /etc/X11/xorg.conf.d
+sudo tee /etc/X11/xorg.conf.d/10-foodwarden-noblank.conf >/dev/null <<'EOF'
+Section "ServerFlags"
+    Option "BlankTime" "0"
+    Option "StandbyTime" "0"
+    Option "SuspendTime" "0"
+    Option "OffTime" "0"
+EndSection
+
+Section "Monitor"
+    Identifier "HDMI-0"
+    Option "DPMS" "false"
+EndSection
+EOF
+
 chmod +x "$SCRIPT_DIR/install-desktop-icon.sh"
 "$SCRIPT_DIR/install-desktop-icon.sh"
 
@@ -126,9 +169,11 @@ if ! grep -q "foodwarden-camera" "$USER_HOME/.bash_profile" 2>/dev/null; then
 # Auto-launch FoodWarden UI on 5-inch LCD when logged in on tty1 (B2 Console Autologin)
 if [ -z "\$DISPLAY" ] && [ "\$(tty)" = "/dev/tty1" ]; then
     cd "$CAMERA_DIR"
-    exec startx "$USER_HOME/.local/bin/uv" run --no-sync foodwarden-camera -- :0 vt1
+    exec startx "$USER_HOME/.local/bin/uv" run --no-sync foodwarden-camera -- :0 vt1 -s 0 -dpms
 fi
 EOF
+elif ! grep -q -- "-s 0 -dpms" "$USER_HOME/.bash_profile" 2>/dev/null; then
+    sed -i 's|foodwarden-camera -- :0 vt1$|foodwarden-camera -- :0 vt1 -s 0 -dpms|' "$USER_HOME/.bash_profile"
 fi
 
 echo "=================================================================="

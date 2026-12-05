@@ -4,32 +4,24 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "sensors.h"
+#include "config.h"
 #include "telemetry_types.h"
-
-// Samples collected before a transmission (6 wakes x 5 s = 30 s).
-#define NODE_BATCH_SIZE 6
-
-// While the door is open (light above the threshold) every wake is sent at once,
-// without waiting for a full batch. A door close is also sent at once; if the
-// Gateway is not reached it is retried on each following wake, up to this many
-// attempts in total (3 x 5 s = 15 s), after which the batch schedule takes over.
-#define NODE_DOOR_ALERT_ATTEMPTS 3
 
 // State kept in RTC_DATA_ATTR memory so it survives deep sleep. Wiped on a cold
 // boot (power loss / brown-out / battery change), which also re-seeds the salt.
 // Pure logic, no Arduino dependencies, so it can be unit tested on a host.
 struct NodeState {
   bool initialised;
-  uint8_t session_salt[8]; // Random per cold boot (hardware TRNG)
-  uint32_t counter;        // Monotonic, incremented once per transmission attempt
+  uint8_t session_salt[8];       // Random per cold boot (hardware TRNG)
+  uint32_t counter;              // Monotonic, incremented once per transmission attempt
   uint8_t cooldown_packets_remaining;
-  bool door_was_open;       // Door state on the previous wake (detects door edges)
-  uint8_t door_alert_attempts; // Immediate-send attempts left for the last door change
-  uint8_t retry_holdoff;    // Wakes to wait before retrying a failed-to-connect send
+  bool door_was_open;            // Door state on the previous wake (detects door edges)
+  uint8_t door_alert_attempts;   // Immediate-send attempts left for the last door change
+  uint8_t retry_holdoff;         // Wakes to wait before retrying a failed-to-connect send
+  uint8_t wakes_since_keepalive; // Wakes since last battery-shield keep-alive pulse
   VocAlgorithmState voc;
   uint8_t sample_count;
-  SensorSample samples[NODE_BATCH_SIZE];
+  SensorSample samples[fridge_config::NODE_BATCH_SIZE];
 };
 
 // Reset everything and install a fresh session salt (call on cold boot).
@@ -42,12 +34,13 @@ static inline void nodeStateColdBoot(NodeState &s, const uint8_t salt[8]) {
 // Append a sample. If the buffer is already full the oldest sample is dropped.
 // Returns true when the buffer holds NODE_BATCH_SIZE samples and is ready to send.
 static inline bool nodeStateAppend(NodeState &s, const SensorSample &sample) {
-  if (s.sample_count >= NODE_BATCH_SIZE) {
-    memmove(&s.samples[0], &s.samples[1], (NODE_BATCH_SIZE - 1) * sizeof(SensorSample));
-    s.sample_count = NODE_BATCH_SIZE - 1;
+  if (s.sample_count >= fridge_config::NODE_BATCH_SIZE) {
+    memmove(&s.samples[0], &s.samples[1],
+            (fridge_config::NODE_BATCH_SIZE - 1) * sizeof(SensorSample));
+    s.sample_count = fridge_config::NODE_BATCH_SIZE - 1;
   }
   s.samples[s.sample_count++] = sample;
-  return s.sample_count >= NODE_BATCH_SIZE;
+  return s.sample_count >= fridge_config::NODE_BATCH_SIZE;
 }
 
 // Drop all buffered samples (after a send attempt, successful or not).
@@ -69,7 +62,9 @@ static inline void nodeStateTickHoldoff(NodeState &s) {
 // arms an immediate send so the Gateway learns about it without waiting for the
 // batch. Call once per wake, after appending the sample, before deciding to send.
 static inline void nodeStateNoteDoor(NodeState &s, bool door_open_now) {
-  if (door_open_now != s.door_was_open) s.door_alert_attempts = NODE_DOOR_ALERT_ATTEMPTS;
+  if (door_open_now != s.door_was_open) {
+    s.door_alert_attempts = fridge_config::NODE_DOOR_ALERT_ATTEMPTS;
+  }
   s.door_was_open = door_open_now;
 }
 
@@ -80,7 +75,8 @@ static inline void nodeStateNoteDoor(NodeState &s, bool door_open_now) {
 static inline bool nodeStateShouldSend(const NodeState &s, bool force) {
   if (s.sample_count == 0) return false;
   const bool door_alert = s.door_was_open || s.door_alert_attempts > 0;
-  const bool batch_ready = s.sample_count >= NODE_BATCH_SIZE && s.retry_holdoff == 0;
+  const bool batch_ready =
+      s.sample_count >= fridge_config::NODE_BATCH_SIZE && s.retry_holdoff == 0;
   return force || door_alert || batch_ready;
 }
 
@@ -98,7 +94,7 @@ static inline void nodeStateOnSendResult(NodeState &s, SendOutcome outcome) {
     s.door_alert_attempts--;
   }
   if (outcome == SEND_NO_CONNECTION) {
-    s.retry_holdoff = NODE_BATCH_SIZE;
+    s.retry_holdoff = fridge_config::NODE_BATCH_SIZE;
   } else {
     nodeStateClearBuffer(s);
     s.retry_holdoff = 0;
@@ -108,5 +104,26 @@ static inline void nodeStateOnSendResult(NodeState &s, SendOutcome outcome) {
 // Take the next counter value for a transmission. Counter starts at 1 so the
 // (salt, counter) IV pair is unique for every packet in a session.
 static inline uint32_t nodeStateNextCounter(NodeState &s) { return ++s.counter; }
+
+// Advance the keep-alive counter once per wake. Returns true every
+// KEEPALIVE_INTERVAL_WAKES wakes (4 x 5 s = 20 s) when a battery-shield
+// load pulse is due. Returns false when disabled (0).
+static inline bool nodeStateTickKeepalive(NodeState &s) {
+  if constexpr (fridge_config::KEEPALIVE_INTERVAL_WAKES == 0) {
+    (void)s;
+    return false;
+  } else {
+    s.wakes_since_keepalive++;
+    if (s.wakes_since_keepalive >= fridge_config::KEEPALIVE_INTERVAL_WAKES) {
+      s.wakes_since_keepalive = 0;
+      return true;
+    }
+    return false;
+  }
+}
+
+// Reset the keep-alive counter (e.g. after an S1 diagnostic readout already
+// drove the LED matrix for several seconds on this wake).
+static inline void nodeStateResetKeepalive(NodeState &s) { s.wakes_since_keepalive = 0; }
 
 #endif // NODE_STATE_H_

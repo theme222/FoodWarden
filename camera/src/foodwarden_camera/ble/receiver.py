@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shutil
 import struct
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -25,6 +28,7 @@ from foodwarden_camera.models.ble_fuc import (
     AntiReplayValidator,
     SensorPacket,
 )
+from foodwarden_camera.timing import log_timing
 
 logger = logging.getLogger(__name__)
 
@@ -42,16 +46,19 @@ class PDRTracker:
         self.missed_count: int = 0
         self.corrupted_count: int = 0
         self.replay_dropped_count: int = 0
+        self.last_missed_delta: int = 0
         self._last_counter_per_node: dict[str, int] = {}
 
     def record_received(self, node_id: str, counter: int, is_new_session: bool) -> None:
         """Updates sequence tracking and records packet delivery."""
         self.received_count += 1
+        self.last_missed_delta = 0
         if not is_new_session and node_id in self._last_counter_per_node:
             last_cnt = self._last_counter_per_node[node_id]
             if counter > last_cnt + 1:
                 missed = counter - last_cnt - 1
                 self.missed_count += missed
+                self.last_missed_delta = missed
                 logger.warning(
                     "Detected sequence gap on %s: missed %d packets (%d -> %d)",
                     node_id,
@@ -108,6 +115,7 @@ class BLEReceiver:
         self._connected: bool = False
         self._thread: threading.Thread | None = None
         self.last_contact_time: float | None = None
+        self._last_rssi: int | None = None
 
     @property
     def is_connected(self) -> bool:
@@ -123,6 +131,16 @@ class BLEReceiver:
         except (InvalidTag, ValueError) as exc:
             logger.warning("Failed to decrypt BLE telemetry packet: %s", exc)
             self.pdr_tracker.record_corrupted()
+            log_timing(
+                "BLE_RX_ERR",
+                kind="corrupted",
+                pdr_rx=self.pdr_tracker.received_count,
+                pdr_missed=self.pdr_tracker.missed_count,
+                pdr_corrupt=self.pdr_tracker.corrupted_count,
+                pdr_replay=self.pdr_tracker.replay_dropped_count,
+                pdr_pct=round(self.pdr_tracker.packet_delivery_rate * 100.0, 2),
+                rssi=self._last_rssi,
+            )
             return None
 
         newest_ts = packet.samples[-1].timestamp_s if packet.samples else int(time.time())
@@ -133,6 +151,18 @@ class BLEReceiver:
                 "Dropped BLE telemetry packet from %s: %s", packet.header.node_id, reason
             )
             self.pdr_tracker.record_replay_dropped()
+            log_timing(
+                "BLE_RX_ERR",
+                src=packet.header.node_id,
+                kind="replay",
+                counter=packet.header.counter,
+                pdr_rx=self.pdr_tracker.received_count,
+                pdr_missed=self.pdr_tracker.missed_count,
+                pdr_corrupt=self.pdr_tracker.corrupted_count,
+                pdr_replay=self.pdr_tracker.replay_dropped_count,
+                pdr_pct=round(self.pdr_tracker.packet_delivery_rate * 100.0, 2),
+                rssi=self._last_rssi,
+            )
             return None
 
         is_new_session = reason == "new_session"
@@ -142,11 +172,27 @@ class BLEReceiver:
         )
 
         logger.info(
-            "Successfully decrypted %d samples from %s (counter=%d, session_salt=%s)",
+            "Successfully decrypted %d samples from %s (counter=%d, session_salt=%s, pdr=%.2f%%)",
             len(packet.samples),
             packet.header.node_id,
             packet.header.counter,
             packet.header.session_salt.hex()[:8],
+            self.pdr_tracker.packet_delivery_rate * 100.0,
+        )
+        log_timing(
+            "BLE_RX",
+            src=packet.header.node_id,
+            counter=packet.header.counter,
+            samples=len(packet.samples),
+            ts_s=newest_ts,
+            salt=packet.header.session_salt.hex()[:8],
+            new_session=is_new_session,
+            missed_delta=self.pdr_tracker.last_missed_delta,
+            pdr_rx=self.pdr_tracker.received_count,
+            pdr_missed=self.pdr_tracker.missed_count,
+            pdr_corrupt=self.pdr_tracker.corrupted_count,
+            pdr_pct=round(self.pdr_tracker.packet_delivery_rate * 100.0, 2),
+            rssi=self._last_rssi,
         )
 
         if self.on_telemetry_callback:
@@ -206,11 +252,12 @@ class BLEReceiver:
             logger.debug("Node 'F' not found during scan window (sensor may be in deep sleep)")
             return
 
+        self._last_rssi = rssis.get(device.address)
         logger.info(
             "Discovered Node 'F' at %s (name=%s, rssi=%s). Connecting...",
             device.address,
             device.name,
-            rssis.get(device.address, "unknown"),
+            self._last_rssi if self._last_rssi is not None else "unknown",
         )
 
         packet_received = asyncio.Event()
@@ -255,9 +302,57 @@ class BLEReceiver:
                 self._client = None
                 logger.info("Disconnected from Node 'F'")
 
+    @staticmethod
+    def ensure_adapter_powered() -> bool:
+        """Best-effort power-on for Linux BlueZ adapters (e.g. USB dongles after reboot/reset)."""
+        if not sys.platform.startswith("linux"):
+            return False
+
+        if shutil.which("rfkill") is not None:
+            try:
+                subprocess.run(
+                    ["rfkill", "unblock", "bluetooth"],
+                    check=False,
+                    timeout=3.0,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                logger.debug("rfkill unblock bluetooth failed: %s", exc)
+
+        if shutil.which("bluetoothctl") is None:
+            return False
+
+        try:
+            res = subprocess.run(
+                ["bluetoothctl", "power", "on"],
+                check=False,
+                timeout=5.0,
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode == 0:
+                logger.info("Ensured Bluetooth adapter is powered on via bluetoothctl")
+                return True
+            output = (res.stdout or res.stderr or "").strip()
+            logger.warning(
+                "bluetoothctl power on returned %d%s",
+                res.returncode,
+                f": {output}" if output else "",
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("Failed to run bluetoothctl power on: %s", exc)
+        return False
+
+    @staticmethod
+    def _is_powered_off_error(exc: BaseException) -> bool:
+        msg = f"{type(exc).__name__} {exc}".lower()
+        return "powered_off" in msg or "powered bluetooth" in msg or "power" in msg
+
     async def run_loop(self) -> None:
         """Continuous background loop scanning and connecting with backoff."""
         self._running = True
+        await asyncio.to_thread(self.ensure_adapter_powered)
         backoff_s = 1.0
         while self._running:
             try:
@@ -269,6 +364,8 @@ class BLEReceiver:
                     type(exc).__name__,
                     exc or repr(exc),
                 )
+                if self._is_powered_off_error(exc):
+                    await asyncio.to_thread(self.ensure_adapter_powered)
                 await asyncio.sleep(backoff_s)
                 backoff_s = min(backoff_s * 1.5, 10.0)
             except Exception as exc:  # noqa: BLE001
@@ -277,6 +374,8 @@ class BLEReceiver:
                     type(exc).__name__,
                     exc or repr(exc),
                 )
+                if self._is_powered_off_error(exc):
+                    await asyncio.to_thread(self.ensure_adapter_powered)
                 await asyncio.sleep(backoff_s)
                 backoff_s = min(backoff_s * 1.5, 10.0)
             await asyncio.sleep(0.5)

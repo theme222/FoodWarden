@@ -241,32 +241,90 @@ def test_ble_telemetry_handling(test_orchestrator: GatewayOrchestrator) -> None:
     test_orchestrator.sync_manager.send_or_enqueue_telemetry.assert_called_once()
 
 
-def test_ir_light_mismatch_alert(test_orchestrator: GatewayOrchestrator) -> None:
-    # 1. Node 'F' reports internal light is ON (light_ldr = 250 >= 100)
-    sample = SensorSample.from_raw(1729930000, 400, 100, 250)
-    header = TelemetryHeader(version=1, node_id="F0", session_salt=b"12345678", counter=1)
-    packet = SensorPacket(header=header, samples=[sample])
-    test_orchestrator._on_ble_telemetry(packet)
-    assert test_orchestrator._latest_ldr_light == 250
+def test_ir_light_mismatch_alert(
+    test_orchestrator: GatewayOrchestrator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_now = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: fake_now[0])
 
-    # 2. Node 'D' reports door is closed via IR sensor (ir_closed = True)
-    test_orchestrator.mqtt.is_door_open = False
-    test_orchestrator.mqtt.door_ajar_duration_s = 0.0
-    telem = DoorTelemetryPayload(
-        node_id="D0",
-        timestamp=1729930005,
-        state="IDLE_CLOSED",
-        limit_switch_home=True,
-        ir_closed=True,
-        current_ma=0,
-    )
-    test_orchestrator._on_door_telemetry(telem)
+    assert test_orchestrator.settings.ldr_light_open_threshold == 50
+    assert test_orchestrator.settings.contradiction_duration_s == 60
 
-    # 3. Verify IR_LIGHT_MISMATCH_ERROR event was alerted upstream
+    def send_door(ir_closed: bool, ts: int = 1729930005) -> None:
+        test_orchestrator.mqtt.is_door_open = not ir_closed
+        test_orchestrator.mqtt.door_ajar_duration_s = 0.0
+        telem = DoorTelemetryPayload(
+            node_id="D0",
+            timestamp=ts,
+            state="IDLE_CLOSED" if ir_closed else "IDLE_OPEN",
+            limit_switch_home=True,
+            ir_closed=ir_closed,
+            current_ma=0,
+        )
+        test_orchestrator._on_door_telemetry(telem)
+
+    def send_fridge(ldr_values: list[int], counter: int, ts: int = 1729930000) -> None:
+        samples = [SensorSample.from_raw(ts + i * 5, 400, 100, v) for i, v in enumerate(ldr_values)]
+        header = TelemetryHeader(version=1, node_id="F0", session_salt=b"12345678", counter=counter)
+        test_orchestrator._on_ble_telemetry(SensorPacket(header=header, samples=samples))
+
+    # 1. Door telemetry alone must NEVER emit CONTRADICTION_ERROR (even with stale high LDR)
+    send_fridge([80], counter=1)
+    send_door(ir_closed=True)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    # 2. Live fridge reading below threshold (< 50) must not start contradiction
+    fake_now[0] = 1005.0
+    send_door(ir_closed=True)
+    send_fridge([49], counter=2)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    # 3. Live fridge reading >= 50 starts the 60s timer; must NOT alert before 60s elapses
+    fake_now[0] = 1010.0
+    send_door(ir_closed=True)
+    send_fridge([80], counter=3)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    fake_now[0] = 1069.0
+    send_door(ir_closed=True)
+    send_fridge([90], counter=4)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    # 4. Door opening briefly resets the 60s timer
+    fake_now[0] = 1070.0
+    send_door(ir_closed=False)
+    send_door(ir_closed=True)
+    send_fridge([80], counter=5)
+    test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_not_called()
+
+    # 5. Continuous contradiction for >= 60s on live fridge data fires CONTRADICTION_ERROR once
+    fake_now[0] = 1130.0
+    send_door(ir_closed=True)
+    send_fridge([80], counter=6, ts=1729930130)
     test_orchestrator.sync_manager.send_or_enqueue_door_event.assert_called_once()
     call_kwargs = test_orchestrator.sync_manager.send_or_enqueue_door_event.call_args.kwargs
-    assert call_kwargs["event_type"] == "IR_LIGHT_MISMATCH_ERROR"
-    assert call_kwargs["details"]["ldr_light"] == 250
+    assert call_kwargs["event_type"] == "CONTRADICTION_ERROR"
+    assert call_kwargs["details"]["ldr_light"] == 80
+    assert call_kwargs["details"]["ldr_threshold"] == 50
+
+    # 6. Subsequent packets during the same unresolved contradiction must NOT spam alerts
+    fake_now[0] = 1135.0
+    send_door(ir_closed=True)
+    send_fridge([85], counter=7, ts=1729930135)
+    assert test_orchestrator.sync_manager.send_or_enqueue_door_event.call_count == 1
+
+    # 7. Clearing via dark reading and contradicting for another 60s alerts again
+    fake_now[0] = 1140.0
+    send_door(ir_closed=True)
+    send_fridge([10], counter=8)
+    fake_now[0] = 1145.0
+    send_door(ir_closed=True)
+    send_fridge([70], counter=9)
+    fake_now[0] = 1205.0
+    send_door(ir_closed=True)
+    send_fridge([70], counter=10)
+    assert test_orchestrator.sync_manager.send_or_enqueue_door_event.call_count == 2
 
 
 def test_pir_sleep_and_wake_controls_camera(
@@ -274,10 +332,16 @@ def test_pir_sleep_and_wake_controls_camera(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     invoked_cmds: list[list[str]] = []
+    wayland_wakes: list[bool] = []
     monkeypatch.setattr(
         test_orchestrator,
         "_run_x11_commands",
         lambda cmds: invoked_cmds.extend(cmds),
+    )
+    monkeypatch.setattr(
+        test_orchestrator.display_keepalive,
+        "prevent_wayland_sleep",
+        lambda *, force_on=True: wayland_wakes.append(force_on),
     )
 
     test_orchestrator._on_pir_sleep()
@@ -288,6 +352,36 @@ def test_pir_sleep_and_wake_controls_camera(
     test_orchestrator._on_pir_wake()
     test_orchestrator.camera.start.assert_called_once()
     assert test_orchestrator.window.is_display_sleeping is False
+    assert invoked_cmds.index(["xset", "-dpms"]) > invoked_cmds.index(
+        ["xset", "dpms", "force", "on"]
+    )
+    assert wayland_wakes == [True]
+
+
+def test_button_and_pir_motion_ensure_hdmi_awake_even_when_ui_already_awake(
+    test_orchestrator: GatewayOrchestrator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    wake_calls: list[bool] = []
+    monkeypatch.setattr(
+        test_orchestrator.display_keepalive,
+        "ensure_awake",
+        lambda *, force=False: wake_calls.append(force),
+    )
+
+    assert test_orchestrator.pir.is_display_awake is True
+
+    # Physical button press must still poke OS HDMI keep-alive
+    test_orchestrator.buttons.emit_button_press(ButtonType.SELECT)
+    assert len(wake_calls) == 1
+
+    # PIR motion detection must also poke OS HDMI keep-alive
+    test_orchestrator._on_pir_motion_change(True, 0.0)
+    assert len(wake_calls) == 2
+
+    # No-motion status tick should not trigger wake
+    test_orchestrator._on_pir_motion_change(False, 5.0)
+    assert len(wake_calls) == 2
 
 
 def test_dark_box_ble_does_not_reset_active_door_ir_and_indicators_update(
@@ -432,6 +526,61 @@ def test_door_fault_lockout_clears_closing_state(test_orchestrator: GatewayOrche
 
     assert test_orchestrator._is_door_closing is False
     test_orchestrator.sync_manager.record_node_seen.assert_called_once_with("D0", 1729930200)
+
+
+def test_door_disconnect_reconnect_and_dropped_close_cmd_recovery(
+    test_orchestrator: GatewayOrchestrator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_now = [500.0]
+    monkeypatch.setattr(time, "monotonic", lambda: fake_now[0])
+
+    test_orchestrator.settings.door_close_timeout_s = 5
+    test_orchestrator._last_abort_at = None
+    test_orchestrator.mqtt.is_door_open = True
+    test_orchestrator.mqtt.door_ajar_duration_s = 6.0
+    test_orchestrator.mqtt.node_online = {"D0": False}
+    test_orchestrator.detector.detect_person.return_value = (False, 0.0, [])
+
+    # 1. While D0 is explicitly OFFLINE, safety loop must NOT dispatch CLOSE_DOOR
+    test_orchestrator._evaluate_safety_step()
+    test_orchestrator.mqtt.send_close_door.assert_not_called()
+
+    # 2. D0 reconnects ONLINE -> CLOSE_DOOR is dispatched
+    test_orchestrator.mqtt.node_online = {"D0": True}
+    test_orchestrator.mqtt.last_contact_time = {"D0": time.time()}
+    test_orchestrator._on_door_status("D0", True)
+    test_orchestrator._evaluate_safety_step()
+    assert test_orchestrator.mqtt.send_close_door.call_count == 1
+    assert test_orchestrator._is_door_closing is True
+
+    # 3. Within 3s grace window, IDLE telemetry does NOT prematurely clear _is_door_closing
+    fake_now[0] = 501.5
+    idle_telem = DoorTelemetryPayload(
+        node_id="D0",
+        timestamp=int(time.time()),
+        motor_state="IDLE",
+        ir_door_closed=False,
+        limit_switch_homed=True,
+        current_ma=20,
+    )
+    test_orchestrator._on_door_telemetry(idle_telem)
+    assert test_orchestrator._is_door_closing is True
+
+    # 4. After >= 3s, persistent IDLE telemetry clears stale _is_door_closing so retry works
+    fake_now[0] = 503.5
+    test_orchestrator._on_door_telemetry(idle_telem)
+    assert test_orchestrator._is_door_closing is False
+
+    test_orchestrator._evaluate_safety_step()
+    assert test_orchestrator.mqtt.send_close_door.call_count == 2
+    assert test_orchestrator._is_door_closing is True
+
+    # 5. Abrupt OFFLINE LWT clears active closing state and updates UI badge immediately
+    test_orchestrator.mqtt.node_online = {"D0": False}
+    test_orchestrator._on_door_status("D0", False)
+    assert test_orchestrator._is_door_closing is False
+    assert "Off" in test_orchestrator.window.idle_screen.pill_node_d.text()
 
 
 def test_checkin_and_checkout_422_shows_unidentifiable_not_offline(

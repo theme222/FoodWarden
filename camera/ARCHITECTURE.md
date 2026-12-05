@@ -24,9 +24,9 @@ This document specifies the hardware configuration, physical interconnections, p
 | Component | Model / Type | Physical Connection / Port | Internal Pin / Bus Mapping | Role |
 |---|---|---|---|---|
 | **4 Physical Buttons** | Pi-top [4] Built-in Case Buttons (`Up`, `Down`, `O`, `X`) | Integrated on Pi-top [4] top chassis | Interfaced via Pi-top Hub MCU (`I2C1`: `SDA = GPIO 2`, `SCL = GPIO 3`) and Hub GPIO lines:<br>• **Up (`▲`):** Hub GPIO (`pitop.miniscreen.up_button`)<br>• **Down (`▼`):** Hub GPIO (`pitop.miniscreen.down_button`)<br>• **Select (`O`):** Hub GPIO (`pitop.miniscreen.select_button`)<br>• **Cancel (`X`):** Hub GPIO (`pitop.miniscreen.cancel_button`) | One-button check-in/check-out triggers and menu navigation (`Up`/`Down` scroll, `O` confirm, `X` cancel/back). |
-| **External 5-inch LCD Display** | 5-inch HDMI TFT LCD (`800×480`, Non-Touch) | • **Video:** Pi-top [4] **Micro-HDMI (`HDMI0`)** → Display **Standard HDMI**<br>• **Power:** Pi-top [4] **USB-A (`5V`)** → Display **Micro-USB Power Port** | `HDMI0` framebuffer (`/dev/fb0` / X11 display `:0`) | Renders the primary **PyQt6** graphical user interface for check-in/check-out and inventory visualization. Power managed via DPMS/backlight sleep. |
+| **External 5-inch LCD Display** | 5-inch HDMI TFT LCD (`800×480`, Non-Touch) | • **Video:** Pi-top [4] **Micro-HDMI (`HDMI0`)** → Display **Standard HDMI**<br>• **Power:** Pi-top [4] **USB-A (`5V`)** → Display **Micro-USB Power Port** | `HDMI0` framebuffer (`/dev/fb0` / X11 display `:0`) | Renders the primary **PyQt6** graphical user interface for check-in/check-out and inventory visualization. Software sleep uses a pure-black PyQt overlay while OS DPMS / Wayland screen blanking (`swayidle`, `wlopm`, `xset`) is disabled so HDMI never drops to "No Signal". |
 | **USB Webcam** | **Logitech C270 HD Webcam** (`720p` @ `30 fps`) | Pi-top [4] **USB-A 2.0/3.0 Port** | V4L2 device node `/dev/video0` | Captures food items during check-in/check-out and monitors the area in front of the fridge for human presence. |
-| **Digital PIR Motion Sensor** | **HC-SR501 / AM312 Digital PIR** | Pi-top [4] Modular GPIO / Proto Port | Pi-top Hub GPIO 22 (`VCC = 5V`, `GND = GND`, `OUT = GPIO 22`) | Satisfies Rubric M1 (Gateway sensor #2). Detects human presence to wake the 5" LCD and camera, and turns them off after 10 minutes of no motion. |
+| **Digital PIR Motion Sensor** | **DFRobot SEN0018 Digital PIR** | Pi-top [4] Modular GPIO / Proto Port | BCM GPIO 22 (`VCC = 5V`, `GND = GND`, `OUT = GPIO 22` / physical pin 15; configurable via `PIR_GPIO_PIN`) | Satisfies Rubric M1 (Gateway sensor #2). Detects human presence (`HIGH` on motion) to wake the 5" LCD and camera, and turns them off after 10 minutes of no motion. |
 | **Built-in OLED Miniscreen** | Pi-top [4] `128×64` Monochrome OLED | Integrated on Pi-top [4] top chassis | `SPI0` (`MOSI = GPIO 10`, `SCLK = GPIO 11`, `CE0 = GPIO 8`, `DC = GPIO 17`) via `pitop-display` service | Displays system IP, MQTTS broker status, and diagnostic indicators. |
 
 ```text
@@ -37,26 +37,31 @@ This document specifies the hardware configuration, physical interconnections, p
 |  |    Pi-top Internal Hub    |                 |      Raspberry Pi 4         |  |
 |  |  (I2C1: GPIO 2/3, SPI0)   |--[pitop SDK]--> | (Bookworm 64-bit / Py 3.11) |  |
 |  +---------------------------+                 +-----------------------------+  |
-|                ^                                      ^              |          |
-|                | [Internal Bus]                       |              |          |
-|  +---------------------------+                        |              |          |
-|  | 4 Physical Buttons        |                        |              |          |
-|  | (Up, Down, O, X)          |                        |              |          |
-|  +---------------------------+                        |              |          |
-|                                                       |              |          |
-|  +---------------------------+                        |              |          |
-|  | Bluetooth 5.0 (hci0)      |                        |              |          |
-|  | Wi-Fi Interface (wlan0)   |                        |              |          |
-|  +---------------------------+                        |              |          |
-+-------------------------------------------------------|--------------|----------+
-                                                        |              |
-      +--------------------------------+                |              |
-      | Logitech 720p USB Webcam       |--[USB-A /dev/video0]--+       |
-      +--------------------------------+                               |
-                                                                       |
-      +--------------------------------+                               |
-      | 5-inch LCD Display (800x480)   | <---[Micro-HDMI to HDMI]------+
-      | (UI Display Frame, Non-Touch)  | <---[USB-A to Micro-USB 5V]---+
+|                ^                                    ^         ^        |        |
+|                | [Internal Bus]                     |         |        |        |
+|  +---------------------------+                      |         |        |        |
+|  | 4 Physical Buttons        |                      |         |        |        |
+|  | (Up, Down, O, X)          |                      |         |        |        |
+|  +---------------------------+                      |         |        |        |
+|                                                     |         |        |        |
+|  +---------------------------+                      |         |        |        |
+|  | Bluetooth 5.0 (hci0)      |                      |         |        |        |
+|  | Wi-Fi Interface (wlan0)   |                      |         |        |        |
+|  +---------------------------+                      |         |        |        |
++-----------------------------------------------------|---------|--------|--------+
+                                                      |         |        |
+      +--------------------------------+              |         |        |
+      | DFRobot SEN0018 PIR Sensor     |--[GPIO 22]---+         |        |
+      | (VCC=5V, GND=GND, OUT=GPIO 22) |                        |        |
+      +--------------------------------+                        |        |
+                                                                |        |
+      +--------------------------------+                        |        |
+      | Logitech 720p USB Webcam       |--[USB-A /dev/video0]---+        |
+      +--------------------------------+                                 |
+                                                                         |
+      +--------------------------------+                                 |
+      | 5-inch LCD Display (800x480)   | <---[Micro-HDMI to HDMI]--------+
+      | (UI Display Frame, Non-Touch)  | <---[USB-A to Micro-USB 5V]-----+
       +--------------------------------+
 ```
 

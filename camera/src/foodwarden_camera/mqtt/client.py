@@ -25,6 +25,7 @@ from foodwarden_camera.models.mqtt_cbd import (
     TimeSyncRequest,
     TimeSyncResponse,
 )
+from foodwarden_camera.timing import log_timing
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,7 @@ class DoorMQTTClient:
         client_key_path: str | None = None,
         on_door_event: Callable[[DoorEventEnvelope], None] | None = None,
         on_door_telemetry: Callable[[DoorTelemetryPayload], None] | None = None,
+        on_door_status: Callable[[str, bool], None] | None = None,
         on_connection_change: Callable[[bool], None] | None = None,
         on_node_seen: Callable[[str, int], None] | None = None,
     ) -> None:
@@ -64,6 +66,7 @@ class DoorMQTTClient:
 
         self.on_door_event = on_door_event
         self.on_door_telemetry = on_door_telemetry
+        self.on_door_status = on_door_status
         self.on_connection_change = on_connection_change
         self.on_node_seen = on_node_seen
 
@@ -242,6 +245,12 @@ class DoorMQTTClient:
             envelope = DoorEventEnvelope.model_validate(data)
             self._record_contact(envelope.node_id, online=True)
             logger.info("Received door event from %s: %s", envelope.node_id, envelope.event.type)
+            log_timing(
+                "MQTT_RX_EVENT",
+                src=envelope.node_id,
+                type=envelope.event.type,
+                ack_cmd_id=envelope.ack_cmd_id or "-",
+            )
 
             if envelope.event.type == "SUCCESS":
                 self.set_door_state(is_open=False)
@@ -279,6 +288,8 @@ class DoorMQTTClient:
         else:
             self.node_online[node_id] = False
         logger.info("Node '%s' status update: %s", node_id, state)
+        if self.on_door_status:
+            self.on_door_status(node_id, is_online)
 
     def set_door_state(self, is_open: bool) -> None:
         """Updates internal door open/closed tracking."""
@@ -301,6 +312,7 @@ class DoorMQTTClient:
         """Publishes CLOSE_DOOR command (QoS 1) to fridge/door/cmd."""
         cmd = CloseDoorCommand(node_id=node_id, timeout_s=timeout_s)
         self._client.publish(CMD_TOPIC, cmd.model_dump_json(), qos=1)
+        log_timing("MQTT_TX_CMD", action="CLOSE_DOOR", cmd_id=cmd.cmd_id, dst=node_id)
         logger.info("Published CLOSE_DOOR command: cmd_id=%s, node_id=%s", cmd.cmd_id, node_id)
         return cmd
 
@@ -312,6 +324,7 @@ class DoorMQTTClient:
         """Publishes ABORT command (QoS 1) immediately to fridge/door/cmd."""
         cmd = AbortCommand(node_id=node_id, reason=reason)
         self._client.publish(CMD_TOPIC, cmd.model_dump_json(), qos=1)
+        log_timing("MQTT_TX_CMD", action="ABORT", cmd_id=cmd.cmd_id, dst=node_id)
         logger.warning("Published ABORT command: cmd_id=%s, reason=%s", cmd.cmd_id, reason)
         return cmd
 

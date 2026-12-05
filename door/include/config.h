@@ -13,10 +13,16 @@ namespace door_config {
 
 // ------------------------------------------------------------------------------
 // 0. Firmware Mode Toggle
-//    - true:  Boot into standalone interactive Serial CLI (serial_cli.h) + S2 close test.
-//    - false: Boot full FreeRTOS + MQTTS production firmware.
+//    - Select standalone interactive Serial CLI + S2 close test via PlatformIO:
+//        pio run -e debug --target upload
+//      which defines DOOR_DEBUG=1.
+//    - Default env (`pio run`) boots full FreeRTOS + MQTTS production firmware.
 // ------------------------------------------------------------------------------
+#ifdef DOOR_DEBUG
+constexpr bool DEBUG = true;
+#else
 constexpr bool DEBUG = false;
+#endif
 
 // ------------------------------------------------------------------------------
 // 1. I2C Bus Pin Allocations
@@ -35,7 +41,7 @@ constexpr bool INA219_USE_I2C1 = false;
 
 constexpr uint8_t I2C_ADDR_INA219  = 0x40;
 constexpr uint8_t I2C_ADDR_HT16K33 = 0x70;
-constexpr uint32_t I2C_FREQ_HZ     = 400000;  // 400 kHz Fast Mode
+constexpr uint32_t I2C_FREQ_HZ     = 100000;  // 100 kHz Standard Mode (breadboard noise immunity)
 constexpr uint16_t I2C_TIMEOUT_MS  = 50;      // Defensive non-blocking bus timeout
 
 // ------------------------------------------------------------------------------
@@ -53,9 +59,9 @@ constexpr uint8_t PWM_LEDC_CHANNEL    = 0;
 constexpr uint32_t PWM_FREQ_HZ        = 20000;  // 20 kHz (ultrasonic, silent PWM)
 constexpr uint8_t PWM_RESOLUTION_BITS = 8;      // 0 - 255 duty cycle
 
-constexpr uint8_t PWM_DUTY_CLOSING    = 220;    // Forward push speed (0-255)
-constexpr uint8_t PWM_DUTY_RETRACTING = 200;    // Reverse retraction speed (0-255)
-constexpr uint8_t PWM_DUTY_HOMING     = 150;    // Slower boot homing speed (0-255)
+constexpr uint8_t PWM_DUTY_CLOSING    = 200;    // Forward push speed (0-255)
+constexpr uint8_t PWM_DUTY_RETRACTING = 100;    // Reverse retraction speed (0-255, halved from 200)
+constexpr uint8_t PWM_DUTY_HOMING     = 75;     // Slower boot homing speed (0-255, halved from 150)
 constexpr uint16_t PWM_SOFT_START_MS  = 250;    // Ramp duration to reduce inrush spike
 
 // Pre-motion audible warning pattern (3 x 120 ms beeps = 720 ms before motor starts)
@@ -70,10 +76,11 @@ constexpr uint32_t POST_IR_SEAL_DELAY_MS = 75;
 // 3. Door & Position Sensors + KidBright32 Onboard Peripherals
 // ------------------------------------------------------------------------------
 // TCRT5000 Digital IR Obstacle Sensor (LOW = Door Closed / Reflection <= 5mm)
-constexpr int PIN_IR_DOOR_CLOSED = 32;  // Bottom Header Pin 1 / Screw Terminal IN2
+constexpr int PIN_IR_DOOR_CLOSED = 34;  // Input-only GPIO34 (IN3)
 
-// Mechanical Roller Lever Microswitch (COM -> 3.3V, NO -> IO33/IN1 + 1k pulldown to GND; HIGH = Homed)
-constexpr int PIN_LIMIT_SWITCH              = 33;    // Bottom Header Pin 2 / Screw Terminal IN1
+// Mechanical Roller Lever Microswitch (COM -> 3.3V, NO -> IO35 + 1k ext. pulldown to GND; HIGH = Homed)
+// Note: GPIO35 is input-only with no internal pull-up/pull-down; external 1k pulldown is required.
+constexpr int PIN_LIMIT_SWITCH              = 35;    // Input-only GPIO35 (IN4)
 constexpr uint8_t LIMIT_SWITCH_ACTIVE_LEVEL = HIGH;  // Active HIGH when pressed to 3.3V
 
 // KidBright32 Onboard Pushbuttons (Active LOW with INPUT_PULLUP)
@@ -96,7 +103,7 @@ constexpr uint32_t ISR_DEBOUNCE_MS = 50;
 // ------------------------------------------------------------------------------
 constexpr uint16_t CURRENT_NORMAL_MIN_MA     = 20;
 constexpr uint16_t CURRENT_WARNING_MA        = 150;
-constexpr uint16_t CURRENT_STALL_LIMIT_MA    = 225;
+constexpr uint16_t CURRENT_STALL_LIMIT_MA    = 150;
 constexpr uint16_t CURRENT_FAULT_SENTINEL_MA = 0xFFFF;
 
 // Ignore startup DC motor inrush current for the first 150 ms of movement
@@ -105,6 +112,16 @@ constexpr uint32_t CURRENT_INRUSH_BLANKING_MS = 150;
 // Number of consecutive >= CURRENT_STALL_LIMIT_MA samples at 100 Hz (10 ms) required to trip
 // (2 samples * 10 ms = 20 ms response time, well within <= 100 ms requirement)
 constexpr uint8_t CURRENT_STALL_CONSECUTIVE_SAMPLES = 2;
+
+// Consecutive INA219 I2C read failures before latching INA219_I2C_UNRESPONSIVE
+// (3 samples * 10 ms = 30 ms moving, within <= 100 ms cutoff; 300 ms while idle)
+constexpr uint8_t INA219_FAULT_CONSECUTIVE_ERRORS = 3;
+
+// Consecutive valid INA219 reads required to auto-recover from INA219 I2C fault
+constexpr uint8_t INA219_RECOVERY_CONSECUTIVE_OK = 3;
+
+// Re-probe / I2C bus recovery interval while INA219 is faulted
+constexpr uint32_t INA219_RECOVERY_PROBE_MS = 500;
 
 // Hard motion timeout (default 30 seconds if not overridden by CLOSE_DOOR cmd)
 constexpr uint32_t DEFAULT_MOTION_TIMEOUT_S  = 30;
@@ -147,9 +164,15 @@ constexpr const char* TOPIC_DOOR_TIME_REQ  = "fridge/door/time/req";
 constexpr const char* TOPIC_DOOR_TIME_RES  = "fridge/door/time/res";
 constexpr const char* TOPIC_DOOR_STATUS    = "fridge/door/status";
 
-constexpr uint32_t TIME_RESYNC_INTERVAL_S  = 604800UL;  // 7 days in seconds
-constexpr uint32_t RECONNECT_BACKOFF_MIN_MS = 1000;     // 1s initial backoff
-constexpr uint32_t RECONNECT_BACKOFF_MAX_MS = 16000;    // 16s max exponential cap
+constexpr uint32_t TIME_RESYNC_INTERVAL_S   = 604800UL;  // 7 days in seconds
+constexpr uint32_t RECONNECT_BACKOFF_MIN_MS = 1000;      // 1s initial MQTTS backoff
+constexpr uint32_t RECONNECT_BACKOFF_MAX_MS = 16000;     // 16s max MQTTS backoff
+constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS         = 10000;  // Uninterrupted 10s Wi-Fi assoc/DHCP window
+constexpr uint32_t WIFI_RECONNECT_MAX_MS           = 20000;  // 20s max Wi-Fi retry interval
+constexpr uint32_t WIFI_RESET_SETTLE_MS            = 250;    // Delay between WiFi.disconnect(true) & begin()
+constexpr uint8_t WIFI_AUTH_EXPIRE_ROTATE_THRESHOLD = 2;     // Rotate STA MAC after N reason=2 (stale AP entry)
+constexpr uint16_t MQTT_KEEPALIVE_S                = 10;     // Faster dead-link detection
+constexpr uint16_t MQTT_SOCKET_TIMEOUT_S           = 5;      // Prevent 15-30s TLS/socket stalls
 
 // Expected DNS SAN / Common Name inside Mosquitto's server.crt for TLS verification.
 // Matches `DNS:foodwarden-gateway.local` in server.crt even when connecting by IP.

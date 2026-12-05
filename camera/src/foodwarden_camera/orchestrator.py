@@ -7,8 +7,6 @@ Cloud HTTPS client, PIR motion power manager, and PyQt6 bilingual user interface
 from __future__ import annotations
 
 import logging
-import subprocess
-import sys
 import threading
 import time
 import uuid
@@ -20,6 +18,7 @@ from foodwarden_camera.cloud.client import CloudClient, CloudErrorKind, classify
 from foodwarden_camera.cloud.sync_manager import CloudSyncManager
 from foodwarden_camera.config import GatewaySettings
 from foodwarden_camera.hardware.buttons import ButtonController
+from foodwarden_camera.hardware.display import DisplayKeepAlive
 from foodwarden_camera.hardware.pir import PIRController
 from foodwarden_camera.models.ble_fuc import SensorPacket
 from foodwarden_camera.models.cloud_cbs import (
@@ -34,6 +33,7 @@ from foodwarden_camera.models.mqtt_cbd import (
 )
 from foodwarden_camera.mqtt.client import DoorMQTTClient
 from foodwarden_camera.storage.offline_queue import OfflineQueue
+from foodwarden_camera.timing import log_timing
 from foodwarden_camera.ui.i18n import STRINGS, pick, t
 from foodwarden_camera.ui.main_window import FoodWardenMainWindow
 from foodwarden_camera.vision.camera import WebcamCapture
@@ -66,6 +66,7 @@ class GatewayOrchestrator:
 
         # 1. Hardware Abstractions
         self.buttons = ButtonController()
+        self.display_keepalive = DisplayKeepAlive()
         self.pir = PIRController(
             gpio_pin=settings.pir_gpio_pin,
             inactivity_timeout_s=float(settings.sleep_timeout_s),
@@ -73,9 +74,9 @@ class GatewayOrchestrator:
             on_sleep=self._on_pir_sleep,
             on_motion_change=self._on_pir_motion_change,
         )
-        # Any physical button press also wakes display & resets inactivity timer
+        # Any physical button press wakes both the UI sleep cover and OS HDMI output
         for btn in self.buttons._callbacks:
-            self.buttons.register_callback(btn, self.pir.wake)
+            self.buttons.register_callback(btn, self._on_user_activity_wake)
 
         # 2. Vision Pipeline
         self.camera = WebcamCapture(device_index=settings.webcam_index)
@@ -103,6 +104,7 @@ class GatewayOrchestrator:
             ca_cert_path=settings.mqtt_tls_ca_cert,
             on_door_event=self._on_door_event,
             on_door_telemetry=self._on_door_telemetry,
+            on_door_status=self._on_door_status,
             on_connection_change=self._on_mqtt_connection_change,
             on_node_seen=self.sync_manager.record_node_seen,
         )
@@ -118,7 +120,7 @@ class GatewayOrchestrator:
             on_save_settings=self.apply_settings,
             on_save_pir_pin=self.apply_pir_pin,
             on_save_door_close_timeout=self.apply_door_close_timeout,
-            on_wake_requested=self.pir.wake,
+            on_wake_requested=self._on_user_activity_wake,
             initial_token=settings.gateway_token,
             autocomplete_timeout_s=settings.autocomplete_timeout_s,
             sleep_timeout_s=settings.sleep_timeout_s,
@@ -126,13 +128,21 @@ class GatewayOrchestrator:
             initial_door_close_timeout_s=settings.door_close_timeout_s,
             on_save_language=self.apply_language,
             initial_language=settings.ui_language,
+            ldr_light_open_threshold=settings.ldr_light_open_threshold,
         )
 
         # Safety & State Tracking
         self._is_door_closing: bool = False
+        self._door_close_sent_at: float | None = None
         self._last_abort_at: float | None = None
         self._last_person_seen_at: float | None = None
         self._latest_ldr_light: int | None = None
+        self._latest_door_ir_closed: bool | None = None
+        self._latest_door_node_id: str = "D0"
+        self._latest_door_telem_at: float | None = None
+        self._contradiction_started_at: float | None = None
+        self._contradiction_reported: bool = False
+        self._contradiction_lock = threading.Lock()
         self._last_person_detected: bool = False
         self._last_person_conf: float = 0.0
         self._last_person_boxes: list[tuple[int, int, int, int]] = []
@@ -157,7 +167,7 @@ class GatewayOrchestrator:
             return
         self._running = True
         logger.info("Starting FoodWarden Gateway Orchestrator...")
-        self._configure_x11_keep_display_signal()
+        self.display_keepalive.start()
 
         # Start Camera & PIR (0.25s poll keeps quick SEN0018 motion pulses responsive)
         self.camera.start()
@@ -196,6 +206,7 @@ class GatewayOrchestrator:
 
         self.camera.stop()
         self.pir.stop_monitor()
+        self.display_keepalive.stop()
         self.sync_manager.stop_background_sync()
         self.mqtt.stop()
         self.ble.stop()
@@ -227,15 +238,20 @@ class GatewayOrchestrator:
             latest_sample.light_ldr,
         )
 
-        # Update door open tracking if light sensor reports lit (LDR >= 100), without
-        # clearing an active Node 'D' IR-open timer when 'F' stays inside a dark box.
+        # Update door open tracking if light sensor reports lit (LDR >= configured threshold),
+        # without clearing an active Node 'D' IR-open timer when 'F' stays inside a dark box.
+        ldr_threshold = self.settings.ldr_light_open_threshold
         if latest_sample.light_ldr is not None:
             self._latest_ldr_light = latest_sample.light_ldr
-            is_door_light_on = latest_sample.light_ldr >= 100
+            is_door_light_on = latest_sample.light_ldr >= ldr_threshold
             last_d_seen = self._safe_contact_time(self.mqtt, "D0")
             d_recently_active = last_d_seen is not None and (time.time() - last_d_seen) <= 10.0
             if is_door_light_on or not d_recently_active:
                 self.mqtt.set_door_state(is_door_light_on)
+
+        # Evaluate IR vs. LDR contradiction ONLY on live Node 'F' fridge data (never on Node 'D'
+        # 1 Hz door telemetry) and require continuous contradiction for contradiction_duration_s.
+        self._evaluate_fridge_contradiction(packet)
 
         self.refresh_connection_indicators()
 
@@ -245,6 +261,97 @@ class GatewayOrchestrator:
         else:
             self.sync_manager.send_or_enqueue_telemetry(packet.header.node_id, latest_sample)
 
+    def _evaluate_fridge_contradiction(
+        self,
+        packet: SensorPacket,
+        now_monotonic: float | None = None,
+    ) -> bool:
+        """Checks live Node 'F' LDR data against Node 'D' IR closed state.
+
+        Emits ``CONTRADICTION_ERROR`` once when Node 'F' reports interior light ON
+        (``light_ldr >= ldr_light_open_threshold``) while Node 'D' live IR reports
+        ``ir_closed=True`` continuously for ``contradiction_duration_s`` seconds (default 60s).
+        """
+        if not packet.samples:
+            return False
+
+        now_m = time.monotonic() if now_monotonic is None else float(now_monotonic)
+        threshold = self.settings.ldr_light_open_threshold
+        required_s = max(0.0, float(self.settings.contradiction_duration_s))
+        latest_sample = packet.samples[-1]
+
+        dispatch_args: tuple[str, int, dict[str, Any]] | None = None
+        with self._contradiction_lock:
+            door_ir_fresh = (
+                self._latest_door_telem_at is not None
+                and (now_m - self._latest_door_telem_at) <= 10.0
+            )
+            light_on = (
+                latest_sample.light_ldr is not None and latest_sample.light_ldr >= threshold
+            )
+            is_contradicting = (
+                door_ir_fresh and self._latest_door_ir_closed is True and light_on
+            )
+
+            if not is_contradicting:
+                self._contradiction_started_at = None
+                self._contradiction_reported = False
+                return False
+
+            # If an earlier sample in the same batch dropped below threshold, continuity broke.
+            batch_went_dark = any(
+                s.light_ldr is not None and s.light_ldr < threshold for s in packet.samples[:-1]
+            )
+            if self._contradiction_started_at is None or batch_went_dark:
+                self._contradiction_started_at = now_m
+                self._contradiction_reported = False
+                logger.info(
+                    "Sensor contradiction started (Node 'D' ir_closed=True, "
+                    "Node 'F' light_ldr=%d >= %d); waiting %.0fs before alerting.",
+                    latest_sample.light_ldr,
+                    threshold,
+                    required_s,
+                )
+                return False
+
+            elapsed_s = now_m - self._contradiction_started_at
+            if elapsed_s >= required_s and not self._contradiction_reported:
+                self._contradiction_reported = True
+                dispatch_args = (
+                    self._latest_door_node_id,
+                    latest_sample.timestamp_s,
+                    {
+                        "ir_closed": True,
+                        "ldr_light": latest_sample.light_ldr,
+                        "ldr_threshold": threshold,
+                        "contradiction_duration_s": round(elapsed_s, 1),
+                        "reason": (
+                            f"Internal fridge light ON (>= {threshold}) while IR sensor "
+                            f"reported door closed for {elapsed_s:.0f}s"
+                        ),
+                    },
+                )
+
+        if dispatch_args is None:
+            return False
+
+        door_node_id, sample_ts, details = dispatch_args
+        logger.error(
+            "Sensor contradiction confirmed for %.1fs: Node 'D' (%s) ir_closed=True "
+            "while Node 'F' light_ldr=%s (>= %d). Alerting Server 'S'.",
+            details["contradiction_duration_s"],
+            door_node_id,
+            details["ldr_light"],
+            threshold,
+        )
+        self.sync_manager.send_or_enqueue_door_event(
+            node_id=door_node_id,
+            event_type="CONTRADICTION_ERROR",
+            timestamp=sample_ts,
+            details=details,
+        )
+        return True
+
     def _on_door_event(self, envelope: DoorEventEnvelope) -> None:
         """Triggered upon discrete actuation state changes from Node 'D'."""
         evt_type = envelope.event.type
@@ -252,6 +359,7 @@ class GatewayOrchestrator:
 
         if evt_type == "CLOSING":
             self._is_door_closing = True
+            self._door_close_sent_at = time.monotonic()
             logger.info("Motorized door closure initiated by Node 'D'")
         elif evt_type in (
             "SUCCESS",
@@ -261,6 +369,7 @@ class GatewayOrchestrator:
             "FAULT_LOCKOUT",
         ):
             self._is_door_closing = False
+            self._door_close_sent_at = None
             if evt_type == "SUCCESS":
                 self.window.update_door_state(is_open=False)
             elif evt_type == "OBSTRUCTION_ERROR":
@@ -276,80 +385,83 @@ class GatewayOrchestrator:
         )
         self.refresh_connection_indicators()
 
+    def _on_door_status(self, node_id: str, is_online: bool) -> None:
+        """Triggered on Node 'D' ONLINE/OFFLINE lifecycle updates (LWT & reconnect)."""
+        if self._is_door_closing:
+            logger.info(
+                "Node '%s' status changed to %s; clearing active closing state",
+                node_id,
+                "ONLINE" if is_online else "OFFLINE",
+            )
+            self._is_door_closing = False
+            self._door_close_sent_at = None
+        self.refresh_connection_indicators()
+
     def _on_door_telemetry(self, telem: DoorTelemetryPayload) -> None:
         """Triggered upon 1 Hz periodic telemetry from Node 'D'."""
         self.sync_manager.record_node_seen(telem.node_id, telem.timestamp)
+        motor_state = (telem.motor_state or telem.state or "").upper()
+        if motor_state == "CLOSING":
+            self._is_door_closing = True
+        elif self._is_door_closing and motor_state in (
+            "IDLE",
+            "IDLE_OPEN",
+            "IDLE_CLOSED",
+            "FAULT",
+        ):
+            if (
+                self._door_close_sent_at is None
+                or (time.monotonic() - self._door_close_sent_at) >= 3.0
+            ):
+                logger.warning(
+                    "Clearing stale _is_door_closing state (Node '%s' reports %s)",
+                    telem.node_id,
+                    motor_state,
+                )
+                self._is_door_closing = False
+                self._door_close_sent_at = None
+
+        with self._contradiction_lock:
+            self._latest_door_ir_closed = telem.ir_closed
+            self._latest_door_node_id = telem.node_id
+            self._latest_door_telem_at = time.monotonic()
+            if not telem.ir_closed:
+                # Door opened: break any in-progress contradiction timer.
+                self._contradiction_started_at = None
+                self._contradiction_reported = False
+
         self.window.update_door_state(
             is_open=self.mqtt.is_door_open,
             ajar_duration_s=self.mqtt.door_ajar_duration_s,
         )
         self.refresh_connection_indicators()
 
-        # IR vs. Light Sensor Mismatch check (GOAL.md §3):
-        # If Node 'D' IR sensor thinks door is closed (ir_closed=True) while
-        # Node 'F' LDR sensor reports internal light is still ON (>= 100), alert upstream.
-        if (
-            telem.ir_closed is True
-            and self._latest_ldr_light is not None
-            and self._latest_ldr_light >= 100
-        ):
-            logger.error(
-                "IR Light Mismatch: Node 'D' reports door closed (ir_closed=True), "
-                "but Node 'F' LDR light is still on (light=%d). Alerting Server 'S'.",
-                self._latest_ldr_light,
-            )
-            self.sync_manager.send_or_enqueue_door_event(
-                node_id=telem.node_id,
-                event_type="IR_LIGHT_MISMATCH_ERROR",
-                timestamp=telem.timestamp,
-                details={
-                    "ir_closed": telem.ir_closed,
-                    "ldr_light": self._latest_ldr_light,
-                    "reason": "Internal fridge light ON while IR sensor reports door closed",
-                },
-            )
-
     def _on_mqtt_connection_change(self, connected: bool) -> None:
         logger.info("Mosquitto broker connection changed: %s", connected)
 
     def _run_x11_commands(self, commands: list[list[str]]) -> None:
         """Runs best-effort X11 display utility commands on Linux without raising."""
-        if not sys.platform.startswith("linux"):
+        if not DisplayKeepAlive.is_active_linux_display():
             return
+        env = DisplayKeepAlive.build_display_env()
         for cmd in commands:
-            try:
-                subprocess.run(
-                    cmd,
-                    check=False,
-                    timeout=3.0,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-            except (OSError, subprocess.SubprocessError) as exc:
-                logger.debug("Could not invoke %s: %s", " ".join(cmd), exc)
+            DisplayKeepAlive._run_cmd(cmd, env)
 
     def _configure_x11_keep_display_signal(self) -> None:
-        """Prevents OS X11 DPMS/screensaver from cutting HDMI signal to a No-Signal screen."""
-        self._run_x11_commands(
-            [
-                ["xset", "s", "off"],
-                ["xset", "-dpms"],
-                ["xset", "s", "noblank"],
-                ["xset", "dpms", "force", "on"],
-                ["xset", "s", "reset"],
-            ]
-        )
+        """Prevents OS X11/Wayland screen blanking from cutting HDMI to a No-Signal screen."""
+        self._run_x11_commands(DisplayKeepAlive.x11_keepalive_commands(force_on=True))
+        self.display_keepalive.prevent_wayland_sleep(force_on=True)
+
+    def _on_user_activity_wake(self) -> None:
+        """Wakes both the PyQt sleep cover and OS HDMI output on physical button/UI activity."""
+        self.pir.wake()
+        self.display_keepalive.ensure_awake()
 
     def _on_pir_wake(self) -> None:
         logger.info("PIR detected human: waking display and starting camera")
         self.window.set_display_sleep(False)
         self.camera.start()
-        self._run_x11_commands(
-            [
-                ["xset", "s", "reset"],
-                ["xset", "dpms", "force", "on"],
-            ]
-        )
+        self._configure_x11_keep_display_signal()
 
     def _on_pir_sleep(self) -> None:
         logger.info("PIR timeout reached: blanking display via UI sleep cover and stopping camera")
@@ -402,6 +514,8 @@ class GatewayOrchestrator:
             self.window.update_door_state(is_door_open, float(ajar_s))
 
     def _on_pir_motion_change(self, has_motion: bool, idle_duration_s: float) -> None:
+        if has_motion:
+            self.display_keepalive.ensure_awake()
         self.window.update_motion_state(
             has_motion,
             idle_duration_s,
@@ -522,10 +636,13 @@ class GatewayOrchestrator:
             self._last_person_seen_at is None
             or (now_mono - self._last_person_seen_at) >= close_timeout_s
         )
+        online_map = getattr(self.mqtt, "node_online", None)
+        door_explicitly_offline = isinstance(online_map, dict) and online_map.get("D0") is False
         need_ajar_close_check = (
             ajar_s >= close_timeout_s
             and person_clear_ok
             and not self._is_door_closing
+            and not door_explicitly_offline
             and abort_cooldown_ok
         )
         need_closing_abort_check = self._is_door_closing
@@ -571,7 +688,15 @@ class GatewayOrchestrator:
                     close_timeout_s,
                 )
                 self._is_door_closing = True
-                self.mqtt.send_close_door(node_id="D0", timeout_s=30)
+                self._door_close_sent_at = time.monotonic()
+                close_cmd = self.mqtt.send_close_door(node_id="D0", timeout_s=30)
+                close_cmd_id = getattr(close_cmd, "cmd_id", "-")
+                log_timing(
+                    "SAFETY_CLOSE_TX",
+                    cmd_id=close_cmd_id,
+                    ajar_s=ajar_s,
+                    yolo_ms=self.detector.last_inference_time_ms,
+                )
                 self.window.show_door_closing_alert()
             else:
                 logger.debug(
@@ -586,8 +711,16 @@ class GatewayOrchestrator:
                 conf,
             )
             self._is_door_closing = False
+            self._door_close_sent_at = None
             self._last_abort_at = time.monotonic()
-            self.mqtt.send_abort(node_id="D0", reason="HUMAN_APPROACH")
+            abort_cmd = self.mqtt.send_abort(node_id="D0", reason="HUMAN_APPROACH")
+            abort_cmd_id = getattr(abort_cmd, "cmd_id", "-")
+            log_timing(
+                "SAFETY_ABORT_TX",
+                cmd_id=abort_cmd_id,
+                conf=conf,
+                yolo_ms=self.detector.last_inference_time_ms,
+            )
             self.window.show_person_abort_alert()
 
     def _safety_loop(self) -> None:

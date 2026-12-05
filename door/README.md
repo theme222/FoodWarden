@@ -7,7 +7,7 @@
 ## 1. Documentation & File Index
 
 ### Local Subproject Files
-* **[`ARCHITECTURE.md`](ARCHITECTURE.md):** Hardware components, 12V/5V isolated power rails, exact KidBright32 V1.3 pinouts (`IO4/IO5` or `IO21/IO22`, `IO18/IO19/IO23`, `IO32`, `IO33`, `IO16/IO14`), and FreeRTOS firmware stack.
+* **[`ARCHITECTURE.md`](ARCHITECTURE.md):** Hardware components, 12V/5V isolated power rails, exact KidBright32 V1.3 pinouts (`IO4/IO5` or `IO21/IO22`, `IO18/IO19/IO23`, `IO34`, `IO35`, `IO16/IO14`), and FreeRTOS firmware stack.
 * **[`GOAL.md`](GOAL.md):** Incremental checklist of required features, safety fail-safes, use cases, edge-case handlers, and tests.
 * **[`platformio.ini`](platformio.ini):** PlatformIO project configuration for `esp32dev` (KidBright32).
 * **[`secrets.h.example`](secrets.h.example):** Symlink to the root microcontroller secrets template ([`../secrets.h.example`](../secrets.h.example)).
@@ -30,11 +30,14 @@ cp secrets.h.example secrets.h
 
 ### Build & Run (Flash + Serial Monitor)
 ```bash
-# Compile firmware
+# Compile production FreeRTOS + MQTTS firmware
 pio run
 
-# Upload firmware to KidBright32 and open 115200 baud serial monitor
+# Upload production firmware to KidBright32 and open 115200 baud serial monitor
 pio run --target upload && pio device monitor
+
+# Standalone interactive Serial CLI + S2 close-test debug mode (-DDOOR_DEBUG=1)
+pio run -e debug --target upload && pio device monitor
 ```
 
 ### Static Analysis / Type & Lint Check (`pio check`)

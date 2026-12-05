@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from foodwarden_camera.config import LIGHT_OPEN_LDR
 from foodwarden_camera.ui.i18n import bind_text, t
 from foodwarden_camera.ui.smooth import SmoothButton, SmoothFrame, SmoothLabel
 from foodwarden_camera.ui.styles import (
@@ -272,9 +273,11 @@ class IdleScreen(QWidget):
         self,
         parent: QWidget | None = None,
         on_open_settings: Callable[[], None] | None = None,
+        ldr_light_open_threshold: int = LIGHT_OPEN_LDR,
     ) -> None:
         super().__init__(parent)
         self._on_open_settings = on_open_settings
+        self._ldr_light_open_threshold = ldr_light_open_threshold
         # Last values shown, replayed by retranslate() after a language switch.
         self._last_temp: float | None = None
         self._last_voc: int | None = None
@@ -541,7 +544,7 @@ class IdleScreen(QWidget):
             self.voc_tile.set_pill(desc, bg, fg)
 
         if light is not None:
-            if light >= 100:
+            if light >= self._ldr_light_open_threshold:
                 self.door_tile.set_value(t("idle.door_open"), COLOR_WARN_TEXT)
             else:
                 self.door_tile.set_value(t("idle.door_closed"), COLOR_FRESH)

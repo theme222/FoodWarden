@@ -4,7 +4,7 @@
 #
 # 1. Unity suites in test/ (door/VOC filter, buffer and send rules, display text)
 # 2. VOC simulation: real Sensirion Gas Index Algorithm + door filter
-# 3. Packet check: the real src/crypto.cpp encrypts, Python decrypts and checks
+# 3. Packet check: the real include/crypto.h encrypts, Python decrypts and checks
 #    every field (independent AES-GCM implementation)
 #
 # Needs: a C/C++ compiler (g++/gcc, clang, or `pip install ziglang`), Python 3
@@ -56,21 +56,21 @@ step "Unity suites"
 $CC -c -I"$UNITY" "$UNITY/unity.c" -o "$OUT/unity.o"
 for suite in "$FRIDGE"/test/*/; do
   name="$(basename "$suite")"
-  $CXX -std=c++17 -I"$HERE/stub" -I"$UNITY" -I"$FRIDGE/src" \
+  $CXX -std=c++17 -I"$HERE/stub" -I"$UNITY" -I"$FRIDGE/include" \
     "$suite/test_main.cpp" "$HERE/run_unit.cpp" "$OUT/unity.o" -o "$OUT/$name$EXE"
   if "$OUT/$name$EXE" | tail -n 3; then :; else FAILED=1; fi
 done
 
 step "VOC simulation (Sensirion algorithm + door filter)"
 $CC -c -I"$GIA/algorithm" "$GIA/algorithm/sensirion_gas_index_algorithm.c" -o "$OUT/gia.o"
-$CXX -std=c++17 -I"$HERE/stub" -I"$GIA" -I"$GIA/algorithm" -I"$FRIDGE/src" \
+$CXX -std=c++17 -I"$HERE/stub" -I"$GIA" -I"$GIA/algorithm" -I"$FRIDGE/include" \
   "$HERE/sim.cpp" "$GIA/VOCGasIndexAlgorithm.cpp" "$GIA/SensirionGasIndexAlgorithm.cpp" \
   "$OUT/gia.o" -o "$OUT/sim$EXE"
 "$OUT/sim$EXE" || FAILED=1
 
-step "Packet check (src/crypto.cpp -> Python AES-GCM)"
-$CXX -std=c++17 -Wall -Wextra -I"$HERE/stub" -I"$FRIDGE/src" \
-  "$HERE/gen_packet.cpp" "$FRIDGE/src/crypto.cpp" "$HERE/stub/mbedtls/gcm_host.cpp" \
+step "Packet check (include/crypto.h -> Python AES-GCM)"
+$CXX -std=c++17 -Wall -Wextra -I"$HERE/stub" -I"$FRIDGE/include" \
+  "$HERE/gen_packet.cpp" "$HERE/stub/mbedtls/gcm_host.cpp" \
   $CRYPTO_LIB -o "$OUT/gen_packet$EXE"
 "$PYTHON" "$HERE/check_packet.py" "$OUT/gen_packet$EXE" || FAILED=1
 

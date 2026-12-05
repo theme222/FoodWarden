@@ -20,8 +20,8 @@ namespace door_types {
 //    "IDLE", "CLOSING", "RETRACTING", "FAULT" (HOMING_ON_BOOT reports as "RETRACTING")
 // ------------------------------------------------------------------------------
 enum class MotorState : uint8_t {
-  HOMING_ON_BOOT = 0,  // Slow CCW retraction on boot if Limit Switch (IO33) is open
-  IDLE,                // Arm parked against Home Limit Switch (IO33 == HIGH)
+  HOMING_ON_BOOT = 0,  // Slow CCW retraction on boot if Limit Switch (IO35) is open
+  IDLE,                // Arm parked against Home Limit Switch (IO35 == HIGH)
   CLOSING,             // CW forward drive pushing the refrigerator door shut
   RETRACTING,          // CCW reverse drive returning arm to Home Limit Switch
   FAULT                // Hardware safety lockout (INA219 dead or 30s timeout)
@@ -48,13 +48,14 @@ inline const char* motorStateToString(MotorState state) {
 //    vMotorControlTask in microseconds via xTaskNotify / xTaskNotifyFromISR.
 // ------------------------------------------------------------------------------
 enum MotorNotifyBits : uint32_t {
-  NOTIFY_LIMIT_SWITCH_HIT  = (1UL << 0),  // IO33 RISING ISR: Arm reached home stop
+  NOTIFY_LIMIT_SWITCH_HIT  = (1UL << 0),  // IO35 RISING ISR: Arm reached home stop
   NOTIFY_MANUAL_ABORT_BTN  = (1UL << 1),  // IO16 (S1) FALLING ISR: Emergency stop pressed
   NOTIFY_DEBUG_CLOSE_BTN   = (1UL << 2),  // IO14 (S2) FALLING ISR: Manual debug close trigger
   NOTIFY_OBSTRUCTION_STALL = (1UL << 3),  // vCurrentMonitorTask: Motor current >= 1200 mA
   NOTIFY_INA219_FAULT      = (1UL << 4),  // vCurrentMonitorTask: INA219 I2C unresponsive
   NOTIFY_REMOTE_ABORT      = (1UL << 5),  // vMqttCommTask: Remote MQTTS ABORT received
-  NOTIFY_NETWORK_LOST      = (1UL << 6)   // vMqttCommTask: Wi-Fi/MQTTS dropped during motion
+  NOTIFY_NETWORK_LOST      = (1UL << 6),  // vMqttCommTask: Wi-Fi/MQTTS dropped during motion
+  NOTIFY_INA219_RECOVERED  = (1UL << 7)   // vCurrentMonitorTask: INA219 I2C recovered after fault
 };
 
 // ------------------------------------------------------------------------------
@@ -71,8 +72,8 @@ struct SharedDoorStatus {
 
   // Written by vMotorControlTask:
   MotorState motor_state;     // Current FSM state
-  bool ir_door_closed;        // True when TCRT5000 (IO32) reads LOW
-  bool limit_switch_homed;    // True when Limit Switch (IO33) reads HIGH
+  bool ir_door_closed;        // True when TCRT5000 (IO34) reads LOW
+  bool limit_switch_homed;    // True when Limit Switch (IO35) reads HIGH
   uint32_t motion_start_ms;   // millis() timestamp when the motor was energized (inrush & timeout tracking)
 
   // Written by vMqttCommTask:

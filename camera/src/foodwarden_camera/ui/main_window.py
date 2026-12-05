@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from foodwarden_camera.config import LIGHT_OPEN_LDR
 from foodwarden_camera.hardware.buttons import ButtonController, ButtonType
 from foodwarden_camera.models.cloud_cbs import CheckInDraftResult, CheckOutCandidate
 from foodwarden_camera.ui.fonts import load_bundled_fonts
@@ -151,6 +152,7 @@ class FoodWardenMainWindow(QMainWindow):
         initial_door_close_timeout_s: int = 60,
         on_save_language: Callable[[str], None] | None = None,
         initial_language: str = DEFAULT_LANGUAGE,
+        ldr_light_open_threshold: int = LIGHT_OPEN_LDR,
     ) -> None:
         super().__init__()
         self.button_controller = button_controller
@@ -169,6 +171,7 @@ class FoodWardenMainWindow(QMainWindow):
         self._current_sleep_s = sleep_timeout_s
         self._current_pir_gpio_pin = initial_pir_gpio_pin
         self._current_door_close_s = initial_door_close_timeout_s
+        self._ldr_light_open_threshold = ldr_light_open_threshold
         self.on_save_language = on_save_language
 
         # Fonts + language must be ready before any widget is built.
@@ -203,6 +206,7 @@ class FoodWardenMainWindow(QMainWindow):
         self.idle_screen = IdleScreen(
             parent=self.stack,
             on_open_settings=self.show_settings_screen,
+            ldr_light_open_threshold=self._ldr_light_open_threshold,
         )
         self.stack.addWidget(self.idle_screen)
 
