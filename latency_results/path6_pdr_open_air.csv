@@ -1,0 +1,6 @@
+trial,counter_start,counter_end,attempts,received,missed,corrupted,replay_dropped,pdr_pct,rssi_mean_dbm
+1,118,137,20,20,0,0,0,100.0,-73.7
+2,138,157,20,20,0,0,0,100.0,-70.0
+3,158,177,20,20,0,0,0,100.0,-72.4
+4,178,197,20,20,0,0,0,100.0,-70.6
+5,198,217,20,20,0,0,0,100.0,-74.0
