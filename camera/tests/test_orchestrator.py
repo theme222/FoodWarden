@@ -528,6 +528,61 @@ def test_door_fault_lockout_clears_closing_state(test_orchestrator: GatewayOrche
     test_orchestrator.sync_manager.record_node_seen.assert_called_once_with("D0", 1729930200)
 
 
+def test_door_disconnect_reconnect_and_dropped_close_cmd_recovery(
+    test_orchestrator: GatewayOrchestrator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_now = [500.0]
+    monkeypatch.setattr(time, "monotonic", lambda: fake_now[0])
+
+    test_orchestrator.settings.door_close_timeout_s = 5
+    test_orchestrator._last_abort_at = None
+    test_orchestrator.mqtt.is_door_open = True
+    test_orchestrator.mqtt.door_ajar_duration_s = 6.0
+    test_orchestrator.mqtt.node_online = {"D0": False}
+    test_orchestrator.detector.detect_person.return_value = (False, 0.0, [])
+
+    # 1. While D0 is explicitly OFFLINE, safety loop must NOT dispatch CLOSE_DOOR
+    test_orchestrator._evaluate_safety_step()
+    test_orchestrator.mqtt.send_close_door.assert_not_called()
+
+    # 2. D0 reconnects ONLINE -> CLOSE_DOOR is dispatched
+    test_orchestrator.mqtt.node_online = {"D0": True}
+    test_orchestrator.mqtt.last_contact_time = {"D0": time.time()}
+    test_orchestrator._on_door_status("D0", True)
+    test_orchestrator._evaluate_safety_step()
+    assert test_orchestrator.mqtt.send_close_door.call_count == 1
+    assert test_orchestrator._is_door_closing is True
+
+    # 3. Within 3s grace window, IDLE telemetry does NOT prematurely clear _is_door_closing
+    fake_now[0] = 501.5
+    idle_telem = DoorTelemetryPayload(
+        node_id="D0",
+        timestamp=int(time.time()),
+        motor_state="IDLE",
+        ir_door_closed=False,
+        limit_switch_homed=True,
+        current_ma=20,
+    )
+    test_orchestrator._on_door_telemetry(idle_telem)
+    assert test_orchestrator._is_door_closing is True
+
+    # 4. After >= 3s, persistent IDLE telemetry clears stale _is_door_closing so retry works
+    fake_now[0] = 503.5
+    test_orchestrator._on_door_telemetry(idle_telem)
+    assert test_orchestrator._is_door_closing is False
+
+    test_orchestrator._evaluate_safety_step()
+    assert test_orchestrator.mqtt.send_close_door.call_count == 2
+    assert test_orchestrator._is_door_closing is True
+
+    # 5. Abrupt OFFLINE LWT clears active closing state and updates UI badge immediately
+    test_orchestrator.mqtt.node_online = {"D0": False}
+    test_orchestrator._on_door_status("D0", False)
+    assert test_orchestrator._is_door_closing is False
+    assert "Off" in test_orchestrator.window.idle_screen.pill_node_d.text()
+
+
 def test_checkin_and_checkout_422_shows_unidentifiable_not_offline(
     test_orchestrator: GatewayOrchestrator,
     qapp: QApplication,

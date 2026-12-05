@@ -89,11 +89,29 @@ inline void handleIncomingMqttMessage(char* topic, uint8_t* payload,
   }
 }
 
-inline uint32_t nextBackoffMs(uint32_t current_ms) {
+inline uint32_t nextBackoffMs(uint32_t current_ms,
+                              uint32_t max_ms = door_config::RECONNECT_BACKOFF_MAX_MS) {
   const uint32_t doubled = current_ms * 2UL;
-  return (doubled > door_config::RECONNECT_BACKOFF_MAX_MS)
-             ? door_config::RECONNECT_BACKOFF_MAX_MS
-             : doubled;
+  return (doubled > max_ms) ? max_ms : doubled;
+}
+
+inline void startWifiSta(bool reset_radio) {
+  if (reset_radio) {
+    // Tear down STA cleanly and wait for Core 0 Wi-Fi task to finish before
+    // re-associating; immediate WiFi.disconnect()+begin() races and stalls ESP32 STA.
+    WiFi.disconnect(true, false);
+    vTaskDelay(pdMS_TO_TICKS(door_config::WIFI_RESET_SETTLE_MS));
+  }
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  // Node 'D' is 12V mains-powered: disable modem sleep so Pi-top's brcmfmac AP
+  // never drops inbound CLOSE_DOOR / ABORT / PINGRESP packets for a sleeping STA.
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  // Allow WPA1 (in addition to WPA2) so Node 'D' can join the Pi-top AP
+  // (`raspberrypi-27D7` advertises WPA1); MQTT traffic remains TLS-encrypted.
+  WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 }
 
 inline bool connectMqttWithTls(WiFiClientSecure& tls_client, PubSubClient& mqtt) {
@@ -136,6 +154,7 @@ inline bool connectMqttWithTls(WiFiClientSecure& tls_client, PubSubClient& mqtt)
 
   if (!mqtt.connect(client_id, MQTT_USERNAME, MQTT_PASSWORD,
                     door_config::TOPIC_DOOR_STATUS, 1, true, lwt_buf)) {
+    tls_client.stop();
     return false;
   }
 
@@ -199,24 +218,32 @@ inline void flushOutgoingDoorEvents(PubSubClient& mqtt) {
 inline void vMqttCommTask(void* pvParameters) {
   (void)pvParameters;
 
-  WiFi.mode(WIFI_STA);
-  // Allow WPA1 (in addition to WPA2) so Node 'D' can join the Pi-top AP
-  // (`raspberrypi-27D7` advertises WPA1); MQTT traffic remains TLS-encrypted.
-  WiFi.setMinSecurity(WIFI_AUTH_WPA_PSK);
+  WiFi.onEvent(
+      [](WiFiEvent_t event, WiFiEventInfo_t info) {
+        (void)event;
+        Serial.printf("[WIFI] STA disconnected event (reason=%u)\n",
+                      static_cast<unsigned int>(info.wifi_sta_disconnected.reason));
+      },
+      ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+
   Serial.printf("[WIFI] Connecting to SSID '%s'...\n", WIFI_SSID);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  startWifiSta(false);
 
   WiFiClientSecure tls_client;
   tls_client.setCACert(MQTT_TLS_CA_CERT);
+  tls_client.setTimeout(door_config::MQTT_SOCKET_TIMEOUT_S);
+  tls_client.setHandshakeTimeout(door_config::MQTT_SOCKET_TIMEOUT_S);
 
   PubSubClient mqtt(tls_client);
   mqtt.setServer(MQTT_BROKER_HOST, MQTT_BROKER_PORT);
   mqtt.setCallback(handleIncomingMqttMessage);
   mqtt.setBufferSize(512);
+  mqtt.setKeepAlive(door_config::MQTT_KEEPALIVE_S);
+  mqtt.setSocketTimeout(door_config::MQTT_SOCKET_TIMEOUT_S);
 
   bool was_wifi_up          = false;
   bool was_mqtt_up          = false;
-  uint32_t wifi_backoff_ms  = door_config::RECONNECT_BACKOFF_MIN_MS;
+  uint32_t wifi_backoff_ms  = door_config::WIFI_CONNECT_TIMEOUT_MS;
   uint32_t mqtt_backoff_ms  = door_config::RECONNECT_BACKOFF_MIN_MS;
   uint32_t next_wifi_try_ms = millis() + wifi_backoff_ms;
   uint32_t next_mqtt_try_ms = 0;
@@ -230,13 +257,17 @@ inline void vMqttCommTask(void* pvParameters) {
     if (wifi_up != was_wifi_up) {
       door_controllers::setStatusLed(door_controllers::StatusLed::WIFI, wifi_up);
       if (wifi_up) {
-        Serial.printf("[WIFI] Connected! IP=%s\n",
-                      WiFi.localIP().toString().c_str());
-        wifi_backoff_ms  = door_config::RECONNECT_BACKOFF_MIN_MS;
+        Serial.printf("[WIFI] Connected! IP=%s RSSI=%ld dBm\n",
+                      WiFi.localIP().toString().c_str(),
+                      static_cast<long>(WiFi.RSSI()));
+        wifi_backoff_ms  = door_config::WIFI_CONNECT_TIMEOUT_MS;
         next_mqtt_try_ms = now_ms;
       } else {
         Serial.println("[WIFI] Disconnected from AP");
         notifyMotorNetworkLostIfClosing();
+        // Give ESP32 auto-reconnect a full window before doing a hard STA reset.
+        wifi_backoff_ms  = door_config::WIFI_CONNECT_TIMEOUT_MS;
+        next_wifi_try_ms = now_ms + wifi_backoff_ms;
       }
       was_wifi_up = wifi_up;
     }
@@ -244,16 +275,19 @@ inline void vMqttCommTask(void* pvParameters) {
     if (!wifi_up) {
       if (was_mqtt_up) {
         was_mqtt_up = false;
+        tls_client.stop();
         door_rtos::updateMqttState(false, nullptr);
         door_controllers::setStatusLed(door_controllers::StatusLed::IOT, false);
       }
       if (static_cast<int32_t>(now_ms - next_wifi_try_ms) >= 0) {
-        Serial.printf("[WIFI] Reconnecting to '%s' (backoff=%lu ms)...\n",
-                      WIFI_SSID, static_cast<unsigned long>(wifi_backoff_ms));
-        WiFi.disconnect();
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+        Serial.printf(
+            "[WIFI] Clean radio reset & reconnect to '%s' (status=%d, next=%lu ms)...\n",
+            WIFI_SSID, static_cast<int>(WiFi.status()),
+            static_cast<unsigned long>(wifi_backoff_ms));
+        startWifiSta(true);
         next_wifi_try_ms = now_ms + wifi_backoff_ms;
-        wifi_backoff_ms  = nextBackoffMs(wifi_backoff_ms);
+        wifi_backoff_ms  = nextBackoffMs(wifi_backoff_ms,
+                                         door_config::WIFI_RECONNECT_MAX_MS);
       }
       vTaskDelay(pdMS_TO_TICKS(door_config::MQTT_LOOP_INTERVAL_MS));
       continue;
