@@ -52,6 +52,58 @@ inline bool evaluateStallSample(uint32_t elapsed_ms, uint16_t current_ma,
   return false;
 }
 
+enum class Ina219HealthTransition : uint8_t {
+  NONE = 0,
+  TRIPPED_FAULT,
+  RECOVERED
+};
+
+struct Ina219HealthTracker {
+  bool healthy;
+  uint8_t consecutive_errors;
+  uint8_t consecutive_ok;
+};
+
+/**
+ * @brief Evaluates one INA219 I2C read outcome against consecutive-error fault
+ *        debouncing and consecutive-success auto-recovery thresholds.
+ */
+inline Ina219HealthTransition evaluateIna219HealthSample(
+    bool read_ok, Ina219HealthTracker& tracker) {
+  if (tracker.healthy) {
+    if (read_ok) {
+      tracker.consecutive_errors = 0;
+      return Ina219HealthTransition::NONE;
+    }
+    if (tracker.consecutive_errors < 255) {
+      ++tracker.consecutive_errors;
+    }
+    if (tracker.consecutive_errors >=
+        door_config::INA219_FAULT_CONSECUTIVE_ERRORS) {
+      tracker.healthy        = false;
+      tracker.consecutive_ok = 0;
+      return Ina219HealthTransition::TRIPPED_FAULT;
+    }
+    return Ina219HealthTransition::NONE;
+  }
+
+  if (read_ok) {
+    if (tracker.consecutive_ok < 255) {
+      ++tracker.consecutive_ok;
+    }
+    if (tracker.consecutive_ok >=
+        door_config::INA219_RECOVERY_CONSECUTIVE_OK) {
+      tracker.healthy            = true;
+      tracker.consecutive_errors = 0;
+      return Ina219HealthTransition::RECOVERED;
+    }
+    return Ina219HealthTransition::NONE;
+  }
+
+  tracker.consecutive_ok = 0;
+  return Ina219HealthTransition::NONE;
+}
+
 /**
  * @brief Parses an incoming `fridge/door/cmd` JSON payload into DoorCommandMsg.
  */

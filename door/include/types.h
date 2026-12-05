@@ -54,7 +54,8 @@ enum MotorNotifyBits : uint32_t {
   NOTIFY_OBSTRUCTION_STALL = (1UL << 3),  // vCurrentMonitorTask: Motor current >= 1200 mA
   NOTIFY_INA219_FAULT      = (1UL << 4),  // vCurrentMonitorTask: INA219 I2C unresponsive
   NOTIFY_REMOTE_ABORT      = (1UL << 5),  // vMqttCommTask: Remote MQTTS ABORT received
-  NOTIFY_NETWORK_LOST      = (1UL << 6)   // vMqttCommTask: Wi-Fi/MQTTS dropped during motion
+  NOTIFY_NETWORK_LOST      = (1UL << 6),  // vMqttCommTask: Wi-Fi/MQTTS dropped during motion
+  NOTIFY_INA219_RECOVERED  = (1UL << 7)   // vCurrentMonitorTask: INA219 I2C recovered after fault
 };
 
 // ------------------------------------------------------------------------------

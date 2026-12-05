@@ -54,6 +54,7 @@ struct MotorFsmContext {
   uint8_t buzzer_step;
   bool waiting_warning_beeps;
   bool buzzer_active;
+  bool fault_is_recoverable_ina219;
 };
 
 inline const char* retractReasonName(RetractReason reason) {
@@ -107,6 +108,8 @@ inline void enterFaultLockout(MotorFsmContext& fsm, const char* reason,
   stopWarningBuzzer(fsm);
   fsm.state          = door_types::MotorState::FAULT;
   fsm.retract_reason = RetractReason::NONE;
+  fsm.fault_is_recoverable_ina219 =
+      (reason != nullptr && strcmp(reason, "INA219_I2C_UNRESPONSIVE") == 0);
 
   door_rtos::updateMotorState(fsm.state, door_controllers::isIrDoorClosed(),
                               door_controllers::isLimitSwitchHomed(), 0, false);
@@ -117,6 +120,31 @@ inline void enterFaultLockout(MotorFsmContext& fsm, const char* reason,
            (reason != nullptr) ? reason : "UNKNOWN_FAULT");
   Serial.printf("[FSM] FAULT_LOCKOUT -> reason=%s\n", evt.detail_str);
   enqueueDoorEvent(evt);
+}
+
+inline void recoverFromIna219Fault(MotorFsmContext& fsm, uint32_t now_ms) {
+  fsm.fault_is_recoverable_ina219 = false;
+  fsm.retract_reason              = RetractReason::NONE;
+  fsm.active_cmd_id[0]            = '\0';
+  fsm.abort_ack_id[0]             = '\0';
+  fsm.ir_seal_start_ms            = 0;
+  fsm.ir_seal_start_us            = 0;
+
+  if (door_controllers::isLimitSwitchHomed()) {
+    fsm.state = door_types::MotorState::IDLE;
+    door_rtos::updateMotorState(fsm.state, door_controllers::isIrDoorClosed(),
+                                true, 0, false);
+    Serial.println("[FSM] INA219 recovered (limit switch HOMED) -> state=IDLE");
+  } else {
+    fsm.state             = door_types::MotorState::HOMING_ON_BOOT;
+    fsm.motion_start_ms   = now_ms;
+    fsm.active_timeout_ms = door_config::DEFAULT_MOTION_TIMEOUT_MS;
+    door_rtos::updateMotorState(fsm.state, door_controllers::isIrDoorClosed(),
+                                false, now_ms, false);
+    Serial.println(
+        "[FSM] INA219 recovered (limit switch OPEN) -> HOMING_ON_BOOT (slow CCW)");
+    door_controllers::motorDriveCCW(door_config::PWM_DUTY_HOMING);
+  }
 }
 
 inline void finishHomingToIdle(MotorFsmContext& fsm, uint32_t now_ms) {
@@ -319,6 +347,16 @@ inline void handleMotorNotifications(MotorFsmContext& fsm, uint32_t bits,
     return;
   }
 
+  if ((bits & door_types::NOTIFY_INA219_RECOVERED) != 0 &&
+      fsm.state == door_types::MotorState::FAULT &&
+      fsm.fault_is_recoverable_ina219) {
+    const door_types::SharedDoorStatus snap = door_rtos::getSharedStatus();
+    if (snap.ina219_healthy) {
+      recoverFromIna219Fault(fsm, now_ms);
+    }
+    return;
+  }
+
   if ((bits & door_types::NOTIFY_OBSTRUCTION_STALL) != 0) {
     if (fsm.state == door_types::MotorState::CLOSING) {
       beginRetraction(fsm, RetractReason::FOR_OBSTRUCTION, nullptr, now_ms);
@@ -428,8 +466,9 @@ inline void stepActiveMotorState(MotorFsmContext& fsm, uint32_t now_ms) {
     } else {
       Serial.printf("[FSM] Motion TIMEOUT (%lu ms) -> cutting power, state=FAULT\n",
                     static_cast<unsigned long>(elapsed_ms));
-      fsm.state          = door_types::MotorState::FAULT;
-      fsm.retract_reason = RetractReason::NONE;
+      fsm.state                       = door_types::MotorState::FAULT;
+      fsm.retract_reason              = RetractReason::NONE;
+      fsm.fault_is_recoverable_ina219 = false;
       door_rtos::updateMotorState(fsm.state, ir_closed, limit_homed, 0, false);
       door_types::DoorEventMsg evt = makeBaseEvent(
           door_types::DoorEventType::TIMEOUT_ERROR, fsm.active_cmd_id);
