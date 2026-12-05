@@ -41,7 +41,7 @@ constexpr bool INA219_USE_I2C1 = false;
 
 constexpr uint8_t I2C_ADDR_INA219  = 0x40;
 constexpr uint8_t I2C_ADDR_HT16K33 = 0x70;
-constexpr uint32_t I2C_FREQ_HZ     = 400000;  // 400 kHz Fast Mode
+constexpr uint32_t I2C_FREQ_HZ     = 100000;  // 100 kHz Standard Mode (breadboard noise immunity)
 constexpr uint16_t I2C_TIMEOUT_MS  = 50;      // Defensive non-blocking bus timeout
 
 // ------------------------------------------------------------------------------
@@ -112,6 +112,16 @@ constexpr uint32_t CURRENT_INRUSH_BLANKING_MS = 150;
 // Number of consecutive >= CURRENT_STALL_LIMIT_MA samples at 100 Hz (10 ms) required to trip
 // (2 samples * 10 ms = 20 ms response time, well within <= 100 ms requirement)
 constexpr uint8_t CURRENT_STALL_CONSECUTIVE_SAMPLES = 2;
+
+// Consecutive INA219 I2C read failures before latching INA219_I2C_UNRESPONSIVE
+// (3 samples * 10 ms = 30 ms moving, within <= 100 ms cutoff; 300 ms while idle)
+constexpr uint8_t INA219_FAULT_CONSECUTIVE_ERRORS = 3;
+
+// Consecutive valid INA219 reads required to auto-recover from INA219 I2C fault
+constexpr uint8_t INA219_RECOVERY_CONSECUTIVE_OK = 3;
+
+// Re-probe / I2C bus recovery interval while INA219 is faulted
+constexpr uint32_t INA219_RECOVERY_PROBE_MS = 500;
 
 // Hard motion timeout (default 30 seconds if not overridden by CLOSE_DOOR cmd)
 constexpr uint32_t DEFAULT_MOTION_TIMEOUT_S  = 30;

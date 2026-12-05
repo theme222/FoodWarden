@@ -51,13 +51,15 @@ inline volatile bool g_s1_ran_this_wake = false;
 
 // --- Button ISRs: do nothing but notify the display task (E2) ----------------
 
-inline void IRAM_ATTR isrButtonS1() {
+// Use `static` (not `inline`) on IRAM_ATTR ISRs: Xtensa GCC places COMDAT
+// `inline` literal pools after `.iram1` text, causing l32r linker relocation errors.
+static void IRAM_ATTR isrButtonS1() {
   BaseType_t woken = pdFALSE;
   xTaskNotifyFromISR(g_display_task, NOTIFY_S1, eSetBits, &woken);
   if (woken == pdTRUE) portYIELD_FROM_ISR();
 }
 
-inline void IRAM_ATTR isrButtonS2() {
+static void IRAM_ATTR isrButtonS2() {
   BaseType_t woken = pdFALSE;
   xTaskNotifyFromISR(g_display_task, NOTIFY_S2, eSetBits, &woken);
   if (woken == pdTRUE) portYIELD_FROM_ISR();
