@@ -165,6 +165,11 @@ def test_pdr_correlator_windows_gaps_and_reboots() -> None:
         )
         assert rec is not None
         corr.feed(rec)
+        if c < 5:
+            assert corr.last_status is not None
+            assert f"window 1: {c}/5 (rx={c}, counter={c}, rssi=-62 dBm)" in corr.last_status
+        else:
+            assert corr.last_status is None
     assert len(corr.trials) == 1
     assert corr.trials[0]["pdr_pct"] == 100.0
     assert corr.trials[0]["missed"] == 0
@@ -205,6 +210,8 @@ def test_pdr_correlator_windows_gaps_and_reboots() -> None:
     assert reboot_rec is not None
     assert corr.feed(reboot_rec) is None
     assert len(corr.trials) == 2
+    assert corr.last_status is not None
+    assert "reset partial window" in corr.last_status
 
     stats = corr.summarize()
     assert len(stats) == 2

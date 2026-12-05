@@ -5,6 +5,8 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <esp_system.h>
+#include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
@@ -89,13 +91,16 @@ inline void handleIncomingMqttMessage(char* topic, uint8_t* payload,
   }
 }
 
+inline volatile uint8_t g_consecutive_auth_expire = 0;
+inline volatile bool g_wifi_mac_rotation_needed   = false;
+
 inline uint32_t nextBackoffMs(uint32_t current_ms,
                               uint32_t max_ms = door_config::RECONNECT_BACKOFF_MAX_MS) {
   const uint32_t doubled = current_ms * 2UL;
   return (doubled > max_ms) ? max_ms : doubled;
 }
 
-inline void startWifiSta(bool reset_radio) {
+inline void startWifiSta(bool reset_radio, bool rotate_mac = false) {
   if (reset_radio) {
     // Tear down STA cleanly and wait for Core 0 Wi-Fi task to finish before
     // re-associating; immediate WiFi.disconnect()+begin() races and stalls ESP32 STA.
@@ -104,6 +109,31 @@ inline void startWifiSta(bool reset_radio) {
   }
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
+
+  if (rotate_mac) {
+    // Pi-top's wpa_supplicant AP (`wlan_ap0`) holds abruptly-disconnected STA MACs
+    // for 600s and rejects re-auth with reason=2 (AUTH_EXPIRE). Rotating to a fresh
+    // locally-administered unicast MAC bypasses the stale AP table immediately.
+    uint8_t mac[6] = {0};
+    WiFi.macAddress(mac);
+    const uint32_t rnd = esp_random();
+    mac[0] = static_cast<uint8_t>((mac[0] | 0x02U) & 0xFEU);
+    mac[4] = static_cast<uint8_t>((rnd >> 8) & 0xFFU);
+    mac[5] = static_cast<uint8_t>(rnd & 0xFFU);
+    const esp_err_t mac_err = esp_wifi_set_mac(WIFI_IF_STA, mac);
+    if (mac_err == ESP_OK) {
+      Serial.printf(
+          "[WIFI] Rotated STA MAC to %02X:%02X:%02X:%02X:%02X:%02X (bypass stale AP entry)\n",
+          mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    } else {
+      Serial.printf("[WIFI] esp_wifi_set_mac failed (err=%d)\n",
+                    static_cast<int>(mac_err));
+    }
+  }
+
+  g_consecutive_auth_expire  = 0;
+  g_wifi_mac_rotation_needed = false;
+
   // Node 'D' is 12V mains-powered: disable modem sleep so Pi-top's brcmfmac AP
   // never drops inbound CLOSE_DOOR / ABORT / PINGRESP packets for a sleeping STA.
   WiFi.setSleep(false);
@@ -221,8 +251,16 @@ inline void vMqttCommTask(void* pvParameters) {
   WiFi.onEvent(
       [](WiFiEvent_t event, WiFiEventInfo_t info) {
         (void)event;
+        const uint8_t reason = info.wifi_sta_disconnected.reason;
         Serial.printf("[WIFI] STA disconnected event (reason=%u)\n",
-                      static_cast<unsigned int>(info.wifi_sta_disconnected.reason));
+                      static_cast<unsigned int>(reason));
+        if (reason == WIFI_REASON_AUTH_EXPIRE) {
+          const uint8_t count = static_cast<uint8_t>(g_consecutive_auth_expire + 1U);
+          g_consecutive_auth_expire = count;
+          if (count >= door_config::WIFI_AUTH_EXPIRE_ROTATE_THRESHOLD) {
+            g_wifi_mac_rotation_needed = true;
+          }
+        }
       },
       ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 
@@ -257,6 +295,8 @@ inline void vMqttCommTask(void* pvParameters) {
     if (wifi_up != was_wifi_up) {
       door_controllers::setStatusLed(door_controllers::StatusLed::WIFI, wifi_up);
       if (wifi_up) {
+        g_consecutive_auth_expire  = 0;
+        g_wifi_mac_rotation_needed = false;
         Serial.printf("[WIFI] Connected! IP=%s RSSI=%ld dBm\n",
                       WiFi.localIP().toString().c_str(),
                       static_cast<long>(WiFi.RSSI()));
@@ -279,13 +319,19 @@ inline void vMqttCommTask(void* pvParameters) {
         door_rtos::updateMqttState(false, nullptr);
         door_controllers::setStatusLed(door_controllers::StatusLed::IOT, false);
       }
-      if (static_cast<int32_t>(now_ms - next_wifi_try_ms) >= 0) {
+      if (g_wifi_mac_rotation_needed) {
+        Serial.println(
+            "[WIFI] Repeated AUTH_EXPIRE (reason=2) -> resetting STA with fresh MAC...");
+        startWifiSta(true, true);
+        wifi_backoff_ms  = door_config::WIFI_CONNECT_TIMEOUT_MS;
+        next_wifi_try_ms = millis() + wifi_backoff_ms;
+      } else if (static_cast<int32_t>(now_ms - next_wifi_try_ms) >= 0) {
         Serial.printf(
             "[WIFI] Clean radio reset & reconnect to '%s' (status=%d, next=%lu ms)...\n",
             WIFI_SSID, static_cast<int>(WiFi.status()),
             static_cast<unsigned long>(wifi_backoff_ms));
-        startWifiSta(true);
-        next_wifi_try_ms = now_ms + wifi_backoff_ms;
+        startWifiSta(true, false);
+        next_wifi_try_ms = millis() + wifi_backoff_ms;
         wifi_backoff_ms  = nextBackoffMs(wifi_backoff_ms,
                                          door_config::WIFI_RECONNECT_MAX_MS);
       }

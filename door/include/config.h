@@ -167,11 +167,12 @@ constexpr const char* TOPIC_DOOR_STATUS    = "fridge/door/status";
 constexpr uint32_t TIME_RESYNC_INTERVAL_S   = 604800UL;  // 7 days in seconds
 constexpr uint32_t RECONNECT_BACKOFF_MIN_MS = 1000;      // 1s initial MQTTS backoff
 constexpr uint32_t RECONNECT_BACKOFF_MAX_MS = 16000;     // 16s max MQTTS backoff
-constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS  = 10000;     // Uninterrupted 10s Wi-Fi assoc/DHCP window
-constexpr uint32_t WIFI_RECONNECT_MAX_MS    = 20000;     // 20s max Wi-Fi retry interval
-constexpr uint32_t WIFI_RESET_SETTLE_MS     = 250;       // Delay between WiFi.disconnect(true) & begin()
-constexpr uint16_t MQTT_KEEPALIVE_S         = 10;        // Faster dead-link detection
-constexpr uint16_t MQTT_SOCKET_TIMEOUT_S    = 5;         // Prevent 15-30s TLS/socket stalls
+constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS         = 10000;  // Uninterrupted 10s Wi-Fi assoc/DHCP window
+constexpr uint32_t WIFI_RECONNECT_MAX_MS           = 20000;  // 20s max Wi-Fi retry interval
+constexpr uint32_t WIFI_RESET_SETTLE_MS            = 250;    // Delay between WiFi.disconnect(true) & begin()
+constexpr uint8_t WIFI_AUTH_EXPIRE_ROTATE_THRESHOLD = 2;     // Rotate STA MAC after N reason=2 (stale AP entry)
+constexpr uint16_t MQTT_KEEPALIVE_S                = 10;     // Faster dead-link detection
+constexpr uint16_t MQTT_SOCKET_TIMEOUT_S           = 5;      // Prevent 15-30s TLS/socket stalls
 
 // Expected DNS SAN / Common Name inside Mosquitto's server.crt for TLS verification.
 // Matches `DNS:foodwarden-gateway.local` in server.crt even when connecting by IP.

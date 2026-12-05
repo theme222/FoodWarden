@@ -543,6 +543,7 @@ class PDRCorrelator:
         self._win_corrupt: int = 0
         self._win_replay: int = 0
         self._win_rssis: list[int] = []
+        self.last_status: str | None = None
         self.trials: list[dict[str, Any]] = []
 
     def _close_window(self) -> dict[str, Any]:
@@ -572,6 +573,7 @@ class PDRCorrelator:
         return trial
 
     def feed(self, rec: TimingRecord) -> dict[str, Any] | None:
+        self.last_status = None
         if not rec.node.startswith("C"):
             return None
 
@@ -584,6 +586,10 @@ class PDRCorrelator:
                 self._win_corrupt += 1
             elif kind == "replay":
                 self._win_replay += 1
+            self.last_status = (
+                f"[PDR] window {len(self.trials) + 1}: BLE_RX_ERR kind={kind or 'unknown'} "
+                f"(corrupt={self._win_corrupt}, replay={self._win_replay})"
+            )
             return None
 
         if rec.evt != "BLE_RX":
@@ -602,7 +608,10 @@ class PDRCorrelator:
         salt_changed = salt is not None and self._salt is not None and salt != self._salt
 
         # Reset partial window on cold boot / new session so reboot doesn't skew PDR
+        reset_note = ""
         if self._win_start is None or is_new_session or salt_changed or counter < self._win_start:
+            if self._win_start is not None and self._win_rx > 0:
+                reset_note = f" [reset partial window: new session salt={salt or '-'}]"
             self._salt = salt
             self._win_start = counter
             self._win_rx = 0
@@ -621,6 +630,13 @@ class PDRCorrelator:
 
         if counter == self._win_start + self.window_size - 1:
             last_closed = self._close_window()
+        else:
+            slot = (counter - self._win_start) + 1
+            rssi_txt = f"{rssi} dBm" if rssi is not None else "n/a"
+            self.last_status = (
+                f"[PDR] window {len(self.trials) + 1}: {slot}/{self.window_size} "
+                f"(rx={self._win_rx}, counter={counter}, rssi={rssi_txt}){reset_note}"
+            )
 
         return last_closed
 
@@ -844,12 +860,15 @@ def main(argv: list[str] | None = None) -> int:
                 continue
 
             if args.verbose:
-                print(f"  <- {rec.node} {rec.evt} t_us={rec.t_us} {rec.fields}")
+                print(f"  <- {rec.node} {rec.evt} t_us={rec.t_us} {rec.fields}", flush=True)
 
             prev_n = len(correlator.trials)
             correlator.feed(rec)
             for trial in correlator.trials[prev_n:]:
-                print(f"[TRIAL {trial['trial']}] {trial}")
+                print(f"[TRIAL {trial['trial']}] {trial}", flush=True)
+            status_msg = getattr(correlator, "last_status", None)
+            if status_msg:
+                print(status_msg, flush=True)
             if args.trials > 0 and len(correlator.trials) >= args.trials:
                 break
     except KeyboardInterrupt:
