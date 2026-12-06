@@ -167,6 +167,34 @@ describe("FridgeRoom Durable Object WebSocket", () => {
       { headers: { Upgrade: "websocket", Cookie: ownerCookie } },
     );
     expect(badId.status).toBe(404);
+
+    // Untrusted Origin on WebSocket upgrade -> 403.
+    const badOrigin = await exports.default.fetch(
+      `http://localhost/api/fridges/${fridgeId}/ws`,
+      {
+        headers: {
+          Upgrade: "websocket",
+          Cookie: ownerCookie,
+          Origin: "https://evil.example",
+        },
+      },
+    );
+    expect(badOrigin.status).toBe(403);
+
+    // Trusted Origin on WebSocket upgrade -> 101.
+    const trustedWs = await exports.default.fetch(
+      `http://localhost/api/fridges/${fridgeId}/ws`,
+      {
+        headers: {
+          Upgrade: "websocket",
+          Cookie: ownerCookie,
+          Origin: "http://localhost",
+        },
+      },
+    );
+    expect(trustedWs.status).toBe(101);
+    trustedWs.webSocket?.accept();
+    trustedWs.webSocket?.close(1000, "Done");
   });
 
   it("streams real-time events, auto-responds to ping, and survives DO hibernation", async () => {

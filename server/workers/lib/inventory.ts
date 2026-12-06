@@ -334,15 +334,15 @@ export async function addManualFood(
       },
     );
     return outcome.created ? "created" : "duplicate";
-  } catch {
+  } catch (error) {
     const raced = await db
       .prepare(
         "SELECT fridge_id, request_hash AS manual_request_hash FROM inventory_operations WHERE kind='manual' AND operation_id = ?",
       )
       .bind(food.itemId)
       .first<{ fridge_id: string; manual_request_hash: string | null }>();
+    if (!raced) throw error;
     if (
-      raced &&
       raced.fridge_id === fridgeId &&
       raced.manual_request_hash === fingerprint
     ) {

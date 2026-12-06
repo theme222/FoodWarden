@@ -82,13 +82,13 @@ export function useFridgeRoom(
   const { mutate: mutateStatus } = status;
   const { mutate: mutateDoors } = doors;
 
-  const revalidatingRef = useRef(false);
+  const revalidatingCountRef = useRef(0);
   const pendingRevalidateRef = useRef(false);
   const authExpiredRef = useRef(false);
   const haltSocketRef = useRef<(() => void) | null>(null);
 
   const reloadAll = useCallback(async () => {
-    revalidatingRef.current = true;
+    revalidatingCountRef.current += 1;
     try {
       await Promise.allSettled([
         mutateInventory(),
@@ -97,8 +97,8 @@ export function useFridgeRoom(
         mutateDoors(),
       ]);
     } finally {
-      revalidatingRef.current = false;
-      if (pendingRevalidateRef.current) {
+      revalidatingCountRef.current -= 1;
+      if (revalidatingCountRef.current === 0 && pendingRevalidateRef.current) {
         pendingRevalidateRef.current = false;
         void Promise.allSettled([
           mutateInventory(),
@@ -137,7 +137,7 @@ export function useFridgeRoom(
             void mutateHistory().catch(() => {});
             break;
           }
-          if (revalidatingRef.current) {
+          if (revalidatingCountRef.current > 0) {
             pendingRevalidateRef.current = true;
           }
           void mutateHistory(
@@ -164,7 +164,7 @@ export function useFridgeRoom(
             void mutateDoors().catch(() => {});
             break;
           }
-          if (revalidatingRef.current) {
+          if (revalidatingCountRef.current > 0) {
             pendingRevalidateRef.current = true;
           }
           void mutateDoors(
@@ -253,18 +253,20 @@ export function useFridgeRoom(
       );
       socket = ws;
       ws.addEventListener("open", () => {
-        if (disposed || revoked || authExpiredRef.current) {
+        if (disposed || revoked || authExpiredRef.current || ws !== socket) {
           ws.close(1000, "Disposed");
           return;
         }
         attempt = 0;
         setConnectionState("live");
         if (reconnect) revalidate();
+        window.clearInterval(pingTimer);
         pingTimer = window.setInterval(() => {
           sendPingWithDeadline(ws);
         }, 25_000);
       });
       ws.addEventListener("message", (event) => {
+        if (ws !== socket) return;
         window.clearTimeout(pongTimer);
         pongTimer = undefined;
         if (
@@ -284,6 +286,7 @@ export function useFridgeRoom(
         applyEvent(parsed);
       });
       ws.addEventListener("close", (event) => {
+        if (ws !== socket) return;
         window.clearInterval(pingTimer);
         window.clearTimeout(pongTimer);
         pingTimer = undefined;

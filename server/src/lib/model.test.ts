@@ -444,6 +444,36 @@ test("buildFavoriteShelves obeys active filter, category, and sort", () => {
   expect(expiredDairy[0]!.entries[0]!.food?.id).toBe("1");
 });
 
+test("foodGroups and buildFavoriteShelves keep identical names in distinct categories separate", () => {
+  const nowS = Math.floor(Date.parse("2026-12-06T00:00:00Z") / 1000);
+  const dairyMilk = readFood("milk-dairy", {
+    name_en: "Milk",
+    name_th: "นม",
+    category: "Dairy",
+    estimated_expiry_date: "2026-12-10",
+  });
+  const beverageMilk = readFood("milk-beverage", {
+    name_en: "Milk",
+    name_th: "นม",
+    category: "Beverage",
+    estimated_expiry_date: "2026-12-10",
+  });
+  expect(
+    foodGroups([dairyMilk, beverageMilk]).map((group) =>
+      group.map((item) => item.id),
+    ),
+  ).toEqual([["milk-dairy"], ["milk-beverage"]]);
+
+  const shelves = buildFavoriteShelves(
+    [dairyMilk, beverageMilk],
+    { items: [], categories: ["Beverage"] },
+    nowS,
+  );
+  expect(shelves).toHaveLength(1);
+  expect(shelves[0]!.category).toBe("Beverage");
+  expect(shelves[0]!.entries[0]!.food?.id).toBe("milk-beverage");
+});
+
 test("safeFriendUrl permits only http, https, and line protocols", () => {
   expect(safeFriendUrl("https://line.me/R/ti/p/@fw")).toBe(
     "https://line.me/R/ti/p/@fw",

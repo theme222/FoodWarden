@@ -88,7 +88,10 @@ export async function requireGatewayFridge(
 export function enforceTrustedOrigin<E extends { Bindings: AppBindings }>(
   c: Context<E>,
 ): Response | null {
-  if (c.req.method === "GET" || c.req.method === "HEAD") return null;
+  const isUpgrade = c.req.header("Upgrade")?.toLowerCase() === "websocket";
+  if ((c.req.method === "GET" || c.req.method === "HEAD") && !isUpgrade) {
+    return null;
+  }
   const origin = c.req.header("Origin");
   if (!origin) return null;
   const allowed = new Set([new URL(c.env.BETTER_AUTH_URL || c.req.url).origin]);

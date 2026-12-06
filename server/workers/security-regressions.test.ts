@@ -16,7 +16,11 @@ import {
   GLOBAL_DAILY_AI_LIMIT,
   FRIDGE_MINUTE_AI_LIMIT,
 } from "./lib/ai-quota";
-import { updateInventoryItem, deleteInventoryItem } from "./lib/inventory";
+import {
+  addManualFood,
+  updateInventoryItem,
+  deleteInventoryItem,
+} from "./lib/inventory";
 import { sanitizeLogFields } from "./lib/logger";
 import { OperationConflictError } from "./lib/operations";
 import { ingestStatus } from "./lib/status";
@@ -896,5 +900,36 @@ describe("Deepsec regressions", () => {
         action: "fridge_settings_updated",
       }),
     ).rejects.toThrow("D1_ERROR: disk full");
+  });
+
+  it("rethrows transient D1 failures from addManualFood instead of returning conflict", async () => {
+    const emptyStmt = {
+      bind: () => emptyStmt,
+      first: async () => null,
+      all: async () => ({ results: [] }),
+      run: async () => ({ meta: { changes: 0 } }),
+    };
+    const failingDb = {
+      prepare: () => emptyStmt,
+      batch: async () => {
+        throw new Error("D1_ERROR: transient failure");
+      },
+    } as unknown as D1Database;
+
+    await expect(
+      addManualFood(
+        failingDb,
+        {} as R2Bucket,
+        "fridge-1",
+        {
+          itemId: crypto.randomUUID(),
+          name: "Milk",
+          expiry: "2026-12-10",
+          category: "Dairy",
+          photo: null,
+        },
+        now(),
+      ),
+    ).rejects.toThrow("D1_ERROR: transient failure");
   });
 });

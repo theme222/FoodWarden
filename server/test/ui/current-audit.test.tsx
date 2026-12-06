@@ -84,6 +84,48 @@ test("regression: delayed older WebSocket status cannot replace newer displayed 
     expect(view.result.current.heartbeat?.gatewaySeenS).toBe(2000),
   );
 });
+
+test("regression: stale WebSocket close cannot downgrade an active replacement socket", async () => {
+  Socket.sockets = [];
+  globalThis.WebSocket = Socket as unknown as typeof WebSocket;
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const url = String(input);
+      let value: unknown = { events: [] };
+      if (url.endsWith("/inventory")) value = { items: [] };
+      if (url.includes("/telemetry")) value = { samples: [] };
+      if (url.endsWith("/status")) value = { status: null };
+      return new Response(JSON.stringify(value), {
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const view = renderHook(() => useFridgeRoom("stale-ws-fridge", null), {
+    wrapper,
+  });
+  await waitFor(() => expect(view.result.current.history).toEqual([]));
+  const firstSocket = Socket.sockets[0]!;
+  act(() => firstSocket.open());
+  expect(view.result.current.connectionState).toBe("live");
+
+  // Simulate closing firstSocket cleanly before online event triggers a replacement,
+  // then simulate an unexpected delayed close on the stale firstSocket after secondSocket is live.
+  act(() => firstSocket.close(1006));
+  expect(view.result.current.connectionState).toBe("reconnecting");
+
+  act(() => {
+    window.dispatchEvent(new Event("online"));
+  });
+  const secondSocket = Socket.sockets[1]!;
+  expect(secondSocket).toBeDefined();
+  act(() => secondSocket.open());
+  expect(view.result.current.connectionState).toBe("live");
+
+  act(() => firstSocket.close(4003));
+  expect(view.result.current.connectionState).toBe("live");
+});
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, useParams } from "react-router-dom";
