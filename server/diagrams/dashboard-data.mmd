@@ -2,25 +2,19 @@ flowchart TB
     accTitle: React web UI state and live data lifecycle
     accDescr: SessionCache isolates SWR snapshots by user.id, useFridgeRoom reconciles WebSocket pushes with in-flight guards, and Tailwind v4 + Base UI components render bilingual views.
 
-    auth["Google OAuth or dev-only login"] --> gate["Authenticated route gate"]
-    gate --> cache["SessionCache keyed by user.id<br/>Fresh in-memory SWR provider<br/>Cleared on sign-out or account switch"]
-    cache --> hub["FridgeHubPage & fridge switcher"]
-    hub --> workspace["Per-fridge workspace (React + Base UI)"]
+    gate["Google OAuth / dev login -> Authenticated route gate<br/>SessionCache keyed by user.id (cleared on logout/switch)"] --> hub["FridgeHubPage & workspace"]
+    hub --> snapshots["SWR REST snapshots<br/>Inventory, rollups, uptime & events"]
+    hub --> socket["useFridgeRoom WSS<br/>revalidatingCountRef & stale guards"]
 
-    workspace --> snapshots["SWR REST snapshots<br/>Inventory, rollups, 24h/72h uptime & events"]
-    workspace --> socket["useFridgeRoom same-origin WSS<br/>revalidatingCountRef & stale-socket guards"]
+    socket --> events{"Live WSS event"}
+    events -->|"telemetry / door / status"| merge["Merge into SWR cache<br/>Backfill if missing"]
+    events -->|"inventory_changed"| refetch["Revalidate inventory<br/>& user favorites"]
+    events -->|"revoked / deleted"| close["Close WSS cleanly<br/>Evict private state"]
+    socket -->|"Reconnect backoff"| refresh["Refresh snapshots"]
+    snapshots -->|"401 / 403 / 404"| close
 
-    socket --> events{"Live room event"}
-    events -->|"telemetry, door_events, status"| merge["Merge validated payload into SWR cache<br/>Backfill if initial snapshot missing"]
-    events -->|"inventory_changed"| refetch["Revalidate inventory & user favorites"]
-    events -->|"member_revoked / fridge_deleted"| close["Close WebSocket cleanly<br/>Evict private workspace state"]
-    socket -->|"Reconnect with backoff"| refresh["Revalidate room snapshots"]
-    snapshots -->|"401, 403 or 404"| close
-
-    snapshots --> pages["Inventory (FEFO + Restore Undo)<br/>24h/72h Uptime Timeline & Activity"]
-    merge --> pages
+    merge --> pages["Inventory (FEFO + Restore Undo)<br/>24h/72h Uptime & Activity (th/en, >= 44px)"]
     refetch --> pages
     refresh --> pages
-
-    workspace --> lazy["Lazy-loaded routes & panels<br/>ChartPlotPanel (Recharts), Settings,<br/>MyAccount & owner GatewaySimulator"]
-    pages --> language["Bilingual th/en (Asia/Bangkok calendar)<br/>Mobile-ready >= 44px touch targets"]
+    snapshots --> pages
+    hub --> lazy["Lazy routes & panels<br/>ChartPlotPanel (Recharts), Settings, MyAccount, Sim"]

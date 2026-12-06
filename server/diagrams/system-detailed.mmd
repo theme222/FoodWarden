@@ -1,38 +1,26 @@
 flowchart TB
     accTitle: FoodWarden detailed end-to-end system architecture
-    accDescr: Full implemented architecture spanning embedded edge nodes (F0, C0, D0) and the Cloudflare Workers cloud platform (S) with Gemini 3.5 Flash Lite (G) and LINE Messaging API (L). Local door safety operates without cloud connectivity.
+    accDescr: Full implemented architecture spanning embedded edge nodes (F0, C0, D0) and Cloudflare backend (S) with Gemini 3.5 Flash Lite (G) and LINE (L) arranged across 5 balanced tiers.
 
-    subgraph embedded["Embedded edge nodes (F0, C0, D0)"]
-        sensors["F0 · KidBright32 / ESP32<br/>SHT31 Temp+RH (0x44), SGP40 VOC (0x59)<br/>LDR (GPIO 36), 2x18650 + DW01A BMS, IP65"]
-        sensor_tasks["FreeRTOS 3 tasks · Deep sleep (5 s wake)<br/>AES-128-GCM + BLE RTC sync (FFF1/FFF2)<br/>Wemos V3 keep-alive (800 ms / 20 s)"]
-        camera["C0 · Pi-top [4] / RPi 4 (Python 3.11)<br/>Logitech C270 USB, SEN0018 PIR (GPIO 22)<br/>YOLO26n food crops & human detection"]
-        lcd["5-inch HDMI LCD (800x480 PyQt6)<br/>Thai/English prompts, Up/Down/O/X<br/>FEFO checkout & multi-pack review"]
-        queue[("SQLite OfflineQueue<br/>Store-and-forward + backoff")]
-        broker["Local Mosquitto broker<br/>MQTT over TLS 1.2+ (port 8883)"]
-        door["D0 · KidBright32 FreeRTOS (3 tasks)<br/>TB6612FNG + JGY-370 12 V worm-gear<br/>INA219 (0x40), IR (IO34), Limit ISR (IO35), S1/S2"]
-        sensors --> sensor_tasks
-        sensor_tasks <-->|"BLE GATT · AES-128-GCM + 8B RTC"| camera
-        camera <--> lcd
-        camera <--> queue
-        camera <--> broker
-        broker <-->|"MQTTS QoS 1 commands & safety events"| door
-    end
+    sensors["F0 · KidBright32 (ESP32 FreeRTOS 3 tasks)<br/>SHT31 (0x44), SGP40 (0x59), LDR (IO36), 2x18650 BMS<br/>5s deep sleep (3.00 mA), keep-alive 800ms/20s"]
+    door["D0 · KidBright32 (ESP32 FreeRTOS 3 tasks)<br/>TB6612FNG + JGY-370 12V motor, INA219 (0x40 @ 100Hz)<br/>TCRT5000 (IO34), Limit ISR (IO35), S1/S2 ISRs"]
+    camera["C0 · Pi-top [4] / RPi 4 Gateway (Python 3.11)<br/>Logitech C270, PIR (GPIO 22), YOLO26n crop & person<br/>5-inch PyQt6 LCD (th/en), Mosquitto MQTTS, SQLite Queue"]
 
-    subgraph implemented["Cloudflare backend & web dashboard (S)"]
-        worker["S · Hono Worker<br/>Origin CSRF/CSWSH, Bearer SHA-256<br/>Better Auth OIDC, RBAC & Maintenance gate"]
-        db[("Cloudflare D1 (SQLite)<br/>Migrations 0001-0011: inventory, packs,<br/>rollups, uptime, alert_jobs, audit_log")]
-        photos[("Private Cloudflare R2<br/>Immutable JPEG crops & GC claims")]
-        room["FridgeRoom Durable Object<br/>SQLite + WebSocket Hibernation"]
-        spa["React Web UI (Tailwind v4 + Base UI)<br/>SWR per-user cache, lazy ChartPlotPanel,<br/>24h/72h Uptime & Restore Undo (th/en)"]
-        cron["Cron Triggers<br/>*/5 * * * *: alert_jobs, outboxes & digests<br/>0 23 * * *: 06:00 BKK digest, R2 GC, pruning"]
-        worker <--> db
-        worker <--> photos
-        worker --> room
-        spa <-->|"Same-origin REST + private photos"| worker
-        room -->|"WSS live updates"| spa
-        cron --> worker
-    end
+    worker["S · Cloudflare Workers (Hono API)<br/>Origin CSRF/CSWSH, Bearer SHA-256,<br/>Better Auth OIDC, RBAC, Cron (*/5, 0 23 UTC)"]
+    room["FridgeRoom Durable Object<br/>SQLite + WebSocket Hibernation"]
+    db[("Cloudflare D1 (SQLite)<br/>Migrations 0001-0011: inventory, packs,<br/>rollups, uptime, alert_jobs, audit_log")]
+    photos[("Private Cloudflare R2<br/>Immutable JPEGs + GC claims")]
+    spa["React Web UI (Tailwind v4 + Base UI)<br/>SessionCache, SWR, lazy ChartPlotPanel,<br/>24h/72h Uptime & Restore Undo (th/en)"]
+    gemini["G · Gemini 3.5 Flash Lite<br/>Bilingual vision + FEFO match"]
+    line["L · LINE Messaging API<br/>HMAC webhook & 06:00 BKK digests"]
 
-    queue -->|"HTTPS Bearer + UUID v4 idempotency"| worker
-    worker <-->|"Bilingual vision + FEFO matching"| gemini["G · Gemini 3.5 Flash Lite"]
-    worker <-->|"HMAC-SHA256 webhook & leased push"| line["L · LINE Messaging API"]
+    sensors <-->|"BLE GATT FFF0 · AES-128-GCM + 8B RTC"| camera
+    camera <-->|"MQTTS TLS 8883 QoS 1 (local offline safe)"| door
+    camera -->|"HTTPS Bearer + SQLite backoff"| worker
+    worker <--> db
+    worker <--> photos
+    worker --> room
+    worker <-->|"Structured JSON"| gemini
+    worker <-->|"Webhook & leased push"| line
+    room -->|"WSS live push"| spa
+    spa <-->|"Same-origin REST & private photos"| worker

@@ -1,37 +1,39 @@
 classDiagram
     accTitle: Gateway Node C0 Python Module Class Architecture
-    accDescr: Code-level class diagram of camera/src/foodwarden_camera/ showing GatewayOrchestrator coordinating VisionDetector, BLEReceiver, DoorMQTTClient, CloudSyncManager, OfflineQueue, PIRController, and FoodWardenMainWindow.
+    accDescr: Multi-tier class diagram of camera/src/foodwarden_camera/ separating UI/Vision, Local Transport, and Cloud Sync layers cleanly.
 
     class GatewayOrchestrator {
         +handle_checkin_capture()
-        +handle_commit_checkin()
         +handle_checkout_capture()
-        +handle_commit_checkout()
         +_evaluate_safety_step()
-        +_on_pir_motion_change()
+    }
+    class FoodWardenMainWindow {
+        +PyQt6 800x480 HDMI
+        +th/en i18n Up/Down/O/X
+    }
+    class PIRController {
+        +GPIO 22 SEN0018
+        +10m Idle Sleep Timer
     }
     class VisionDetector {
         +load_model() YOLO26n
         +crop_grocery(frame)
         +detect_person(frame)
-        +compress_frame_to_jpeg(frame)
     }
     class WebcamCapture {
-        +read_frame()
-        +release()
+        +read_frame() /dev/video0
+        +compress_jpeg()
     }
     class BLEReceiver {
         +sync_time(client)
         +connect_and_listen()
         +handle_raw_telemetry(raw)
-        +run_loop()
     }
     class AntiReplayValidator {
         +validate_counter(salt, counter)
     }
     class PDRTracker {
         +record_received()
-        +record_corrupted()
         +packet_delivery_rate()
     }
     class DoorMQTTClient {
@@ -42,39 +44,27 @@ classDiagram
     class CloudSyncManager {
         +send_or_enqueue_telemetry_batch()
         +send_or_enqueue_door_event()
-        +send_status_heartbeat()
         +flush_offline_queue()
     }
     class OfflineQueue {
         +enqueue_telemetry_batch()
-        +enqueue_door_event()
         +enqueue_checkin()
-        +save_checkin_draft()
     }
     class CloudClient {
-        +checkin_draft()
-        +checkin_commit()
-        +checkout_draft()
-        +checkout_commit()
+        +checkin_draft() / commit()
+        +checkout_draft() / commit()
         +sync_telemetry()
     }
-    class PIRController {
-        +GPIO 22 SEN0018
-        +10 min Idle Callback
-    }
-    class FoodWardenMainWindow {
-        +PyQt6 800x480 HDMI
-        +th/en i18n Up/Down/O/X
-    }
 
-    GatewayOrchestrator --> VisionDetector : uses YOLO26n
-    GatewayOrchestrator --> WebcamCapture : captures /dev/video0
-    GatewayOrchestrator --> BLEReceiver : receives F0 GATT
-    BLEReceiver --> AntiReplayValidator : checks salt+counter
-    BLEReceiver --> PDRTracker : tracks BLE PDR
-    GatewayOrchestrator --> DoorMQTTClient : MQTTS 8883 to D0
-    GatewayOrchestrator --> CloudSyncManager : syncs or buffers
+    GatewayOrchestrator --> FoodWardenMainWindow : UI
+    FoodWardenMainWindow --> PIRController : sleep wake
+    FoodWardenMainWindow --> VisionDetector : preview / capture
+    VisionDetector --> WebcamCapture : /dev/video0
+    GatewayOrchestrator --> BLEReceiver : GATT FFF0
+    BLEReceiver --> AntiReplayValidator : salt+cnt
+    BLEReceiver --> PDRTracker : PDR stats
+    BLEReceiver --> DoorMQTTClient : door ajar
+    DoorMQTTClient --> VisionDetector : person check
+    GatewayOrchestrator --> CloudSyncManager : sync / retry
     CloudSyncManager --> CloudClient : HTTPS Bearer
-    CloudSyncManager --> OfflineQueue : SQLite fallback
-    GatewayOrchestrator --> PIRController : wake / 10m sleep
-    GatewayOrchestrator --> FoodWardenMainWindow : drives PyQt6 LCD
+    CloudSyncManager --> OfflineQueue : SQLite cache

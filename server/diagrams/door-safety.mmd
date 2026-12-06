@@ -1,27 +1,20 @@
 flowchart TB
     accTitle: Door closer local safety state machine and fail-safes
-    accDescr: Node D0 state transitions and 4 independent hardware/software safety mechanisms operating locally with Gateway C0 over MQTTS without cloud dependency.
+    accDescr: Node D0 state transitions and 4 distinct hardware/software safety branches operating locally with Gateway C0 over MQTTS without cloud dependency.
 
-    boot["Boot with TB6612FNG brake / off"] --> home["HOMING_ON_BOOT · bounded retract<br/>Limit switch ISR (IO35) stops CCW drive"]
-    home -->|"Home confirmed (IO35 HIGH)"| idle["IDLE at home<br/>MQTTS connected or reconnecting"]
-    home -->|"Timeout or retraction stall"| fault["FAULT lockout (motor off)<br/>Publish fault event & require reset"]
+    boot["Boot / HOMING_ON_BOOT (IO35 Limit ISR)"] --> idle["IDLE at Home · MQTTS Connected"]
+    idle --> command["Trigger: C0 open > 60s (no person) / S2 ISR<br/>MQTTS CLOSE_DOOR + Warning Buzzer (IO13)"]
+    command --> closing["CLOSING · CW PWM (IO23)<br/>Monitor IR (IO34), INA219 (100Hz), 30s Timer"]
 
-    idle --> trigger["C0 triggers door open > 60 s<br/>YOLO26n confirms no person in frame"]
-    trigger -->|"Or S2 IO14 debug ISR"| command["MQTTS QoS 1 · CLOSE_DOOR<br/>Validate target node & dedup cmd_id"]
-    command --> warning["Buzzer warning (IO13)<br/>Start 30 s CBD motion deadline"]
-    warning --> closing["CLOSING · CW drive (PWMA IO23)<br/>Monitor IR (IO34) & INA219 (0x40 @ 100 Hz)"]
+    closing -->|"IR IO34 closed"| b_ir["IR Gasket Delay (75ms)<br/>Door Confirmed Shut"]
+    closing -->|"INA219 >= 750 mA"| b_stall["Stall / Obstruction Cutoff<br/>150ms blanking -> 11.4ms brake"]
+    closing -->|"30s deadline"| b_time["Hard Motion Timeout<br/>CBD Default 30 s Limit"]
+    closing -->|"MQTT / S1 IO16"| b_abort["Instantaneous Abort<br/>YOLO26n Person / S1 ISR"]
 
-    closing -->|"TCRT5000 IR (IO34) confirms closed"| retract["Active short-brake -> RETRACTING (CCW)<br/>Bounded return to home position"]
-    closing -->|"INA219 stall (>= 750 mA / 1200 mA spec)<br/>after 150 ms inrush blanking"| abort["Immediate short-brake & OBSTRUCTION_ERROR<br/>Safe bounded retraction"]
-    closing -->|"30 s hard motion timeout"| abort
-    closing -->|"MQTTS ABORT (YOLO26n person) or S1 IO16 ISR"| abort
-    abort --> retract
+    b_ir --> retract["RETRACTING (CCW) -> IO35 Home Limit ISR"]
+    b_stall --> retract
+    b_time --> retract
+    b_abort --> retract
 
-    retract -->|"Home limit ISR (IO35)"| result["Motor off · return IDLE<br/>Publish result & ack_cmd_id over MQTTS"]
-    retract -->|"Retract jam or 30 s timeout"| fault
-
-    result --> report["C0 persists door event to SQLite OfflineQueue<br/>Syncs POST /api/door-events -> S & LINE alert"]
-    fault --> report
-
-    Note["4 Independent Fail-Safes:<br/>1. Home Limit ISR (IO35)  2. INA219 Stall Cutoff<br/>3. 30 s Hard Timeout  4. MQTTS / S1 Abort<br/>Operates 100% locally offline from cloud"]
-    Note --- closing
+    retract -->|"Home confirmed"| result["IDLE + MQTTS ack_cmd_id<br/>C0 SQLite Queue -> S / LINE"]
+    retract -->|"Timeout / retract jam"| fault["FAULT Lockout (Motor Off)<br/>Publish fault -> S / LINE"]

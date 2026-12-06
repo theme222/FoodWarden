@@ -1,33 +1,33 @@
 sequenceDiagram
     accTitle: Fridge sensor BLE telemetry and cloud ingestion
     accDescr: Implemented flow from FUC.md: F0 KidBright32 wakes every 5 s to sample SHT31, SGP40 and LDR, encrypts batches with AES-128-GCM over BLE GATT, and C0 buffers in SQLite before uploading to Cloudflare S.
-    participant F as F0 · Fridge sensor (ESP32)
-    participant C as C0 · Gateway (Bleak)
-    participant Q as SQLite OfflineQueue
-    participant S as S · Cloudflare Worker
+    participant F as F0 · Sensor
+    participant C as C0 · Gateway
+    participant Q as SQLite Queue
+    participant S as S · Worker
 
-    Note over F,C: Direct BLE GATT (Service FFF0) — F0 uses zero Wi-Fi
-    F->>F: Wake from deep sleep (5 s timer or S2 IO14)
-    F->>F: FreeRTOS tasks sample SHT31 (0x44, auto I2C1/I2C0), SGP40 (0x59) & LDR (IO36)
-    Note over F: SHT31 RH compensates SGP40 VOC, I2C errors encode finite sentinel values
-    F->>F: Run Wemos V3 keep-alive LED pulse every 4 wakes (800 ms / 20 s)
+    Note over F,C: Direct BLE GATT (Service FFF0) - zero Wi-Fi on F0
+    F->>F: Wake 5s timer or S2 IO14
+    F->>F: Sample SHT31 (auto I2C1/I2C0), SGP40 & LDR
+    Note over F: SHT31 RH compensates SGP40, faults emit sentinels
+    F->>F: Keep-alive LED every 4 wakes (800 ms / 20 s)
 
-    alt Every 6 wakes (30 s), door open, door close or S2 pressed
-        C->>F: Connect BLE GATT & negotiate MTU >= 128 B
-        C->>F: Write 8-byte LE Unix timestamp to char FFF2 (RTC sync)
-        F->>F: Pack 1-6 RTC-buffered samples + encrypt AES-128-GCM
-        Note over F,C: 15-byte AAD header (version, node_id, 8B session_salt, 4B counter)
-        F-->>C: Notify char FFF1 (15B AAD + ciphertext + 16B GCM tag)
-        C->>C: Verify GCM tag, check session/counter anti-replay & decode sentinels
-        C->>Q: Persist validated batch locally before deep sleep
+    alt Every 6 wakes (30s), door event or S2 pressed
+        C->>F: BLE connect & negotiate MTU >= 128B
+        C->>F: Write 8B LE Unix time to char FFF2
+        F->>F: Pack 1-6 samples + AES-128-GCM
+        Note over F,C: 15B AAD (ver, node_id, 8B salt, 4B counter)
+        F-->>C: Notify FFF1 (15B AAD + ciphertext + 16B tag)
+        C->>C: Verify GCM tag & anti-replay counter
+        C->>Q: Persist validated batch to SQLite
     end
-    F->>F: Enter deep sleep (~3.00 mA 5V sleep / 46.50 mA sample wake)
+    F->>F: Enter deep sleep (3.00 mA / 46.50 mA read)
 
     alt Internet available
         Q->>S: HTTPS Bearer POST /api/telemetry
-        S->>S: Dedup (fridge_id, node_id, timestamp_s) & update rollups
-        S-->>Q: Return ingested count & trigger sustained alert checks
-        Q->>Q: Delete acknowledged batch from SQLite
+        S->>S: Dedup key & update D1 rollups
+        S-->>Q: Ingested count + alert_jobs check
+        Q->>Q: Delete acknowledged batch
     else Internet unavailable
-        Q->>Q: Retain rows in SQLite & retry with exponential backoff
+        Q->>Q: Retain rows & exponential backoff
     end
