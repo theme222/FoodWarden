@@ -24,9 +24,9 @@ This document specifies the hardware configuration, physical interconnections, p
 | Component | Model / Type | Physical Connection / Port | Internal Pin / Bus Mapping | Role |
 |---|---|---|---|---|
 | **4 Physical Buttons** | Pi-top [4] Built-in Case Buttons (`Up`, `Down`, `O`, `X`) | Integrated on Pi-top [4] top chassis | Interfaced via Pi-top Hub MCU (`I2C1`: `SDA = GPIO 2`, `SCL = GPIO 3`) and Hub GPIO lines:<br>• **Up (`▲`):** Hub GPIO (`pitop.miniscreen.up_button`)<br>• **Down (`▼`):** Hub GPIO (`pitop.miniscreen.down_button`)<br>• **Select (`O`):** Hub GPIO (`pitop.miniscreen.select_button`)<br>• **Cancel (`X`):** Hub GPIO (`pitop.miniscreen.cancel_button`) | One-button check-in/check-out triggers and menu navigation (`Up`/`Down` scroll, `O` confirm, `X` cancel/back). |
-| **External 5-inch LCD Display** | 5-inch HDMI TFT LCD (`800×480`, Non-Touch) | • **Video:** Pi-top [4] **Micro-HDMI (`HDMI0`)** → Display **Standard HDMI**<br>• **Power:** Pi-top [4] **USB-A (`5V`)** → Display **Micro-USB Power Port** | `HDMI0` framebuffer (`/dev/fb0` / X11 display `:0`) | Renders the primary **PyQt6** graphical user interface for check-in/check-out and inventory visualization. Power managed via DPMS/backlight sleep. |
+| **External 5-inch LCD Display** | 5-inch HDMI TFT LCD (`800×480`, Non-Touch) | • **Video:** Pi-top [4] **Micro-HDMI (`HDMI0`)** → Display **Standard HDMI**<br>• **Power:** Pi-top [4] **USB-A (`5V`)** → Display **Micro-USB Power Port** | `HDMI0` framebuffer (`/dev/fb0` / X11 display `:0`) | Renders the primary **PyQt6** graphical user interface for check-in/check-out and inventory visualization. Software sleep uses a pure-black PyQt overlay while OS DPMS / Wayland screen blanking (`swayidle`, `wlopm`, `xset`) is disabled so HDMI never drops to "No Signal". |
 | **USB Webcam** | **Logitech C270 HD Webcam** (`720p` @ `30 fps`) | Pi-top [4] **USB-A 2.0/3.0 Port** | V4L2 device node `/dev/video0` | Captures food items during check-in/check-out and monitors the area in front of the fridge for human presence. |
-| **Digital PIR Motion Sensor** | **HC-SR501 / AM312 Digital PIR** | Pi-top [4] Modular GPIO / Proto Port | Pi-top Hub GPIO 22 (`VCC = 5V`, `GND = GND`, `OUT = GPIO 22`) | Satisfies Rubric M1 (Gateway sensor #2). Detects human presence to wake the 5" LCD and camera, and turns them off after 10 minutes of no motion. |
+| **Digital PIR Motion Sensor** | **DFRobot SEN0018 Digital PIR** | Pi-top [4] Modular GPIO / Proto Port | BCM GPIO 22 (`VCC = 5V`, `GND = GND`, `OUT = GPIO 22` / physical pin 15; configurable via `PIR_GPIO_PIN`) | Satisfies Rubric M1 (Gateway sensor #2). Detects human presence (`HIGH` on motion) to wake the 5" LCD and camera, and turns them off after 10 minutes of no motion. |
 | **Built-in OLED Miniscreen** | Pi-top [4] `128×64` Monochrome OLED | Integrated on Pi-top [4] top chassis | `SPI0` (`MOSI = GPIO 10`, `SCLK = GPIO 11`, `CE0 = GPIO 8`, `DC = GPIO 17`) via `pitop-display` service | Displays system IP, MQTTS broker status, and diagnostic indicators. |
 
 ```text
@@ -37,26 +37,31 @@ This document specifies the hardware configuration, physical interconnections, p
 |  |    Pi-top Internal Hub    |                 |      Raspberry Pi 4         |  |
 |  |  (I2C1: GPIO 2/3, SPI0)   |--[pitop SDK]--> | (Bookworm 64-bit / Py 3.11) |  |
 |  +---------------------------+                 +-----------------------------+  |
-|                ^                                      ^              |          |
-|                | [Internal Bus]                       |              |          |
-|  +---------------------------+                        |              |          |
-|  | 4 Physical Buttons        |                        |              |          |
-|  | (Up, Down, O, X)          |                        |              |          |
-|  +---------------------------+                        |              |          |
-|                                                       |              |          |
-|  +---------------------------+                        |              |          |
-|  | Bluetooth 5.0 (hci0)      |                        |              |          |
-|  | Wi-Fi Interface (wlan0)   |                        |              |          |
-|  +---------------------------+                        |              |          |
-+-------------------------------------------------------|--------------|----------+
-                                                        |              |
-      +--------------------------------+                |              |
-      | Logitech 720p USB Webcam       |--[USB-A /dev/video0]--+       |
-      +--------------------------------+                               |
-                                                                       |
-      +--------------------------------+                               |
-      | 5-inch LCD Display (800x480)   | <---[Micro-HDMI to HDMI]------+
-      | (UI Display Frame, Non-Touch)  | <---[USB-A to Micro-USB 5V]---+
+|                ^                                    ^         ^        |        |
+|                | [Internal Bus]                     |         |        |        |
+|  +---------------------------+                      |         |        |        |
+|  | 4 Physical Buttons        |                      |         |        |        |
+|  | (Up, Down, O, X)          |                      |         |        |        |
+|  +---------------------------+                      |         |        |        |
+|                                                     |         |        |        |
+|  +---------------------------+                      |         |        |        |
+|  | Bluetooth 5.0 (hci0)      |                      |         |        |        |
+|  | Wi-Fi Interface (wlan0)   |                      |         |        |        |
+|  +---------------------------+                      |         |        |        |
++-----------------------------------------------------|---------|--------|--------+
+                                                      |         |        |
+      +--------------------------------+              |         |        |
+      | DFRobot SEN0018 PIR Sensor     |--[GPIO 22]---+         |        |
+      | (VCC=5V, GND=GND, OUT=GPIO 22) |                        |        |
+      +--------------------------------+                        |        |
+                                                                |        |
+      +--------------------------------+                        |        |
+      | Logitech 720p USB Webcam       |--[USB-A /dev/video0]---+        |
+      +--------------------------------+                                 |
+                                                                         |
+      +--------------------------------+                                 |
+      | 5-inch LCD Display (800x480)   | <---[Micro-HDMI to HDMI]--------+
+      | (UI Display Frame, Non-Touch)  | <---[USB-A to Micro-USB 5V]-----+
       +--------------------------------+
 ```
 
@@ -73,14 +78,14 @@ This document specifies the hardware configuration, physical interconnections, p
 | **Operating System** | **Raspberry Pi OS (64-bit) Bookworm** | Debian 12 (Kernel 6.6 LTS, `aarch64`) | Base OS for Pi-top [4] hardware drivers and modern Python 3.11 runtime. |
 | **Language & Runtime** | **Python** | **`3.11.x` (`==3.11.*`)** | Strictly pinned in [`.python-version`](.python-version) and [`pyproject.toml`](pyproject.toml). |
 | **Project Manager** | **`uv`** | `>=0.12` | Fast dependency resolution, virtual environment management, and script execution. |
-| **Object Detection AI** | **YOLO11 Nano (`yolo11n.pt`)** via **`ultralytics`** & **`opencv-python`** | `ultralytics >=8.3`, `opencv-python >=4.10` | Runs real-time local bounding-box object detection on CPU to crop grocery items (falling back to the full webcam frame if no bounding box is detected), compresses frames into JPEG (`image/jpeg`), and detects `person` class during door safety checks. |
+| **Object Detection AI** | **YOLO26 Nano (`yolo26n.pt`)** via **`ultralytics`** & **`opencv-python`** | `ultralytics >=8.3`, `opencv-python >=4.10` | Runs real-time local bounding-box object detection on CPU to crop grocery items (falling back to the full webcam frame if no bounding box is detected), compresses frames into JPEG (`image/jpeg`), and detects `person` class during door safety checks. |
 | **Graphical UI** | **PyQt6 (`PyQt6`)** | `PyQt6 >=6.7` | Renders the user-facing full-screen 5-inch LCD interface controlled via hardware button events (`Up`, `Down`, `O`, `X`) with bilingual display support. |
 | **Bilingual Fonts** | **Thai OpenType/TrueType Fonts** | `fonts-thai-tlwg` / `fonts-noto-core` | Ensures proper rendering of Thai tone marks and consonants alongside English typography on the framebuffer. |
 | **Hardware Buttons SDK** | **`pitop` (`pitop.miniscreen`)** | `pitop` (via PyPI / `uv`) | Registers interrupt-driven callbacks for the `Up`, `Down`, `O` (Select), and `X` (Cancel) buttons. |
 | **MQTT Broker (Server)** | **Eclipse Mosquitto (`mosquitto`)** | `mosquitto >=2.0` (Systemd Daemon) | Local TLS-encrypted MQTT broker (`MQTTS`, port `8883`). Client (Node `'D'`) validates the broker certificate using `MQTT_TLS_CA_CERT`, while the broker authenticates Node `'D'` via username/password credentials (`MQTT_USERNAME`, `MQTT_PASSWORD`). (Node `'F'` communicates via BLE GATT, not MQTT). |
 | **MQTT Client** | **`paho-mqtt`** | `paho-mqtt >=2.1.0` | Connects local Python gateway services to the Mosquitto broker to publish `CLOSE_DOOR` / `ABORT` and receive door events ([`CBD.md`](../interface/CBD.md)). |
 | **Bluetooth GATT Client** | **`bleak`** + **`cryptography`** | `bleak >=0.22`, `cryptography >=43.0` | Scans for Node `'F'`, connects to Service `0000FFF0...`, writes current Unix timestamp to `0000FFF2...`, reads telemetry on `0000FFF1...`, and decrypts `AES-128-GCM` payloads with AAD verification using `AESGCM` ([`FUC.md`](../interface/FUC.md)). |
-| **Cloud Client & Cache** | **`httpx`** + **`sqlite3`** | `httpx >=0.27` | Communicates with Firebase Cloud Functions ([`CBS.md`](../interface/CBS.md)) and buffers telemetry locally in SQLite during Internet outages (E4 store-and-forward). |
+| **Cloud Client & Cache** | **`httpx`** + **`sqlite3`** | `httpx >=0.27` | Communicates with Cloudflare Workers ([`CBS.md`](../interface/CBS.md)) — including 60-second `POST /api/status` component connectivity heartbeats (`C0`, `F0`, `D0`) — and buffers telemetry, door events, and check-ins locally in SQLite during Internet outages (E4 store-and-forward). |
 | **Code Quality Tools** | **`ruff`**, **`mypy`**, **`pytest`** | Dev dependency group | Linting, formatting, strict static type checking, and unit testing. |
 
 ---
@@ -127,8 +132,8 @@ To maximize accessibility for all household members, **every on-screen instructi
    * **Check-In Workflow:**
      * Displays AI draft prediction (`name_th`, `name_en`, `category_th`) with the expiration date highlighted in `DD/MM/YYYY` format.
      * **`▲` (Up) / `▼` (Down):** Increments or decrements the highlighted date segment (Day / Month / Year).
-     * **`O` (Select):** Advances to the next date segment, and final press commits check-in via `POST /api/inventory/checkin`.
-     * **`X` (Cancel):** Immediately cancels the operation without committing and returns to Idle.
+     * **`O` (Select):** Advances through date segments (`Day → Month → Year`), and final press commits check-in via `POST /api/inventory/checkin`.
+     * **`X` (Back / Cancel):** Steps backward through date segments (`Year → Month → Day`); pressing **`X`** on `Day` (or while loading) cancels the operation without committing and returns to Idle.
      * *(Inactivity fallback: 5-second countdown timer auto-commits draft values).*
    * **Check-Out Workflow:**
      * Displays FEFO-sorted candidate matches with their `item_id`s.
@@ -136,7 +141,6 @@ To maximize accessibility for all household members, **every on-screen instructi
      * **`O` (Select):** Confirms checkout of the highlighted item and dispatches `POST /api/inventory/checkout`.
      * **`X` (Cancel):** Immediately cancels and returns to Idle.
      * *(Inactivity fallback: 5-second countdown timer auto-selects the top FEFO candidate).*
-   * **Global Invariant:** At **any** point during any workflow, pressing **`X`** immediately aborts and returns to the home screen.
 
 ### C. Local Bilingual Data Model (`CBS.md` Client)
 
@@ -155,6 +159,16 @@ class BilingualFoodItem:
     estimated_expiry_date: str           # ISO 8601 "YYYY-MM-DD"
     storage_recommendation_th: str       # e.g. "เก็บในช่องแช่เย็นหลัก"
     storage_recommendation_en: str       # e.g. "Store in main refrigerator shelf"
-    image_storage_path: str              # Firebase Storage path to uploaded JPEG
+    image_storage_path: str              # Cloudflare R2 storage path to uploaded JPEG
     confidence: float
 ```
+
+---
+
+## 4. Component Connectivity Heartbeat (`CBS.md` §3.7)
+
+Because Node `'D'` communicates exclusively on the local LAN via MQTTS (and Node `'F'` via BLE GATT), Gateway `'C'` acts as the telemetry aggregator for subsystem liveness:
+
+1. **Contact Timestamp Tracking:** `CloudSyncManager.record_node_seen()` records monotonic latest contact timestamps for `"F0"` (BLE packet reception) and `"D0"` (MQTT `fridge/door/time/req`, `fridge/door/status` `ONLINE`, `fridge/door/event`, or `fridge/door/telemetry`), clamped against Gateway wall-clock time (`int(time.time())`) so unsynced boot clocks or forward clock skew cannot trigger server validation errors.
+2. **Offline Handling:** Initial `"F0"` and `"D0"` states default to `None` (`null` in JSON) until first contact after boot; MQTT LWT `"OFFLINE"` messages leave the last recorded `last_seen_s` unchanged rather than advancing it.
+3. **60-Second Dispatch:** `CloudSyncManager` dispatches `POST /api/status` every 60 seconds with `"C0"` always populated at dispatch time alongside `"F0"` and `"D0"`.

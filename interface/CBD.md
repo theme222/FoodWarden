@@ -62,7 +62,7 @@ Node `'D'` maintains an internal RTC for second-accurate timestamping of telemet
 All commands must be published with **QoS 1** and include a unique `cmd_id` to enable delivery confirmation, deduplication, and rubric E4 acknowledgment tracking.
 
 ### A. `CLOSE_DOOR` Command
-Dispatched by Gateway `'C'` when the door has remained open for longer than **60 seconds** and local YOLO11n vision detects no human in the camera frame.
+Dispatched by Gateway `'C'` when the door has remained open for longer than **60 seconds** (configurable) and local YOLO26n vision detects no human in the camera frame.
 
 ```json
 {

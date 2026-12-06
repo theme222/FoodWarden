@@ -1,15 +1,15 @@
 # SBG: Server ('S') ↔ Gemini ('G') Interface Contract
 
-This document defines the multimodal AI interface between the cloud backend (**Server `'S'`**, Firebase Cloud Functions in TypeScript) and the cloud vision intelligence (**Entity `'G'`**, Gemini 3.5 Flash Lite via `@google/genai`).
+This document defines the multimodal AI interface between the cloud backend (**Server `'S'`**, Cloudflare Workers in TypeScript) and the cloud vision intelligence (**Entity `'G'`**, Gemini 3.5 Flash Lite via `@google/genai`).
 
-* **Endpoints:** Server Cloud Functions (**Node `'S'`**) ↔ Gemini 3.5 Flash Lite (**Entity `'G'`**)
+* **Endpoints:** Cloudflare Workers (**Node `'S'`**) ↔ Gemini 3.5 Flash Lite (**Entity `'G'`**)
 * **Directionality:** Bidirectional (`B`)
 * **Transport Protocol:** HTTPS via Google Gen AI SDK (`@google/genai`)
-* **Security:** Transport-layer TLS 1.3 with per-fridge API Key authentication (`geminiApiKey` stored in Firestore `/fridges/{fridgeId}`)
+* **Security:** Transport-layer TLS 1.3 with per-fridge API Key authentication (`geminiApiKey` stored in Cloudflare D1 `fridges` table)
 
 > [!NOTE]
 > **Edge Decoupling Principle:**
-> Gateway `'C'` (Pi-top [4]) never contacts Gemini directly. Instead, Gateway `'C'` uploads cropped grocery images to Server `'S'` ([`CBS.md`](CBS.md)). Server `'S'` enriches prompts with real-time Firestore inventory context before invoking Gemini, guaranteeing centralized credential management, prompt consistency, and multi-tenant isolation.
+> Gateway `'C'` (Pi-top [4]) never contacts Gemini directly. Instead, Gateway `'C'` uploads cropped grocery images to Server `'S'` ([`CBS.md`](CBS.md)). Server `'S'` enriches prompts with real-time Cloudflare D1 inventory context before invoking Gemini, guaranteeing centralized credential management, prompt consistency, and multi-tenant isolation.
 
 ---
 
@@ -18,7 +18,7 @@ This document defines the multimodal AI interface between the cloud backend (**S
 ### A. Grocery Check-In Sequence (`CHECK_IN`)
 
 ```text
-Gateway 'C' (Pi-top [4])      Server 'S' (Firebase Cloud Functions)        Entity 'G' (Gemini 3.5 Flash Lite)
+Gateway 'C' (Pi-top [4])      Server 'S' (Cloudflare Workers)              Entity 'G' (Gemini 3.5 Flash Lite)
       |                                      |                                             |
       | = 1. POST /api/inventory/checkin/draft =>|                                         |
       |    [Compressed JPEG image bytes]     |                                             |
@@ -39,11 +39,11 @@ Gateway 'C' (Pi-top [4])      Server 'S' (Firebase Cloud Functions)        Entit
 ### B. Context-Enriched Grocery Check-Out Sequence (`CHECK_OUT`)
 
 ```text
-Gateway 'C' (Pi-top [4])      Server 'S' (Firebase Cloud Functions)        Entity 'G' (Gemini 3.5 Flash Lite)
+Gateway 'C' (Pi-top [4])      Server 'S' (Cloudflare Workers)              Entity 'G' (Gemini 3.5 Flash Lite)
       |                                      |                                             |
       | = 1. POST /api/inventory/checkout/draft >|                                         |
       |    [Compressed JPEG image bytes]     |                                             |
-      |                                      | [Fetch active inventory from Firestore]     |
+      |                                      | [Fetch active inventory from Cloudflare D1] |
       |                                      | === 2. Build Context-Enriched Prompt =====> |
       |                                      |        [JPEG bytes + Candidate Items list]  |
       |                                      |                                             |
@@ -215,7 +215,7 @@ export interface CheckInDraftPayload {
   category: FoodCategory;
   estimated_shelf_life_days: number;
   estimated_expiry_date: string; // Deterministically computed by Server 'S': YYYY-MM-DD
-  image_storage_path: string;    // Firebase Storage path to uploaded JPEG
+  image_storage_path: string;    // Cloudflare R2 storage path to uploaded JPEG
   confidence: number;            // 0.0 to 1.0
   storage_recommendation_th: string;
   storage_recommendation_en: string;
@@ -228,7 +228,7 @@ export interface CheckInDraftPayload {
 
 ### A. Context-Enriched Prompt Architecture
 
-When an item is removed, visual classification alone can be ambiguous (e.g., distinguishing between two cartons of milk purchased on different dates). Server `'S'` queries active inventory from Firestore `/fridges/{fridgeId}/inventory` and injects candidate items directly into the prompt:
+When an item is removed, visual classification alone can be ambiguous (e.g., distinguishing between two cartons of milk purchased on different dates). Server `'S'` queries active inventory from Cloudflare D1 and injects candidate items directly into the prompt:
 
 #### System Prompt Template
 
@@ -280,7 +280,7 @@ Your task:
     "matched_item_id": {
       "type": "string",
       "nullable": true,
-      "description": "Firestore item_id of the matching candidate item if match_type is EXACT_MATCH, otherwise null."
+      "description": "Cloudflare D1 item_id of the matching candidate item if match_type is EXACT_MATCH, otherwise null."
     },
     "candidate_matches": {
       "type": "array",
@@ -347,7 +347,7 @@ export interface CheckOutResponsePayload {
 ## 5. Operational Invariants & Error Handling
 
 1. **Strict JSON Schema Enforcement:** All calls to Entity `'G'` must set `responseMimeType: "application/json"` and pass the OpenAPI schema via SDK `responseSchema`. Freeform markdown blocks (e.g. ` ```json `) are rejected.
-2. **Non-Food Item Guard (`is_food: false`):** If an object detected by Gateway `'C'` is not a valid grocery item (e.g. human hand, empty plate, dish towel), Gemini returns `is_food: false`. Server `'S'` rejects the check-in transaction without creating a Firestore document and prompts Gateway `'C'` to discard the frame.
+2. **Non-Food Item Guard (`is_food: false`):** If an object detected by Gateway `'C'` is not a valid grocery item (e.g. human hand, empty plate, dish towel), Gemini returns `is_food: false`. Server `'S'` rejects the check-in transaction without creating a D1 record and prompts Gateway `'C'` to discard the frame.
 3. **Low Confidence Threshold (`confidence < 0.60`):** When confidence is below 0.60, Server `'S'` returns an error to Gateway `'C'` prompting the user to retake the photo.
-4. **FEFO Disambiguation Invariant:** In the case of `AMBIGUOUS_MULTIPLE` check-out matches (e.g., user removes milk and the fridge contains two cartons of milk), Server `'S'` deterministically sorts the candidate items by earliest expiration date (**First Expired, First Out**: `estimated_expiry_date ASC`) using server-side business logic rather than delegating date ordering to the LLM. Server `'S'` returns these ranked candidates to Gateway `'C'` for user review or 5-second auto-confirmation. Server `'S'` never mutates Firestore during check-out drafting; deletion occurs strictly when Gateway `'C'` commits the confirmed `item_id` via `POST /api/inventory/checkout`.
+4. **FEFO Disambiguation Invariant:** In the case of `AMBIGUOUS_MULTIPLE` check-out matches (e.g., user removes milk and the fridge contains two cartons of milk), Server `'S'` deterministically sorts the candidate items by earliest expiration date (**First Expired, First Out**: `estimated_expiry_date ASC`) using server-side business logic rather than delegating date ordering to the LLM. Server `'S'` returns these ranked candidates to Gateway `'C'` for user review or 5-second auto-confirmation. Server `'S'` never mutates D1 during check-out drafting; deletion occurs strictly when Gateway `'C'` commits the confirmed `item_id` via `POST /api/inventory/checkout`.
 5. **Rate Limiting & Transient Retries:** Server `'S'` implements deterministic exponential backoff for transient HTTP `429` (Quota Exceeded) or `503` (Model Overloaded) responses from the Gemini API: Attempt 1 waits 1.0s, Attempt 2 waits 2.0s, and Attempt 3 waits 4.0s (maximum 3 retry attempts before returning HTTP `503 Service Unavailable` to Gateway `'C'`).

@@ -1,5 +1,11 @@
 # Embedded System (CEDT) – Final Project 2026: Smart Devices
 
+> **Update 28 Nov 2026: what each group must do before presenting**
+> 1. Book one presentation slot for your group in the presentation booking sheet: **Mon 30 Nov 11:00–13:00** (one room, for groups that are ready) or **Tue 8 Dec 09:00–12:00** (three rooms). See Section 4.5.
+> 2. Answer the self-assessment (questions 16–60) in the **"Embedded System Final Project"** assignment on MyCourseVille by **23:59 the night before your slot**. See Section 4.7.
+> 3. Submit slides, report, video link and source code on MyCourseVille by **23:59 on Tue 8 Dec** (no penalty until **06:00 on Wed 9 Dec**), whichever day you present. See Section 4.5.
+> 4. Every member submits **"Final Project Peer Evaluation (รายบุคคล)"** on MyCourseVille by **06:00 on Wed 9 Dec**.
+
 ## 1 Objectives
 
 In the final project, you will apply your knowledge of embedded systems, your creativity and your project-management skills to build a smart device. You will use microcontrollers (ESP32 or similar) to read data from sensors and drive actuators, pass that data from a sensor node to a gateway, connect to the Internet and the cloud, and use AI to make decisions that control the device.
@@ -26,9 +32,9 @@ You may use any IoT/cloud platform, for example NETPIE (https://netpie.io, NECTE
 - **Gateway:** a board (ESP32, Raspberry Pi or similar) that collects data from sensor nodes and from its own sensors, processes it in real time, controls actuators, and forwards data to the cloud. You may use one ESP32 as the sensor node and another ESP32 as the gateway, or other boards. The sensor node and the gateway may communicate over any link, such as Wi-Fi, ESP-NOW, Bluetooth or UART.
 - **Gateway sensors:** the gateway must have its own sensors wired to it, in addition to the data it receives from sensor nodes.
 - **Sensor location:** a sensor module (including I2C/SPI modules) counts toward the board it is wired to.
-- **Sensor type:** each distinct sensing component counts as one type. A module that measures two quantities (e.g. DHT22 temperature and humidity) counts as one type, and two identical sensors also count as one type.
-- **Off-the-shelf products:** finished commercial devices (e.g. a commercial smart plug or IP camera) do not count toward the sensor or actuator requirements. Sensors and actuators must be wired to and controlled by your own sensor node or gateway.
-- **Actuator:** a device that produces physical motion or physical action, such as a DC motor, servo motor, stepper motor, pump, solenoid valve, solenoid lock or linear actuator. The following do not count as actuators: LED, RGB LED, buzzer, speaker (including a speaker that talks back), display, IR/RF transmitter.
+- **Sensor type:** each distinct sensing component counts as one type. A module that measures two quantities (e.g. DHT22 temperature and humidity) counts as one type, and two identical sensors also count as one type. A speed sensor or encoder that comes with a motor (e.g. a tachometer) counts as one type when your system reads and uses its data. Sensors built into a development kit (e.g. an on-board light or temperature sensor) count, one type per sensing component, as long as your system actually reads and uses their data. Buttons and switches are not sensors, and sensors inside the MCU chip itself (e.g. the ESP32 internal temperature or Hall sensor) do not count.
+- **Off-the-shelf products:** finished commercial devices (e.g. a commercial smart plug or IP camera) do not count toward the sensor or actuator requirements. Sensors and actuators must be wired to and controlled by your own sensor node or gateway. A USB webcam counts as one sensor type (camera) when it is connected to your sensor node or gateway (e.g. a Raspberry Pi) and your own code reads the images. A webcam plugged into a laptop does not count toward M1, but it can still provide input for the AI component (M4).
+- **Actuator:** a device that produces physical motion or physical action, such as a DC motor, servo motor, stepper motor, pump, solenoid valve, solenoid lock or linear actuator. **The following do not count as actuators:** LED, RGB LED, buzzer, speaker (including a speaker that talks back), display, IR/RF transmitter. A vibration motor counts only when it does mechanical work (e.g. shaking, tapping or feeding material); used only for haptic alerts, it does not count, like a buzzer.
 - **Cloud storage:** a service that stores your raw sensor data and lets you read it back (e.g. NETPIE, Firebase, ThingSpeak, Google Sheets). A calendar service alone does not count.
 - **AI component:** an AI model that processes camera, microphone or sensor data and makes a decision. You may use an open-source or pre-trained model; you do not have to train your own. The input does not have to come from a camera or microphone; sensor data is fine. Fixed thresholds or if-else rules are not an AI component. Calling an LLM or vision model through a cloud API is allowed. The model may run on the MCU, the gateway, a computer, a mobile device or a cloud API (running it on the MCU itself earns item E7 in Section 5).
 
@@ -53,7 +59,7 @@ Every project must meet all of the following. These items carry no points; inste
 | # | Minimum requirement |
 |---|---|
 | M1 | At least 5 different sensor types in total, with at least 2 on the sensor node and at least 2 on the gateway |
-| M2 | At least 1 actuator (see definition in 2.3) |
+| M2 | At least 1 actuator (see definition in 2.3) in the whole system. It does not have to be on every device, but it must be controlled by your system. |
 | M3 | Wired or wireless data transmission from the sensor node to the gateway |
 | M4 | An AI component that processes camera, microphone or sensor data, and whose output is used to control an actuator or make a decision in the system (closed loop) |
 | M5 | Raw data uploaded to at least 1 cloud storage platform, with a dashboard |
@@ -71,7 +77,7 @@ Every project must meet all of the following. These items carry no points; inste
 
 - Mains voltage (220 V AC) may be switched only through an enclosed, certified relay/SSR module or smart plug. No exposed mains wiring. Any device that uses mains voltage must be checked by a TA or instructor before the demo.
 - Keep liquids (pumps, water tanks) physically separated from electronics, and use a tray or enclosure to catch spills.
-- Lithium batteries must have a protection circuit and must not be left charging unattended.
+- Lithium batteries must have a protection circuit and must not be left charging unattended. Commercial power banks are allowed; note that many switch off automatically when the load current is low (e.g. a node in deep sleep).
 - Moving parts (motors, doors, locks) must have a way to stop safely (limit switch, timeout or manual stop).
 
 ### 4.4 Milestones
@@ -81,28 +87,38 @@ Every project must meet all of the following. These items carry no points; inste
 | Sat 17 Oct 2026 | Project release | – |
 | Sat 24 Oct 2026 | Group and topic registration | Group name, members, topic in the topic sheet |
 | Fri 30 Oct 2026 | Proposal | 1–2 pages: problem and target users, block diagram (sensor node / gateway / cloud / dashboard), list of sensors and actuators (BOM), chosen Embedded Engineering Depth items (Section 5, II′), role of each member |
-| Fri 20 Nov 2026 | Checkpoint video | Progress video (≤2 min) showing data flowing end to end: sensor node → gateway → cloud → dashboard |
-| Tue 8 Dec 2026 | Final presentation and demo | See 4.5 |
+| Fri 20 Nov 2026 | Checkpoint video | Progress video (≤2 min) submitted on MyCourseVille, showing data flowing end to end: sensor node → gateway → cloud → dashboard |
+| Mon 30 Nov or Tue 8 Dec 2026 | Final presentation and demo | See 4.5 and 4.7 |
 
-Milestone deadlines are at 23:59 on the date shown. A milestone that is missing or more than 24 hours late deducts 2 points from the total.
+Milestone deadlines are at 23:59 on the date shown. A milestone that is missing or more than 24 hours late deducts **2 points** from the total. You may change parts of your proposal later (e.g. switch to another model of the same sensor type) without penalty; update the BOM and explain the change in the report.
 
 ### 4.5 Final Submission
 
-On Tuesday 8 December 2026, each group presents for 10 minutes (including a live demo), followed by Q&A. Book your presentation slot in the booking sheet (link will be announced on MyCourseVille). Bring your own mobile hotspot, because the university Wi-Fi often does not work with ESP32 boards. If the live demo fails, you may show a backup video, but the Demonstration score will be lower.
+Each group presents in one 10-minute slot: about 7 minutes of presentation and live demo, then about 3 minutes of Q&A. There are two presentation days: **Monday 30 November 2026, 11:00–13:00** (one room, for groups that are ready early), and **Tuesday 8 December 2026, 09:00–12:00** (three rooms in parallel). Book one slot per group in the presentation booking sheet (sign in with your `@chula.ac.th` account; every edit is logged); slots are first come, first served. Be at the room 10 minutes before your slot, and submit the self-assessment (Section 4.7) before it. Bring your own mobile hotspot, because the university Wi-Fi often does not work with ESP32 boards. If the live demo fails, you may show a backup video, but the Demonstration score will be lower.
 
-Submit the following on MyCourseVille by **23:59 on Tuesday 8 December 2026** (no penalty for submissions received by 06:00 on Wednesday 9 December 2026; after that, 5 points are deducted from the total for each additional day or part of a day late):
+Submit the following on MyCourseVille by **23:59 on Tuesday 8 December 2026, whichever day you present** (no penalty for submissions received by **06:00 on Wednesday 9 December 2026**; after that, 5 points are deducted from the total for each additional day or part of a day late):
 
 1. Presentation slides.
 2. Final report (PDF), at most 10 pages, excluding cover page, table of contents, preface, references and appendix. English or Thai.
 3. Video (3–5 minutes) uploaded to YouTube, Facebook, TikTok or similar, with the link.
 4. Source code: an archive of the source code plus the link to your Git repository. The repository must be accessible from the Internet. Do not commit Wi-Fi passwords, API keys or tokens.
-5. Peer evaluation: each member submits individually (form on MyCourseVille).
+5. Peer evaluation: each member submits individually ("Final Project Peer Evaluation (รายบุคคล)" assignment on MyCourseVille), due **06:00 on Wednesday 9 December 2026**.
 
 ### 4.6 AI Tools and Academic Integrity
 
 - You may use AI coding tools (e.g. ChatGPT, Claude, GitHub Copilot). Declare clearly in the report which tools you used and for which parts of the system.
 - Every member must be able to explain the code and design of their own part. Code that you cannot explain during Q&A may receive no credit.
 - Code, libraries or designs from other people, including previous years' projects, must be cited in the report and the repository. Submitting another group's work as your own is not allowed.
+
+### 4.7 Self-Assessment Before the Presentation
+
+Before your presentation, your group scores itself against the marking guide in Section 5 by answering questions 16–60 of the **"Embedded System Final Project"** assignment on MyCourseVille.
+
+- **Deadline:** 23:59 on the night before your presentation slot.
+- The examiner uses your self-assessment as the starting point, then keeps or adjusts each score after your presentation and Q&A.
+- **Give evidence for every score you claim:** a file or line in the Git repository, a time in the video, or a measured value. Scores without evidence will be lowered.
+- You may update the answers for Video and Documentation (VI) until **06:00 on Wednesday 9 December 2026**. Presentation (V) is scored by the examiner only.
+- Peer evaluation is a separate individual assignment, **"Final Project Peer Evaluation (รายบุคคล)"**, due **06:00 on Wednesday 9 December 2026**.
 
 ## 5 Marking Guide (70 Points)
 
@@ -127,11 +143,11 @@ Choose items from the menu below. Each item is worth 2 points (1 point if it onl
 |---|---|---|
 | E1 | RTOS multitasking | FreeRTOS with at least 3 tasks with reasoned priorities, communicating through queues, semaphores or event groups |
 | E2 | Interrupt-driven I/O | At least one input handled by an ISR with deferred processing (no busy polling) |
-| E3 | Low power | Deep/light sleep with measured current consumption and an estimated battery life |
+| E3 | Low power | Deep/light sleep with measured current consumption and an estimated battery life. Measuring the current of each operating state (e.g. sleep, sensing, transmitting) once on one battery-powered node and estimating battery life from the duty cycle with stated assumptions is enough; continuous logging is not required |
 | E4 | Reliable communication | Acknowledgement/retry between node and gateway, and store-and-forward (buffering) when the Internet or cloud is down |
-| E5 | Security | Encrypted and authenticated connection to the cloud (e.g. MQTT over TLS with credentials); no secrets committed to the repository |
+| E5 | Security | Encrypted and authenticated connection to the cloud (e.g. MQTT over TLS with credentials); no secrets committed to the repository. Encrypting the node–gateway link is optional. |
 | E6 | OTA update | Firmware update over the air, demonstrated |
-| E7 | On-device AI | An AI model running on the MCU itself (e.g. ESP32-S3 with TinyML, ESP-DL or Edge Impulse) |
+| E7 | On-device AI | An AI model running on the MCU itself (e.g. ESP32-S3 with TinyML, ESP-DL or Edge Impulse), on either the sensor node or the gateway, as long as that board is an MCU. A model running on a Raspberry Pi or a computer does not count for E7. |
 | E8 | Low-level driver or protocol | Your own driver for a sensor/peripheral at register or bus level (I2C/SPI/UART), or a multi-hop/mesh protocol across 3 or more nodes (e.g. ESP-NOW mesh, LoRa). A simple point-to-point link used for M3 does not count. |
 
 ### III. Implementation (20 points)
@@ -159,7 +175,7 @@ Choose items from the menu below. Each item is worth 2 points (1 point if it onl
 ### IV. Testing and Analysis (10 points)
 
 - **Test Plan and Procedure (3 points):** Documented test procedures that cover normal use, edge cases and failure conditions (e.g. Wi-Fi loss, sensor unplugged, power loss). 1: some cases tested; 2: normal use and edge cases; 3: also failure conditions, with documented steps and results.
-- **Quantitative Metrics (4 points):** Measure at least 3 of the following with real data, stating how you measured each one: end-to-end latency (sensor → dashboard or sensor → actuator), packet delivery rate between node and gateway, sensor accuracy compared with a reference instrument, power consumption or battery life, AI accuracy (or precision/recall) on your own test data, uptime over a continuous run. Scoring: 1 point per metric measured with real data and a stated method (up to 3), plus 1 point when measurements are repeated and reported with their variation (e.g. mean and min/max).
+- **Quantitative Metrics (4 points):** Measure at least 3 of the following with real data, stating how you measured each one: end-to-end latency (sensor → dashboard or sensor → actuator), packet delivery rate between node and gateway, sensor accuracy compared with a reference instrument, power consumption or battery life, AI accuracy (or precision/recall) on your own test data, uptime over a continuous run. For power consumption or battery life, measuring the current of each operating state on one representative battery-powered node and estimating from the duty cycle is acceptable (see E3). Scoring: 1 point per metric measured with real data and a stated method (up to 3), plus 1 point when measurements are repeated and reported with their variation (e.g. mean and min/max).
 - **Analysis and Comparison (3 points):** Results are analyzed and compared against your project objectives and against existing similar products or systems. 1: compared with your objectives; 2: also compared with existing systems; 3: both, using your measured metrics.
 
 ### V. Presentation (10 points)
@@ -192,7 +208,7 @@ The presenter may be chosen at random by the examiner, so every member must prep
 - More than 5 members: −2.5 points per additional member.
 - Late final submission (Section 4.5): −5 points per day or part of a day after the grace period.
 - The total score cannot go below 0.
-- Individual score = group score × peer factor. The peer factor is between 0.8 and 1.0. It comes from the peer evaluation and the Git commit history. It is normally 1.0; it is reduced only when the evidence shows that a member contributed clearly less than the others. A member with no verifiable contribution may receive 0 for the project.
+- **Individual score = group score × peer factor.** The peer factor is between 0.8 and 1.0. It comes from the peer evaluation and the Git commit history. It is normally 1.0; it is reduced only when the evidence shows that a member contributed clearly less than the others. A member with no verifiable contribution may receive 0 for the project.
 
 **Total:** 70 points (I 5 + II 5 + II′ 10 + III 20 + IV 10 + V 10 + VI 10), scaled to 35% of the course grade.
 
@@ -204,9 +220,11 @@ The presenter may be chosen at random by the examiner, so every member must prep
 | Sat 24 Oct 2026 | Group and topic registration |
 | Fri 30 Oct 2026 | Proposal due |
 | Fri 20 Nov 2026 | Checkpoint progress video (end-to-end data flow) |
-| Tue 8 Dec 2026 | Final presentation; all submissions due 23:59 |
+| 23:59 the night before your slot | Self-assessment due on MyCourseVille (Section 4.7) |
+| Mon 30 Nov 2026, 11:00–13:00 | Early presentation (one room, for groups that are ready) |
+| Tue 8 Dec 2026 | Final presentation, 09:00–12:00 (three rooms); all submissions due 23:59 |
 | Wed 9 Dec 2026, 06:00 | Grace period ends; −5 points per day late after this |
 
 ## 7 FAQ
 
-Students can ask further questions in the Q&A tab. *(The original text layer was garbled during extraction; this is the intended Thai sentence: นิสิตสามารถสอบถามเพิ่มเติมได้ใน Tab Q&A.)*
+นิสิตสามารถสอบถามเพิ่มเติมได้ใน Tab Q&A

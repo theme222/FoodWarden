@@ -8,6 +8,7 @@
 *.vsix
 
 **/.zed/
+**/DS_Store
 # Local development tools
 /.tools/
 
@@ -21,9 +22,10 @@
 # Local reference books
 **/*.epub
 
-
 # Private D1 exports and isolated local copies
 /server/.local-db/
 
 # Local upstream documentation checkouts
 /server/.local-docs/
+
+RUBRIC-CHECKLIST.md
