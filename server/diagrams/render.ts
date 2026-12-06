@@ -11,7 +11,7 @@ if (!inputPath?.endsWith(".mmd") || !outputPath?.endsWith(".svg")) {
     const { svg } = render(source);
     // Keep the canvas transparent. A white outline around dark connectors and
     // arrowheads preserves contrast on both light and dark preview backgrounds.
-    const contrast = `<defs><filter id="foodwarden-edge-outline" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="0.9" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><style>.pele-edges,.pele-lifelines{filter:url(#foodwarden-edge-outline)}.pele-edges{stroke-width:1.75}</style>`;
+    const contrast = `<defs><filter id="foodwarden-edge-outline" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="0.9" result="outline"/><feFlood flood-color="#fff"/><feComposite in2="outline" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><style>.pele-edges,.pele-lifelines,.pele-axis{filter:url(#foodwarden-edge-outline)}.pele-edges{stroke-width:1.75}.pele-title,.pele-legend text,.pele-axis-labels text,.pele-axis-titles text,.pele-packet-bits text{paint-order:stroke fill;stroke:#fff;stroke-width:3px;stroke-linejoin:round}</style>`;
     // Resolve Pele's default theme into literal values for SVG viewers that
     // cannot evaluate CSS custom properties (including common rasterizers).
     const themedSvg = svg.replace(/var\(--[\w-]+,([^()]+)\)/g, "$1");
