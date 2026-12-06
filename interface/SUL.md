@@ -65,6 +65,8 @@ Node 'C' Gateway                  Server 'S' (Worker + D1 Outbox)        LINE Pl
         |     POST /api/telemetry              |                                   |
         |     (optional ?bypass_cooldown=1)    |                                   |
         |                                      |                                   |
+        |                         [Insert transient alert_jobs row via trigger]    |
+        |                         [Telemetry: check >= 15 min sustained breach]    |
         |                         [Check event dedup + alert_cooldowns]            |
         |                         [Enqueue row in line_outbox / user_line_outbox]  |
         |                         [with stable UUID v4 retry_key]                  |
@@ -75,7 +77,7 @@ Node 'C' Gateway                  Server 'S' (Worker + D1 Outbox)        LINE Pl
         |                                      |     Body: { to, messages }        |
         |                                      |                                   |
         |                                      | <== 200 OK or retryable 5xx/429 ==|
-        |                                      | [If transient failure: Cron '* * * * *' retries]
+        |                                      | [If transient failure: Cron '*/5 * * * *' retries]
         |                                      | [After 23h or 4xx reject: mark failed = 1]
 ```
 
@@ -84,14 +86,14 @@ Node 'C' Gateway                  Server 'S' (Worker + D1 Outbox)        LINE Pl
 ```text
 Cloudflare Cron Triggers                    Server 'S' (D1 Queries & Outboxes)        LINE ('L')
         |                                                   |                              |
-        | === 0 1 * * * (08:00 Asia/Bangkok) ==============>|                              |
+        | === 0 23 * * * (06:00 Asia/Bangkok) =============>|                              |
         |                                      [Scan active inventory <= 2 days to expiry] |
         |                                      [Acquire daily_expiry_digest cooldown (20h)]|
         |                                      [Queue family push per paired fridge]       |
         |                                                   | === Message push ----------->|
         |                                                   |                              |
-        | === * * * * * (Every 1 minute) ==================>|                              |
-        |                                      [Match user_line_profiles morning_time]     |
+        | === */5 * * * * (Every 5 minutes) ===============>|                              |
+        |                                      [Drain alert_jobs + match morning_time]   |
         |                                      [Aggregate FEFO alerts + favorites + 24h D0]|
         |                                      [Dispatch outboxes using X-Line-Retry-Key]  |
         |                                                   | === Message push ----------->|
@@ -163,10 +165,10 @@ Receives signed events from the LINE Platform for pairing code redemption and `u
 | `door_timeout`                  | Door status `TIMEOUT_ERROR`                                                       | Fridge & User     | `300s` (5 min)                       | Includes `[fridgeName · รหัสตู้: fridgeId]` and `node_id`                                                     |
 | `door_fault_lockout`            | Door status `FAULT_LOCKOUT`                                                       | Fridge & User     | `300s` (5 min)                       | Includes `[fridgeName · รหัสตู้: fridgeId]` and `node_id`                                                     |
 | `door_contradiction`            | Door status `CONTRADICTION_ERROR`                                                 | Fridge & User     | `300s` (5 min)                       | Includes `[fridgeName · รหัสตู้: fridgeId]` and `node_id`                                                     |
-| `temp_high`                     | `temp_celsius > 8.0`                                                              | Fridge & User     | `1800s` (30 min)                     | Includes `[fridgeName · รหัสตู้: fridgeId]`, temperature °C, and sensor `node_id`                             |
-| `voc_high`                      | `voc_index >= 250`                                                                | Fridge & User     | `1800s` (30 min)                     | Includes `[fridgeName · รหัสตู้: fridgeId]`, VOC index, and sensor `node_id`                                  |
-| `daily_expiry_digest`           | Cron `0 1 * * *`: active items expiring within `<= 2` days (`Asia/Bangkok`)       | Fridge            | `72,000s` (20 h)                     | Includes `[fridgeName · รหัสตู้: fridgeId]` and FEFO item list                                                |
-| `morning_digest`                | Cron `* * * * *`: user `morning_time` (`HH:MM` Bangkok) within 1h catch-up window | Personal (`user`) | Once per local date (`bangkok_date`) | Includes user `name`/`email`, per-fridge `[name] (รหัสตู้: id)`, FEFO items, favorites, and 24h door closures |
+| `temp_high`                     | `temp_celsius > 8.0` sustained `>= 15 min` (`900 s`, max gap `360 s`) via `alert_jobs` | Fridge & User     | `1800s` (30 min)                     | Includes `[fridgeName · รหัสตู้: fridgeId]`, temperature °C, and sensor `node_id`                             |
+| `voc_high`                      | `voc_index >= 250` sustained `>= 15 min` (`900 s`, max gap `360 s`) via `alert_jobs`   | Fridge & User     | `1800s` (30 min)                     | Includes `[fridgeName · รหัสตู้: fridgeId]`, VOC index, and sensor `node_id`                                  |
+| `daily_expiry_digest`           | Cron `0 23 * * *` (`06:00 Asia/Bangkok`): items expiring within `<= 2` days            | Fridge            | `72,000s` (20 h)                     | Includes `[fridgeName · รหัสตู้: fridgeId]` and FEFO item list                                                |
+| `morning_digest`                | Cron `*/5 * * * *`: user `morning_time` (`HH:MM` Bangkok) within 1h catch-up window    | Personal (`user`) | Once per local date (`bangkok_date`) | Includes user `name`/`email`, per-fridge `[name] (รหัสตู้: id)`, FEFO items, favorites, and 24h door closures |
 
 > [!TIP]
 > For testing and simulation via `/api/telemetry?bypass_cooldown=1` or `/api/door_events?bypass_cooldown=1`, Server `'S'` clears cooldown/deduplication rows in `alert_cooldowns`, `user_alert_cooldowns`, `line_alert_events`, and `user_line_events` strictly scoped to the authenticated `fridge_id`.
@@ -225,3 +227,15 @@ export interface LineConnectionStatus {
   friend_url: string | null;
 }
 ```
+
+---
+
+## 5. Live Production Verification Status (`foodwarden-db` Snapshot, 2026-12-06)
+
+- **Verified on Live Production:**
+  - **Personal LINE Pairing & Push Alerts:** `user_line_profiles` (`2` linked accounts), `line_pairing_codes` (`11` issued codes), `line_webhook_attempts` (`4` verified events), `user_line_events` (`5,905`), `user_alert_cooldowns` (`11`), and `user_line_outbox` (`125/125` delivered with `failed = 0`: `49` `obstruct`, `37` `warm`, `21` `morning`, `11` `spoil`, `7` `test`).
+  - **Leased Alert Job Queue (`alert_jobs`):** Transient rows created on telemetry/door ingestion and drained cleanly to `0` remaining rows after processing.
+- **Not Yet Exercised on Live Production (Automated Worker / Miniflare Tests Only):**
+  - **Family / Group LINE Chat Alerts (`line_outbox`, `line_alert_events`, `alert_cooldowns`):** `0` live rows (live usage has exercised personal `user_line_outbox` rather than shared family group pairing).
+  - **Webhook Lifecycle Unlink Watermarks (`line_target_resets`):** `0` live rows (no live `unfollow`/`leave` webhook events triggered yet; verified via automated tests).
+  - **Category Favorites (`user_fridge_fav_categories`) & `audit_log`:** `0` live rows (verified via automated tests; `user_fridge_favorites` has `2` live item-level rows).
