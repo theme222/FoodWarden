@@ -1,14 +1,14 @@
 flowchart TB
-    accTitle: D1 logical storage groups (migrations 0001–0011)
+    accTitle: D1 logical storage groups (migrations 0001-0011)
     accDescr: Logical table groups across Cloudflare D1 migrations 0001 through 0011. Arrows represent ownership and relational lookup boundaries.
 
     user["Identity (0001)<br/>user, session, account, verification"]
     fridge["Tenant & Secrets (0001)<br/>fridges, fridge_members, fridge_secrets<br/>Normalized email membership & key hashes"]
-    inventory["Food Inventory & Packs (0001, 0005, 0007, 0009)<br/>inventory (deleted_at_s soft-delete),<br/>inventory_activity, camera_checkin_packs (1–48)"]
+    inventory["Food Inventory & Packs (0001, 0005, 0007, 0009)<br/>inventory (deleted_at_s soft-delete),<br/>inventory_activity, camera_checkin_packs (1-48)"]
     receipts["Idempotency Receipts (0004)<br/>inventory_operations, draft_operations<br/>UUID v4 key & request fingerprint"]
     telemetry["Device Telemetry & Uptime (0001, 0006, 0010)<br/>telemetry_samples, telemetry_rollups,<br/>door_events, system_status, fridge_status_history"]
     quotas["Inference Budget (0002)<br/>ai_reservations<br/>2000/day global, 500/day owner, 40/min fridge"]
-    family["Family Alerts & Outbox (0001–0002, 0008)<br/>alert_cooldowns, alert_jobs (leased async),<br/>line_alert_events, line_outbox"]
+    family["Family Alerts & Outbox (0001-0002, 0008)<br/>alert_cooldowns, alert_jobs (leased async),<br/>line_alert_events, line_outbox"]
     personal["Personal Preferences & Outbox (0003)<br/>user_line_profiles, user_fridge_favorites,<br/>user_fridge_fav_categories, user_alert_cooldowns,<br/>user_line_events, user_line_outbox"]
     pairing["LINE Binding & Lifecycle (0003)<br/>line_pairing_codes, line_webhook_attempts,<br/>line_target_resets"]
     photo["Photo Retirement Claims (0002)<br/>photo_gc_claims<br/>Private R2 keys after hard expiry"]

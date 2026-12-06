@@ -26,7 +26,7 @@ LINE ส่วนตัวหนึ่งบัญชีผูกกับบั
 
 ในหน้าของฉันเลือกเวลาและเปิดหรือปิดสรุปตอนเช้า การเตือนประตู อุณหภูมิ และ VOC ได้ เวลาใช้ Asia/Bangkok สรุปรวมเฉพาะตู้ที่ยังเป็นสมาชิก พร้อมอาหารใกล้หมดอายุ ของโปรดที่เหลือหรือหมด และจำนวนเหตุการณ์ปิดประตูสำเร็จใน 24 ชั่วโมง ข้อมูล VOC เป็นสัญญาณให้ตรวจอาหาร ไม่ใช่ผลยืนยันความปลอดภัยของอาหาร
 
-ระบบตรวจเวลาทุกนาที มีช่วงส่งชดเชยหนึ่งชั่วโมง และส่งสรุปได้หนึ่งครั้งต่อวันต่อบัญชี ถ้าไม่มีเรื่องรายงานจะไม่ส่ง ไม่รับประกันว่าส่งตรงวินาทีหรือถึงผู้ที่บล็อกบอท การเลือกเวลาใหม่หลังส่งสรุปวันนั้นไม่ทำให้ส่งซ้ำทันที
+ระบบตรวจเวลาทุก 5 นาที (`*/5 * * * *`) มีช่วงส่งชดเชยหนึ่งชั่วโมง และส่งสรุปได้หนึ่งครั้งต่อวันต่อบัญชี ถ้าไม่มีเรื่องรายงานจะไม่ส่ง ไม่รับประกันว่าส่งตรงวินาทีหรือถึงผู้ที่บล็อกบอท การเลือกเวลาใหม่หลังส่งสรุปวันนั้นไม่ทำให้ส่งซ้ำทันที
 
 ## การเปิดใช้ LINE สำหรับผู้ดูแลระบบ
 
@@ -62,7 +62,7 @@ Webhook ตรวจ HMAC-SHA256 บน request body เดิมก่อนอ
 
 ## Migration และสถานะ rollout
 
-เพิ่ม [0002_security_and_delivery.sql](migrations/0002_security_and_delivery.sql), [0003_line_pairing_and_prefs.sql](migrations/0003_line_pairing_and_prefs.sql) และ [0004_operation_receipts.sql](migrations/0004_operation_receipts.sql) โดย apply ครบทั้งหมดบน remote D1 (`foodwarden-db`) และ deploy Worker ขึ้น `https://foodwarden.newisnooby.workers.dev` เรียบร้อยแล้ว ดูรายละเอียดเพิ่มเติมใน [PRODUCTION.md](PRODUCTION.md) การทดสอบอัตโนมัติใช้ D1 จำลอง, mock LINE API และ DOM tests ส่วนบนระบบจริงผ่านการตรวจ Google sign-in, LINE pairing, และหน้าซ่อน Gateway Simulator (`/fridges/:fridgeId/sim` หรือ `?sim=1`) บนเบราว์เซอร์แล้ว เหลือเพียงทดสอบเชื่อมต่อกับบอร์ด Raspberry Pi และ ESP32 จริง
+apply migration ทั้งหมด ([0001_init.sql](migrations/0001_init.sql) ถึง [0011_audit_log.sql](migrations/0011_audit_log.sql)) บน remote D1 (`foodwarden-db`) และ deploy Worker ขึ้น `https://foodwarden.newisnooby.workers.dev` เรียบร้อยแล้ว ดูรายละเอียดเพิ่มเติมใน [PRODUCTION.md](PRODUCTION.md) การทดสอบอัตโนมัติใช้ D1 จำลอง, mock LINE API และ DOM tests พร้อมผลทดสอบฮาร์ดแวร์จริง (`F0 -> C0 -> S`, BLE PDR, Door Safety, Power Duty Cycle) ใน [latency_results/README.md](../latency_results/README.md) และ [fridge/POWER.md](../fridge/POWER.md) ส่วนบนระบบจริงผ่านการตรวจ Google sign-in, LINE pairing และหน้าซ่อน Gateway Simulator (`/fridges/:fridgeId/sim` หรือ `?sim=1`) บนเบราว์เซอร์แล้ว
 
 ```bash
 bun install --frozen-lockfile

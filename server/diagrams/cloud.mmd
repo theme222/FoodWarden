@@ -1,13 +1,13 @@
 flowchart TB
     accTitle: FoodWarden cloud components on Cloudflare
-    accDescr: The React web UI and Pi-top gateway authenticate separately. Cloudflare D1 stores SQL records across migrations 0001–0011, R2 holds private JPEGs, Durable Objects broadcast WebSocket updates, and Cron triggers process alerts and digests.
+    accDescr: The React web UI and Pi-top gateway authenticate separately. Cloudflare D1 stores SQL records across migrations 0001-0011, R2 holds private JPEGs, Durable Objects broadcast WebSocket updates, and Cron triggers process alerts and digests.
 
     gateway["C0 · Camera gateway<br/>Pi-top 4 + SQLite queue"]
     user["Browser / Mobile PWA<br/>React + Tailwind v4 + Base UI"]
     auth["Better Auth + Google OAuth<br/>OIDC sign-in & D1 sessions"]
     worker["Cloudflare Workers (Hono API)<br/>Origin/RBAC guards & Cron (*/5, 0 23 UTC)"]
     do_ws["Durable Objects · FridgeRoom<br/>SQLite + WSS Hibernation + Origin check"]
-    d1[("Cloudflare D1 (SQLite)<br/>Migrations 0001–0011: auth, inventory/packs,<br/>rollups, uptime, alert_jobs & audit_log")]
+    d1[("Cloudflare D1 (SQLite)<br/>Migrations 0001-0011: auth, inventory/packs,<br/>rollups, uptime, alert_jobs & audit_log")]
     r2[("Cloudflare R2<br/>Private grocery JPEGs")]
     gemini["G · Gemini 3.5 Flash Lite<br/>Vision & FEFO matching"]
     line["L · LINE Messaging API<br/>HMAC webhook, alerts & 06:00 BKK digests"]

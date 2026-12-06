@@ -8,14 +8,14 @@ flowchart TB
     battery["2x 18650 Li-ion (7000 mAh)<br/>Wemos V3 + DW01A BMS protection"]
     fridge_sensor["F0 · KidBright32 / ESP32-WROOM-32<br/>Deep sleep · IP65 + silica desiccant<br/>Zero Wi-Fi · BLE 5.0 GATT"]
     sht31["Sensirion SHT31<br/>Temp (C) + RH% compensation"]
-    sgp40["Sensirion SGP40<br/>VOC Index (0–500)"]
-    ldr["Onboard LDR phototransistor<br/>Door light (0–1000 scale)"]
+    sgp40["Sensirion SGP40<br/>VOC Index (0-500)"]
+    ldr["Onboard LDR phototransistor<br/>Door light (0-1000 scale)"]
     matrix["16x8 LED Matrix (HT16K33)<br/>S1 diagnostics & 20 s keep-alive load"]
     buttons["Onboard S1 (GPIO 16) & S2 (GPIO 14)<br/>Display readout / RTC deep-sleep wake"]
 
     battery -->|"5 V Micro-USB (or 3.2 V LiFePO4 -> 3V3)"| fridge_sensor
-    fridge_sensor ---|"KB Chain I2C1 (GPIO 4/5) · 0x44"| sht31
-    fridge_sensor ---|"KB Chain I2C1 (GPIO 4/5) · 0x59"| sgp40
+    fridge_sensor ---|"Auto I2C1 (GPIO 4/5) or I2C0 (21/22) · 0x44"| sht31
+    fridge_sensor ---|"Auto I2C1 (GPIO 4/5) or I2C0 (21/22) · 0x59"| sgp40
     ldr -->|"ADC1_CH0 · GPIO 36"| fridge_sensor
     fridge_sensor ---|"Onboard I2C0 (GPIO 21/22) · 0x70"| matrix
     buttons -->|"ISR / wake triggers"| fridge_sensor

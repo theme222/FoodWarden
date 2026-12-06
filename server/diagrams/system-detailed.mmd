@@ -20,7 +20,7 @@ flowchart TB
 
     subgraph implemented["Cloudflare backend & web dashboard (S)"]
         worker["S · Hono Worker<br/>Origin CSRF/CSWSH, Bearer SHA-256<br/>Better Auth OIDC, RBAC & Maintenance gate"]
-        db[("Cloudflare D1 (SQLite)<br/>Migrations 0001–0011: inventory, packs,<br/>rollups, uptime, alert_jobs, audit_log")]
+        db[("Cloudflare D1 (SQLite)<br/>Migrations 0001-0011: inventory, packs,<br/>rollups, uptime, alert_jobs, audit_log")]
         photos[("Private Cloudflare R2<br/>Immutable JPEG crops & GC claims")]
         room["FridgeRoom Durable Object<br/>SQLite + WebSocket Hibernation"]
         spa["React Web UI (Tailwind v4 + Base UI)<br/>SWR per-user cache, lazy ChartPlotPanel,<br/>24h/72h Uptime & Restore Undo (th/en)"]

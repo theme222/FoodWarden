@@ -1,0 +1,11 @@
+flowchart TB
+    accTitle: Server S Hono Worker API Route Map
+    accDescr: Complete endpoint inventory grouped by route module and authentication boundary in server/workers/routes/.
+
+    entry["workers/index.ts<br/>Hono App + CORS + Maintenance Gate"] --> auth_r["auth.ts (Public / Auth)<br/>GET /api/health<br/>GET /api/auth/config<br/>POST /api/auth/dev-login<br/>ALL /api/auth/*"]
+    entry --> docs_r["docs.ts (Verified Session + CSP)<br/>GET /api/openapi.json<br/>GET /api/reference (Scalar UI)"]
+    entry --> gw_r["gateway.ts (Bearer SHA-256)<br/>POST /api/telemetry<br/>POST /api/door_events<br/>POST /api/status<br/>POST /api/inventory/checkin[/draft]<br/>POST /api/inventory/checkout[/draft]"]
+    entry --> fr_r["fridges.ts (Cookie + Origin + RBAC)<br/>GET|POST /api/fridges<br/>GET /api/fridges/:id/ws (DO Upgrade)<br/>PATCH|DELETE /api/fridges/:id<br/>GET|PUT /api/fridges/:id/settings<br/>POST /gateway-token/rotate<br/>POST|DELETE /members"]
+    entry --> inv_r["inventory.ts (Cookie + Member)<br/>GET|POST /fridges/:id/inventory<br/>POST /inventory/analyze (AI)<br/>PATCH|DELETE /inventory/:itemId<br/>POST /inventory/:itemId/restore<br/>GET /inventory/:itemId/photo (R2)"]
+    entry --> mon_r["monitoring.ts (Cookie + Member)<br/>GET /fridges/:id/telemetry (raw+rollup)<br/>GET /fridges/:id/status<br/>GET /fridges/:id/uptime (24h/72h)<br/>GET /fridges/:id/activity<br/>GET /fridges/:id/door_events"]
+    entry --> line_r["line.ts (Webhook HMAC / User Cookie)<br/>POST /api/line/webhook<br/>GET|PATCH|DELETE /api/me/line<br/>POST /me/line/pair | /test<br/>GET|POST|DELETE /fridges/:id/line*<br/>GET|PUT|DELETE /fridges/:id/favorites*"]

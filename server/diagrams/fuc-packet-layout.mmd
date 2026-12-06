@@ -1,0 +1,12 @@
+packet-beta
+title FUC.md BLE GATT Characteristic FFF1 AES-128-GCM Wire Layout (46 B for N=1 sample, up to 116 B for N=6)
+0-7: "version (0x01, 1B AAD)"
+8-23: "node_id ('F0', 2B AAD)"
+24-87: "session_salt (8B TRNG, AAD + IV[0..7])"
+88-119: "counter (uint32 LE, AAD + IV[8..11])"
+120-127: "sample_count (1..6, 1B Enc)"
+128-191: "sample[0].timestamp_s (uint64 LE, 8B Enc)"
+192-207: "temp_cdeg (int16 LE, 2B Enc)"
+208-223: "voc_index (uint16 LE, 2B Enc)"
+224-239: "light_ldr (uint16 LE, 2B Enc)"
+240-367: "auth_tag (16B AES-128-GCM Tag)"

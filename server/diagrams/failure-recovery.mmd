@@ -1,0 +1,13 @@
+flowchart TB
+    accTitle: FoodWarden Failure Modes and Recovery Architecture
+    accDescr: Fault tolerance and recovery behavior across Internet outages, Wi-Fi drops, BLE disconnects, I2C sensor faults, and abrupt power loss, including hardware caveats on Pi-top [4].
+
+    f_net["Internet Outage<br/>Cloudflare S unreachable"] --> r_net["C0 persists in SQLite OfflineQueue<br/>Exponential backoff sync<br/>D0 local MQTTS safety loop runs 100% offline"]
+
+    f_wifi["Local Wi-Fi Drop<br/>Router / AP reset"] --> r_wifi["D0 reconnects MQTTS with backoff<br/>Aborts active close safely on drop<br/>F0 unaffected (uses BLE GATT only)"]
+
+    f_ble["BLE Disconnect / Out of Range<br/>F0 cannot reach C0"] --> r_ble["F0 retains up to 6 RTC samples<br/>30 s retry_holdoff saves battery<br/>Retries <= 3 wakes (15 s) on door close"]
+
+    f_i2c["Sensor Unplugged / I2C Fault<br/>SHT31 / SGP40 / INA219 / Webcam"] --> r_i2c["F0 returns finite error sentinels (0x8000 / 0xFFFF)<br/>D0 faults after 3 bad reads & auto-recovers (500 ms probe)<br/>C0 falls back to full frame or manual web add"]
+
+    f_pwr["Abrupt Power Loss / Brown-out<br/>12V or USB-C loss"] --> r_pwr["D0 executes HOMING_ON_BOOT on return<br/>F0 re-seeds 8B TRNG session_salt (no nonce reuse)<br/>C0 caveat: Pi-top degraded battery needs manual power-on,<br/>then systemd auto-boots full-screen PyQt6 UI"]

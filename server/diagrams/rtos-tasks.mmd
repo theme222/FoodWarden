@@ -1,0 +1,42 @@
+flowchart TB
+    accTitle: ESP32 FreeRTOS Tasks and Hardware ISRs (Rubric E1 and E2)
+    accDescr: Detailed task priorities, CPU core pinning, queues, event groups, RTC memory, spinlocks, and IRAM_ATTR hardware ISRs implemented on Node D0 and Node F0.
+
+    subgraph node_d["Node D0 (door/) - Dual-Core FreeRTOS (E1 + E2)"]
+        d_isr["IRAM_ATTR GPIO ISRs<br/>IO35 Limit · IO16 S1 Abort · IO14 S2 Close"]
+        d_cur["vCurrentMonitorTask<br/>Priority 4 · Core 1 · INA219 @ 100 Hz"]
+        d_mot["vMotorControlTask<br/>Priority 3 · Core 1 · TB6612FNG FSM"]
+        d_mqtt["vMqttCommTask<br/>Priority 2 · Core 0 · MQTTS TLS 8883"]
+        d_q_in[("xIncomingMsgQueue<br/>CLOSE_DOOR / ABORT")]
+        d_q_out[("xOutgoingMsgQueue<br/>CLOSING / SUCCESS / FAULT")]
+        d_mux[("portMUX_TYPE spinlock<br/>SharedDoorStatus")]
+
+        d_isr -->|"xTaskNotifyFromISR()"| d_mot
+        d_cur -->|"xTaskNotify (STALL / FAULT)"| d_mot
+        d_cur <-->|"portENTER_CRITICAL"| d_mux
+        d_mot <-->|"portENTER_CRITICAL"| d_mux
+        d_mqtt -->|"xQueueSendToBack()"| d_q_in
+        d_q_in -->|"xQueueReceive()"| d_mot
+        d_mot -->|"xQueueSend()"| d_q_out
+        d_q_out -->|"Publish QoS 1"| d_mqtt
+        d_mqtt -->|"xTaskNotify (REMOTE_ABORT)"| d_mot
+        d_mux -->|"1 Hz Telemetry"| d_mqtt
+    end
+
+    subgraph node_f["Node F0 (fridge/) - FreeRTOS + RTC SRAM (E1 + E2 + E3)"]
+        f_isr["GPIO ISRs (IRAM_ATTR)<br/>S1 IO16 (Awake) · S2 IO14 (ext0 Wake)"]
+        f_sen["vSensorTask (Priority 3)<br/>SHT31 + SGP40 + LDR + Deep Sleep"]
+        f_ble["vBleGattTask (Priority 4)<br/>NimBLE FFF0 + AES-128-GCM"]
+        f_disp["vDisplayTask (Priority 2)<br/>HT16K33 S1 Scroll + 20s Keep-Alive"]
+        f_q[("FreeRTOS Queue<br/>BleRequest")]
+        f_ev[("EventGroupHandle_t<br/>g_events (BLE / Display Sync)")]
+        f_rtc[("RTC_DATA_ATTR NodeState<br/>6-Sample Buffer + 200B VOC State")]
+
+        f_isr -->|"xTaskNotifyFromISR()"| f_disp
+        f_sen -->|"Queue Packet"| f_q
+        f_q --> f_ble
+        f_sen <-->|"xEventGroupWaitBits()"| f_ev
+        f_ble -->|"Set Sync Bits"| f_ev
+        f_disp -->|"Set Idle Bit"| f_ev
+        f_sen <-->|"Persist Across Sleep"| f_rtc
+    end

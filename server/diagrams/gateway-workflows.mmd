@@ -15,7 +15,7 @@ sequenceDiagram
         C->>V: Capture 720p USB frame & detect grocery
         V-->>C: Bounding-box crop (conf >= 0.60) or full frame fallback
         C->>S: POST draft JPEG + Bearer + UUID v4 Idempotency-Key (or buffer offline)
-        S-->>C: Bilingual th/en metadata + pack qty (1–48) or FEFO candidate list
+        S-->>C: Bilingual th/en metadata + pack qty (1-48) or FEFO candidate list
         C-->>U: Display expiry / FEFO options on PyQt6 LCD (Thai default)
         U->>C: Confirm with O (auto-confirm countdown) or cancel with X
         C->>S: POST commit with new UUID v4 Idempotency-Key
