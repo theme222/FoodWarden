@@ -1,0 +1,21 @@
+flowchart TB
+    accTitle: FoodWarden Failure Modes and Recovery Architecture
+    accDescr: Fault tolerance and recovery matrix across Network/Wireless faults and Hardware/Power faults, arranged in a compact 3-column grid.
+
+    root["FoodWarden Resilience & Recovery Matrix"] --> f_net["Internet Outage<br/>Cloudflare S unreachable"]
+    root --> f_wifi["Local Wi-Fi Drop<br/>Router / AP reset"]
+    root --> f_ble["BLE Out of Range<br/>F0 cannot reach C0"]
+
+    f_net --> r_net["C0 SQLite OfflineQueue backoff<br/>D0 MQTTS loop 100% offline"]
+    f_wifi --> r_wifi["D0 MQTTS reconnect backoff<br/>F0 unaffected (BLE only)"]
+    f_ble --> r_ble["F0 retains 6 RTC samples<br/>30 s holdoff / 15 s door retry"]
+
+    r_net -.- hw_h["Hardware & Power Faults"]
+    r_wifi -.- hw_h
+    r_ble -.- hw_h
+
+    hw_h --> f_i2c["Sensor / Bus Unplugged<br/>SHT31 / SGP40 / INA219 / Cam"]
+    hw_h --> f_pwr["Abrupt Power Loss<br/>12V or USB-C brown-out"]
+
+    f_i2c --> r_i2c["F0 finite sentinels (0x8000 / 0xFFFF)<br/>D0 500 ms probe auto-recovery<br/>C0 full-frame / manual fallback"]
+    f_pwr --> r_pwr["D0 HOMING_ON_BOOT · F0 new salt<br/>C0 Pi-top caveat: manual power-on,<br/>then systemd autostart UI"]

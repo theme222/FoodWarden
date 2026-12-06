@@ -1,0 +1,19 @@
+stateDiagram-v2
+    accTitle: Node F0 Deep-Sleep Duty Cycle and BLE Timing State Machine
+    accDescr: Measured E3 duty-cycle state transitions on KidBright32 from path5_f_power.csv and POWER.md showing 79.8% deep sleep and 20.2% active wake ratio.
+
+    [*] --> DEEP_SLEEP: ColdBoot esp_fill_random(8B session_salt)
+    DEEP_SLEEP --> SENSOR_WAKE: 5s Timer or S2 IO14 ext0 (Sleep 3.00 mA)
+
+    SENSOR_WAKE --> LED_DIAGNOSTIC: S1 IO16 Held at Wake
+    SENSOR_WAKE --> KEEPALIVE_PULSE: Every 4th Wake (20s) & no S1
+    SENSOR_WAKE --> BLE_SESSION: 6 Samples OR Door Open/Close OR S2
+    SENSOR_WAKE --> DEEP_SLEEP: Sample Only Done (340.1 ms, 46.50 mA)
+
+    LED_DIAGNOSTIC --> DEEP_SLEEP: Matrix Scroll Done (4-15s)
+
+    KEEPALIVE_PULSE --> BLE_SESSION: Pulse Done (800ms, 224.33 mA) -> BLE Due
+    KEEPALIVE_PULSE --> DEEP_SLEEP: Pulse Done (1132.6 ms total, No BLE)
+
+    BLE_SESSION --> DEEP_SLEEP: Notify FFF1 OK (2.84 s GATT, 53.50 mA)
+    BLE_SESSION --> DEEP_SLEEP: 5.0 s Adv Timeout -> 30s retry_holdoff

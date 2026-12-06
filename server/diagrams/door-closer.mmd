@@ -1,32 +1,30 @@
 flowchart TB
-    accTitle: Door closer hardware
-    accDescr: Power, motor drive and safety inputs from Fridge.drawio. This is a block diagram.
-    %% PlatformIO C++ / FreeRTOS with MQTTS. The controller mounts on top of the fridge.
-    %% Four fail-safes: limit switch ISR, INA219 stall cutoff, bounded motion timeout (CBD default 30 s) and MQTTS abort.
-    %% IR sensor at door seam stops forward drive when closed. Limit switch stops reverse drive at home.
-    %% INA219 samples at 100 Hz. The controller retracts at ≥ 1200 mA.
-    %% Driver supports PWM soft start and direction (PWMA 26, AIN1 27, AIN2 25).
-    %% JGY-370 12 V 18 RPM worm gear drives a 3D-printed arm with rolling wheel.
+    accTitle: Door closer hardware (Node D0)
+    accDescr: Mains-powered KidBright32 actuator hardware block diagram with 12V/5V isolated rails, INA219 current shunt, TB6612FNG driver, JGY-370 worm-gear motor, TCRT5000 IR sensor, limit switch ISR, and onboard safety buttons/buzzer.
+    %% PlatformIO C++17 / FreeRTOS (3 prioritized tasks) + Wi-Fi MQTTS TLS client (port 8883).
+    %% Four fail-safes: limit switch ISR (IO35), INA219 stall cutoff (>= 750 mA cal / 1200 mA spec), 30 s timeout, MQTTS/S1 abort.
 
     outlet["AC 220 V outlet"]
-    adapter["12 V wall adapter"]
-    jack["DC barrel jack"]
-    buck["Mini buck converter"]
-    door["D0 · KidBright32 / ESP32<br/>Local TLS MQTT and safety control"]
-    ir["Close-range IR sensor<br/>Stops forward drive on closure"]
-    limit["Limit switch<br/>Stops reverse drive at home"]
-    ina["INA219 current sensor<br/>Stall cutoff ≥ 1200 mA"]
-    driver["TB6612FNG motor driver"]
-    motor["JGY-370 worm-gear motor"]
+    adapter["12 V DC wall adapter"]
+    jack["DC barrel jack (star GND)"]
+    buck["LM2596 buck converter<br/>12 V -> 5.0 V Micro-USB"]
+    door["D0 · KidBright32 / ESP32-WROOM-32<br/>FreeRTOS 3 tasks · MQTTS TLS (8883)"]
+    ir["TCRT5000 IR obstacle sensor<br/>Door-closed detection"]
+    limit["KW11-3Z roller limit switch<br/>Home stop (1 kOhm pulldown)"]
+    buttons["Onboard S1/S2, Buzzer & 16x8 LED<br/>Abort (IO16), Close (IO14), Warn (IO13)"]
+    ina["TI INA219 current sensor<br/>0.1 Ohm shunt @ 100 Hz"]
+    driver["Toshiba TB6612FNG H-Bridge<br/>STBY = 3.3 V · CW/CCW/Short-brake"]
+    motor["JGY-370 12 V 18 RPM worm gear<br/>3D-printed arm + rolling wheel"]
 
     outlet --> adapter
     adapter -->|"12 V"| jack
-    jack -->|"12 V"| buck
-    buck -->|"5 V"| door
-    jack -->|"12 V"| ina
-    ina -->|"12 V"| driver
-    driver --> motor
-    door -->|"PWM and direction"| driver
-    door ---|"I2C1 · 0x40"| ina
-    ir -->|"GPIO 32"| door
-    limit -->|"GPIO 33 ISR"| door
+    jack -->|"12 V (22 AWG)"| buck
+    buck -->|"5.0 V Micro-USB"| door
+    jack -->|"12 V VIN+"| ina
+    ina -->|"12 V VIN- -> VM"| driver
+    driver -->|"12 V AO1 / AO2"| motor
+    door -->|"PWMA IO23 · AIN1 IO19 · AIN2 IO18"| driver
+    door ---|"I2C1 (IO4/5) or I2C0 (IO21/22) · 0x40"| ina
+    ir -->|"DO -> IO34 (IN3)"| door
+    limit -->|"RISING ISR -> IO35 (IN4)"| door
+    buttons ---|"ISRs & HT16K33 (0x70)"| door

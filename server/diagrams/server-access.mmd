@@ -1,22 +1,33 @@
 flowchart TB
-    accTitle: Server authentication and authorization boundaries
-    accDescr: Gateway tokens, verified user sessions and signed LINE webhooks use separate entry guards. Photos and realtime enforce fridge access.
-    request["Incoming HTTPS request"] --> route{"Entry route"}
-    route -->|"Gateway ingestion or camera inventory"| bearer["Extract Bearer token<br/>SHA-256 lookup in fridge_secrets"]
-    bearer --> tenant["Resolve exactly one fridge<br/>Validate body, timestamps and operation ID"]
-    route -->|"Dashboard API"| session["Better Auth cookie<br/>Verified user and normalized email"]
-    session --> membership{"Current fridge membership"}
-    membership -->|"Member"| member["Inventory, telemetry, status<br/>Private photos and live room"]
-    membership -->|"Owner"| owner["Settings, member roles, token rotation<br/>Family LINE and fridge deletion"]
-    session --> personal["Personal LINE and favorites<br/>Stable authenticated user ID"]
-    route -->|"LINE webhook"| signature["Bound raw body size<br/>HMAC-SHA256 signature verification"]
-    signature --> webhook["Event deduplication<br/>One-use pairing and lifecycle ordering"]
-    route -->|"Local dev login"| dev["APP_ENV must be development<br/>Production route disabled"]
-    tenant --> operations["Tenant-scoped D1 operations<br/>Bound inference quotas and receipts"]
+    accTitle: Server authentication, Origin and authorization boundaries
+    accDescr: Gateway SHA-256 Bearer tokens, Better Auth sessions with Origin CSRF/CSWSH checks, RBAC roles, maintenance gate, and HMAC-SHA256 LINE webhooks enforce strict tenant isolation.
+
+    request["Incoming HTTPS / WSS request"] --> maint{"MAINTENANCE_MODE = 1?"}
+    maint -->|"Mutations blocked (except health/ops)"| deny["Reject request (503 / 401 / 403)"]
+    maint -->|"Active"| route{"Entry route"}
+
+    route -->|"Gateway API (/api/telemetry, /status, /inventory)"| bearer["Extract Bearer token<br/>SHA-256 lookup in fridge_secrets"]
+    bearer --> tenant["Resolve single fridge tenant<br/>Validate JSON/JPEG, timestamps & UUID key"]
+
+    route -->|"Dashboard REST & WSS"| origin["enforceTrustedOrigin<br/>Verify Origin on mutations & WSS upgrades"]
+    origin --> session["Better Auth HttpOnly cookie<br/>Verified user & normalized email"]
+    session --> membership{"Fridge membership check"}
+    membership -->|"Member"| member["Inventory, restore undo, telemetry,<br/>status history, R2 photos & WSS room"]
+    membership -->|"Owner"| owner["Settings, roles, token rotation,<br/>family LINE, fridge deletion -> audit_log"]
+    session --> personal["Personal LINE pairing & favorites<br/>Scoped to authenticated user.id"]
+
+    route -->|"LINE webhook (/api/line/webhook)"| signature["Bound raw body size<br/>Verify HMAC-SHA256 x-line-signature"]
+    signature --> webhook["Event dedup (line_webhook_attempts)<br/>One-use 10-min pairing & watermark reset"]
+
+    route -->|"Local dev login"| dev["Require APP_ENV = development<br/>Disabled in production"]
+
+    tenant --> operations["Tenant-scoped D1 operations<br/>AI quotas (2000/500/40) & receipts"]
     member --> operations
     owner --> operations
-    operations --> photo["R2 photo stream<br/>Membership plus item reference<br/>No public bucket URLs"]
-    operations --> room["FridgeRoom WebSocket<br/>Upgrade and live session reauthorization<br/>Close on revocation or deletion"]
-    membership -->|"Missing or invalid"| deny["Deny private data access"]
+    operations --> photo["R2 photo stream<br/>Membership + active item check (no public URLs)"]
+    operations --> room["FridgeRoom Durable Object<br/>Live reauthorization; close on revoke/delete"]
+
+    origin -->|"Untrusted Origin"| deny
+    membership -->|"Missing or revoked"| deny
     bearer -->|"Invalid token"| deny
     signature -->|"Invalid signature"| deny

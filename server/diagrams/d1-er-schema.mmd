@@ -1,0 +1,159 @@
+erDiagram
+    accTitle: Cloudflare D1 Relational Schema (Migrations 0001-0011)
+    accDescr: Column-level Entity Relationship diagram across all core FoodWarden D1 tables from migrations 0001 through 0011 arranged in a compact multi-tier grid.
+
+    user {
+        TEXT id PK
+        TEXT email UK
+        INTEGER emailVerified
+    }
+    session {
+        TEXT id PK
+        TEXT userId FK
+        TEXT token UK
+        INTEGER expiresAt
+    }
+    user_line_profiles {
+        TEXT user_id PK,FK
+        TEXT line_user_id
+        INTEGER enabled
+        TEXT notify_mode
+    }
+    fridges {
+        TEXT id PK
+        TEXT name
+        TEXT line_target_id
+        TEXT ai_budget_owner
+        INTEGER last_seen_s
+    }
+    fridge_members {
+        TEXT fridge_id PK,FK
+        TEXT email PK
+        TEXT role
+        INTEGER added_at_s
+    }
+    fridge_secrets {
+        TEXT fridge_id PK,FK
+        TEXT gateway_token_hash UK
+        TEXT gemini_api_key
+    }
+    inventory {
+        TEXT id PK
+        TEXT fridge_id FK
+        TEXT name_th
+        TEXT name_en
+        TEXT category
+        TEXT estimated_expiry_date
+        TEXT image_storage_path
+        INTEGER deleted_at_s
+    }
+    camera_checkin_packs {
+        TEXT fridge_id PK,FK
+        TEXT photo_path PK
+        INTEGER unit_count
+    }
+    inventory_operations {
+        TEXT fridge_id PK,FK
+        TEXT operation_id PK
+        TEXT operation_type
+        TEXT request_hash
+        INTEGER response_status
+        TEXT pack_photo_path
+    }
+    photo_gc_claims {
+        TEXT key PK
+    }
+    ai_reservations {
+        TEXT id PK
+        TEXT owner_email
+        TEXT fridge_id FK
+        INTEGER started_s
+        INTEGER active_until_s
+    }
+    telemetry_samples {
+        TEXT fridge_id PK,FK
+        TEXT node_id PK
+        INTEGER timestamp_s PK
+        REAL temp_celsius
+        INTEGER voc_index
+        INTEGER light_ldr
+    }
+    telemetry_rollups {
+        TEXT fridge_id PK,FK
+        INTEGER resolution_s PK
+        TEXT node_id PK
+        INTEGER bucket_s PK
+        INTEGER sample_count
+        REAL temp_sum
+        REAL voc_sum
+        INTEGER light_max
+    }
+    door_events {
+        TEXT fridge_id PK,FK
+        TEXT node_id PK
+        INTEGER timestamp_s PK
+        TEXT status PK
+    }
+    alert_jobs {
+        INTEGER id PK
+        TEXT fridge_id FK
+        TEXT kind
+        TEXT payload
+        TEXT lease
+        INTEGER attempts
+    }
+    line_outbox {
+        TEXT id PK
+        TEXT fridge_id FK
+        TEXT alert_type
+        TEXT target_id
+        INTEGER attempts
+        INTEGER failed
+    }
+    system_status {
+        TEXT fridge_id PK,FK
+        INTEGER gateway_seen_s
+        INTEGER received_s
+        TEXT nodes_json
+    }
+    fridge_status_history {
+        TEXT fridge_id PK,FK
+        INTEGER gateway_seen_s PK
+        INTEGER received_s
+        TEXT nodes_json
+    }
+    line_pairing_codes {
+        TEXT code_hash PK
+        TEXT scope
+        TEXT fridge_id FK
+        TEXT user_id FK
+        INTEGER expires_at_s
+    }
+    audit_log {
+        TEXT id PK
+        TEXT fridge_id
+        TEXT actor_email
+        TEXT action
+        INTEGER created_at_s
+    }
+
+    user ||--o{ session : "auth"
+    user ||--o| user_line_profiles : "personal LINE"
+    session ||--o{ line_pairing_codes : "verifies 10m code"
+    fridges ||--|{ fridge_members : "RBAC"
+    fridge_members ||--|| fridge_secrets : "owner rotates key"
+    fridge_secrets ||--o{ audit_log : "audit trail"
+    fridges ||--o{ inventory : "FEFO items"
+    inventory ||--o| camera_checkin_packs : "2-48 packs"
+    camera_checkin_packs ||--o{ inventory_operations : "UUID v4 pack"
+    inventory_operations ||--o| photo_gc_claims : "R2 GC"
+    inventory_operations ||--o{ ai_reservations : "AI quota"
+    fridges ||--o{ telemetry_samples : "F0 BLE"
+    telemetry_samples ||--o{ telemetry_rollups : "600s/3600s"
+    telemetry_rollups ||--o{ alert_jobs : "15m >8C / >=250"
+    fridges ||--o{ door_events : "D0 safety"
+    door_events ||--o{ alert_jobs : "error trigger"
+    alert_jobs ||--o{ line_outbox : "leased push"
+    fridges ||--|| system_status : "heartbeat"
+    system_status ||--o{ fridge_status_history : "uptime 24h/72h"
+    line_outbox ||--o| user_line_profiles : "user notify"

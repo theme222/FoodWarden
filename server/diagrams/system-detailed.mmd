@@ -1,35 +1,26 @@
 flowchart TB
-    accTitle: FoodWarden detailed system and implementation boundaries
-    accDescr: Embedded nodes are designs in this branch; the Cloudflare server is implemented. Local safety does not depend on cloud access.
-    subgraph embedded["Embedded design - entry points are scaffolds on feat/server"]
-        sensors["F0 - KidBright32<br/>LM73 temperature, SGP40 VOC, LDR<br/>Battery BMS and sealed enclosure"]
-        sensor_tasks["FreeRTOS sampling and BLE tasks<br/>AES-128-GCM and RTC sync<br/>Deep sleep between cycles"]
-        camera["C0 - Pi-top 4, Python<br/>USB camera and PIR<br/>YOLO11n crops and human detection"]
-        lcd["5-inch LCD and buttons<br/>Thai and English prompts<br/>FEFO confirmation"]
-        queue[("Gateway durable offline queue<br/>Store and forward with backoff")]
-        broker["Local Mosquitto<br/>MQTT TLS on port 8883"]
-        door["D0 - KidBright32 FreeRTOS<br/>TB6612FNG and 12 V motor<br/>INA219, IR and home limit ISR"]
-        sensors --> sensor_tasks
-        sensor_tasks <-->|"BLE telemetry and clock"| camera
-        camera <--> lcd
-        camera <--> queue
-        camera <--> broker
-        broker <-->|"QoS 1 commands and safety events"| door
-    end
-    subgraph implemented["Implemented server - Cloudflare"]
-        worker["S - Hono Worker<br/>Session or gateway authorization<br/>Validation and tenant isolation"]
-        db[("D1<br/>Memberships, inventory, events<br/>Receipts, quotas and outboxes")]
-        photos[("Private R2<br/>JPEG crops and garbage collection")]
-        room["FridgeRoom Durable Object<br/>Per-fridge WebSocket broadcasts"]
-        spa["React dashboard and SWR<br/>Per-user memory cache<br/>Inventory, charts, devices and settings"]
-        cron["Cron<br/>Daily family digest and photo cleanup<br/>Minute outbox and personal digest jobs"]
-        worker <--> db
-        worker <--> photos
-        worker --> room
-        spa <-->|"Cookie REST and private photos"| worker
-        room -->|"WSS events"| spa
-        cron --> worker
-    end
-    queue -->|"HTTPS Bearer and idempotent retries"| worker
-    worker <-->|"Structured image inference"| gemini["G - Gemini API"]
-    worker <-->|"Signed webhook and push delivery"| line["L - LINE Messaging API"]
+    accTitle: FoodWarden detailed end-to-end system architecture
+    accDescr: Full implemented architecture spanning embedded edge nodes (F0, C0, D0) and Cloudflare backend (S) with Gemini 3.5 Flash Lite (G) and LINE (L) arranged across 5 balanced tiers.
+
+    sensors["F0 · KidBright32 (ESP32 FreeRTOS 3 tasks)<br/>SHT31 (0x44), SGP40 (0x59), LDR (IO36), 2x18650 BMS<br/>5s deep sleep (3.00 mA), keep-alive 800ms/20s"]
+    door["D0 · KidBright32 (ESP32 FreeRTOS 3 tasks)<br/>TB6612FNG + JGY-370 12V motor, INA219 (0x40 @ 100Hz)<br/>TCRT5000 (IO34), Limit ISR (IO35), S1/S2 ISRs"]
+    camera["C0 · Pi-top [4] / RPi 4 Gateway (Python 3.11)<br/>Logitech C270, PIR (GPIO 22), YOLO26n crop & person<br/>5-inch PyQt6 LCD (th/en), Mosquitto MQTTS, SQLite Queue"]
+
+    worker["S · Cloudflare Workers (Hono API)<br/>Origin CSRF/CSWSH, Bearer SHA-256,<br/>Better Auth OIDC, RBAC, Cron (*/5, 0 23 UTC)"]
+    room["FridgeRoom Durable Object<br/>SQLite + WebSocket Hibernation"]
+    db[("Cloudflare D1 (SQLite)<br/>Migrations 0001-0011: inventory, packs,<br/>rollups, uptime, alert_jobs, audit_log")]
+    photos[("Private Cloudflare R2<br/>Immutable JPEGs + GC claims")]
+    spa["React Web UI (Tailwind v4 + Base UI)<br/>SessionCache, SWR, lazy ChartPlotPanel,<br/>24h/72h Uptime & Restore Undo (th/en)"]
+    gemini["G · Gemini 3.5 Flash Lite<br/>Bilingual vision + FEFO match"]
+    line["L · LINE Messaging API<br/>HMAC webhook & 06:00 BKK digests"]
+
+    sensors <-->|"BLE GATT FFF0 · AES-128-GCM + 8B RTC"| camera
+    camera <-->|"MQTTS TLS 8883 QoS 1 (local offline safe)"| door
+    camera -->|"HTTPS Bearer + SQLite backoff"| worker
+    worker <--> db
+    worker <--> photos
+    worker --> room
+    worker <-->|"Structured JSON"| gemini
+    worker <-->|"Webhook & leased push"| line
+    room -->|"WSS live push"| spa
+    spa <-->|"Same-origin REST & private photos"| worker

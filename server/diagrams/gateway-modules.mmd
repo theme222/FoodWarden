@@ -1,0 +1,70 @@
+classDiagram
+    accTitle: Gateway Node C0 Python Module Class Architecture
+    accDescr: Multi-tier class diagram of camera/src/foodwarden_camera/ separating UI/Vision, Local Transport, and Cloud Sync layers cleanly.
+
+    class GatewayOrchestrator {
+        +handle_checkin_capture()
+        +handle_checkout_capture()
+        +_evaluate_safety_step()
+    }
+    class FoodWardenMainWindow {
+        +PyQt6 800x480 HDMI
+        +th/en i18n Up/Down/O/X
+    }
+    class PIRController {
+        +GPIO 22 SEN0018
+        +10m Idle Sleep Timer
+    }
+    class VisionDetector {
+        +load_model() YOLO26n
+        +crop_grocery(frame)
+        +detect_person(frame)
+    }
+    class WebcamCapture {
+        +read_frame() /dev/video0
+        +compress_jpeg()
+    }
+    class BLEReceiver {
+        +sync_time(client)
+        +connect_and_listen()
+        +handle_raw_telemetry(raw)
+    }
+    class AntiReplayValidator {
+        +validate_counter(salt, counter)
+    }
+    class PDRTracker {
+        +record_received()
+        +packet_delivery_rate()
+    }
+    class DoorMQTTClient {
+        +publish_close_door()
+        +publish_abort()
+        +handle_door_event()
+    }
+    class CloudSyncManager {
+        +send_or_enqueue_telemetry_batch()
+        +send_or_enqueue_door_event()
+        +flush_offline_queue()
+    }
+    class OfflineQueue {
+        +enqueue_telemetry_batch()
+        +enqueue_checkin()
+    }
+    class CloudClient {
+        +checkin_draft() / commit()
+        +checkout_draft() / commit()
+        +sync_telemetry()
+    }
+
+    GatewayOrchestrator --> FoodWardenMainWindow : UI
+    FoodWardenMainWindow --> PIRController : sleep wake
+    FoodWardenMainWindow --> VisionDetector : preview / capture
+    VisionDetector --> WebcamCapture : /dev/video0
+    GatewayOrchestrator --> BLEReceiver : GATT FFF0
+    BLEReceiver --> AntiReplayValidator : salt+cnt
+    BLEReceiver --> PDRTracker : PDR stats
+    BLEReceiver --> DoorMQTTClient : door ajar
+    DoorMQTTClient --> VisionDetector : person check
+    GatewayOrchestrator --> CloudSyncManager : sync / retry
+    CloudSyncManager --> CloudClient : HTTPS Bearer
+    CloudSyncManager --> OfflineQueue : SQLite cache

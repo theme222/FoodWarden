@@ -10,7 +10,7 @@
 - **[`API-REFERENCE.md`](API-REFERENCE.md):** authenticated Scalar UI (`/api/reference`), OpenAPI coverage, test requests, and CDN/runtime costs.
 - **[`ARCHITECTURE.md`](ARCHITECTURE.md):** Cloudflare topology, modular `workers/routes/*` layout, feature-sliced `src/features/*` + Tailwind CSS v4 / `@base-ui/react` frontend stack, `FridgeRoom` Durable Object WebSockets, React routes, and security model.
 - **[`GOAL.md`](GOAL.md):** Feature, integration, edge-case, and test verification checklist.
-- **[`wrangler.jsonc`](wrangler.jsonc) & [`migrations/0001_init.sql`](migrations/0001_init.sql):** Cloudflare Worker bindings (`DB`, `PHOTOS`, `FRIDGE_ROOM`, `ASSETS`), Cron Trigger (`0 23 * * *` and `* * * * *`), and D1 SQLite schema.
+- **[`wrangler.jsonc`](wrangler.jsonc) & [`migrations/`](migrations/):** Cloudflare Worker bindings (`DB`, `PHOTOS`, `FRIDGE_ROOM`, `ASSETS`), Cron Triggers (`0 23 * * *` and `*/5 * * * *` UTC), and D1 SQLite schema (`0001_init.sql` through `0011_audit_log.sql`).
 - **[`.dev.vars.example`](.dev.vars.example):** Local Wrangler secrets template for Worker development.
 - **Interfaces ([`interface/`](../interface/README.md)):**
   - [`CBS.md`](../interface/CBS.md) — Camera (`'C'`) ↔ Server (`'S'`) HTTPS Telemetry, Check-In/Out & Door Logs
@@ -115,7 +115,7 @@ bunx wrangler deploy
 
 ## 4. Diagrams
 
-Start with the [diagram guide](diagrams/README.md) and [detailed system view](diagrams/system-detailed.svg). The guide links all 15 hardware, workflow, server, data and safety views and distinguishes implemented server behavior from embedded designs. See [ARCHITECTURE.md](ARCHITECTURE.md) for the Cloudflare Worker topology.
+Start with the [diagram guide](diagrams/README.md) and [detailed system view](diagrams/system-detailed.svg). The guide links all 26 architecture, hardware, RTOS, wire-packet, FSM, database ER, cloud, security, UI, and quantitative benchmark views matching the implemented `main` codebase and [measured results](../latency_results/README.md). See [ARCHITECTURE.md](ARCHITECTURE.md) for the Cloudflare Worker topology.
 
 ### Work with a private D1 snapshot
 

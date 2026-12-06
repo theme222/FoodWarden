@@ -1,27 +1,33 @@
 sequenceDiagram
-    accTitle: Fridge sensor BLE telemetry design
-    accDescr: Planned behavior from FUC and the project summary. Firmware and gateway implementations are still scaffolds on this branch.
-    participant F as F0 sensor design
-    participant C as C0 gateway design
-    participant Q as Durable local queue design
-    participant S as Implemented Worker
-    Note over F,C: BLE GATT peripheral F and central C, sensor uses no Wi-Fi
-    F->>F: Wake, FreeRTOS tasks sample LM73, SGP40 and LDR
-    Note over F: Sensor failure becomes defined sentinel, not a blocked I2C loop
-    C->>F: Connect, negotiate MTU at least 128
-    C->>F: Write 8-byte little-endian Unix time to FFF2
-    F->>F: Pack 1 to 6 timestamped samples
-    Note over F,C: 15-byte authenticated header: version, node ID, session salt, counter
-    F-->>C: FFF1 notify: AAD header, AES-128-GCM ciphertext and tag
-    C->>C: Authenticate, check session/counter and decode sentinels
-    C->>Q: Persist validated sample before cloud delivery
-    F->>F: Finish bounded BLE cycle and enter deep sleep
+    accTitle: Fridge sensor BLE telemetry and cloud ingestion
+    accDescr: Implemented flow from FUC.md: F0 KidBright32 wakes every 5 s to sample SHT31, SGP40 and LDR, encrypts batches with AES-128-GCM over BLE GATT, and C0 buffers in SQLite before uploading to Cloudflare S.
+    participant F as F0 · Sensor
+    participant C as C0 · Gateway
+    participant Q as SQLite Queue
+    participant S as S · Worker
+
+    Note over F,C: Direct BLE GATT (Service FFF0) - zero Wi-Fi on F0
+    F->>F: Wake 5s timer or S2 IO14
+    F->>F: Sample SHT31 (auto I2C1/I2C0), SGP40 & LDR
+    Note over F: SHT31 RH compensates SGP40, faults emit sentinels
+    F->>F: Keep-alive LED every 4 wakes (800 ms / 20 s)
+
+    alt Every 6 wakes (30s), door event or S2 pressed
+        C->>F: BLE connect & negotiate MTU >= 128B
+        C->>F: Write 8B LE Unix time to char FFF2
+        F->>F: Pack 1-6 samples + AES-128-GCM
+        Note over F,C: 15B AAD (ver, node_id, 8B salt, 4B counter)
+        F-->>C: Notify FFF1 (15B AAD + ciphertext + 16B tag)
+        C->>C: Verify GCM tag & anti-replay counter
+        C->>Q: Persist validated batch to SQLite
+    end
+    F->>F: Enter deep sleep (3.00 mA / 46.50 mA read)
+
     alt Internet available
         Q->>S: HTTPS Bearer POST /api/telemetry
-        S->>S: Dedup by fridge, node and sample timestamp
-        S-->>Q: Ingested count
-        Q->>Q: Retire acknowledged batch
+        S->>S: Dedup key & update D1 rollups
+        S-->>Q: Ingested count + alert_jobs check
+        Q->>Q: Delete acknowledged batch
     else Internet unavailable
-        Q->>Q: Retain records and retry with exponential backoff
+        Q->>Q: Retain rows & exponential backoff
     end
-    Note over F,C: Application ACK/retry details need implementation and PDR measurement

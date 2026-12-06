@@ -1,20 +1,21 @@
 flowchart TB
-    accTitle: Camera and gateway hardware
-    accDescr: Gateway power, camera, display and motion sensor from Fridge.drawio. See the review notes for firmware differences.
+    accTitle: Camera and gateway hardware (Node C0)
+    accDescr: Pi-top [4] Raspberry Pi 4 gateway hardware block diagram connecting USB webcam, 5-inch HDMI LCD with 4 chassis buttons, SEN0018 PIR motion sensor, BLE 5.0 and Wi-Fi.
     %% Pi-top [4] runs Raspberry Pi OS Bookworm (64-bit) and Python 3.11 (uv).
-    %% YOLO11n handles food cropping and human detection. Mosquitto, Bleak and SQLite handle communications.
-    %% PyQt6 UI uses Up, Down, O and X. Check-out defaults to FEFO.
-    %% PIR wakes the display and webcam. They sleep after 10 minutes of inactivity.
+    %% YOLO26n (yolo26n.pt) runs local food cropping and human detection.
+    %% PyQt6 LCD UI uses Up, Down, O and X physical buttons (Thai default / English).
+    %% SEN0018 PIR on GPIO 22 wakes LCD/camera and triggers black overlay sleep after 10 min idle.
 
     outlet["AC 220 V outlet"]
-    brick["Pi-top USB-C power brick"]
-    gateway["C0 · Pi-top [4] / Raspberry Pi 4<br/>Local vision, Mosquitto and offline queue"]
-    webcam["Logitech 720p webcam"]
-    lcd["5-inch LCD<br/>Up, Down, O and X buttons"]
-    pir["Digital PIR motion sensor<br/>Wakes the screen and webcam"]
+    brick["Pi-top USB-C PD adapter<br/>15 V / 36 W"]
+    gateway["C0 · Pi-top [4] / Raspberry Pi 4<br/>Bookworm 64-bit · Python 3.11<br/>YOLO26n, Bleak BLE, Mosquitto TLS & SQLite"]
+    webcam["Logitech C270 720p webcam"]
+    lcd["5-inch HDMI LCD (800x480)<br/>Up, Down, O & X chassis buttons"]
+    pir["DFRobot SEN0018 PIR sensor<br/>Wakes LCD & camera"]
 
     outlet --> brick
-    brick -->|"USB-C · 5 V"| gateway
+    brick -->|"USB-C · 15 V PD"| gateway
     webcam -->|"USB-A · /dev/video0"| gateway
-    gateway -->|"Micro-HDMI + USB power"| lcd
-    pir -->|"GPIO 22 · 5 V"| gateway
+    gateway -->|"Micro-HDMI0 + USB-A 5 V power"| lcd
+    gateway <-->|"Internal I2C1 (GPIO 2/3) + SPI0 OLED"| lcd
+    pir -->|"BCM GPIO 22 · 5 V"| gateway

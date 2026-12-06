@@ -1,20 +1,21 @@
 flowchart TB
-    accTitle: Fridge sensor hardware
-    accDescr: Battery and sensing components from Fridge.drawio. This is a block diagram.
-    %% Main fridge: 173 × 91 cm. The sensor mounts inside the door in an IP65 enclosure with silica desiccant.
-    %% PlatformIO C++ / FreeRTOS with deep sleep. BLE GATT telemetry uses AES-128-GCM.
-    %% Onboard LDR GPIO 36, HT16K33 LED matrix (0x70), S1 GPIO 16 and S2 GPIO 14.
-    %% SGP40 VOC index 0–500. A MOSFET on GPIO 18 gates the heater.
-    %% Canonical temperature sensor is onboard LM73. SHT31 in the old drawing is not in the current contract.
+    accTitle: Fridge sensor hardware (Node F0)
+    accDescr: Battery-powered KidBright32 internal fridge sensor hardware block diagram with 2x18650 DW01A BMS, SHT31 temperature/humidity and SGP40 VOC on I2C1, onboard LDR on GPIO 36, HT16K33 matrix on I2C0, and S1/S2 inputs.
+    %% Main fridge interior near door gasket in IP65 moisture-sealed enclosure with silica desiccant.
+    %% PlatformIO C++17 / FreeRTOS (3 tasks) with deep sleep; BLE GATT AES-128-GCM (Service FFF0).
+    %% Measured 5V rail currents: 3.00 mA sleep, 46.50 mA read, 53.50 mA BLE, 224.33 mA keep-alive pulse (~7.6-8.4 days on 2x18650).
 
-    battery["18650 battery + BMS"]
-    fridge_sensor["F0 · KidBright32 / ESP32<br/>Deep sleep · IP65 with desiccant"]
-    light["Onboard LDR · GPIO 36"]
-    voc["SGP40 · VOC"]
-    temperature["Onboard LM73 · Temperature"]
+    battery["2x 18650 Li-ion (7000 mAh)<br/>Wemos V3 + DW01A BMS protection"]
+    fridge_sensor["F0 · KidBright32 / ESP32-WROOM-32<br/>Deep sleep · IP65 + silica desiccant<br/>Zero Wi-Fi · BLE 5.0 GATT"]
+    sht31["Sensirion SHT31<br/>Temp (C) + RH% compensation"]
+    sgp40["Sensirion SGP40<br/>VOC Index (0-500)"]
+    ldr["Onboard LDR phototransistor<br/>Door light (0-1000 scale)"]
+    matrix["16x8 LED Matrix (HT16K33)<br/>S1 diagnostics & 20 s keep-alive load"]
+    buttons["Onboard S1 (GPIO 16) & S2 (GPIO 14)<br/>Display readout / RTC deep-sleep wake"]
 
-    battery --> fridge_sensor
-    fridge_sensor --- light
-    fridge_sensor ---|"I2C1 · 0x59"| voc
-    fridge_sensor ---|"I2C0 · 0x4D"| temperature
-    %% I2C1 uses GPIO 21/22.
+    battery -->|"5 V Micro-USB (or 3.2 V LiFePO4 -> 3V3)"| fridge_sensor
+    fridge_sensor ---|"Auto I2C1 (GPIO 4/5) or I2C0 (21/22) · 0x44"| sht31
+    fridge_sensor ---|"Auto I2C1 (GPIO 4/5) or I2C0 (21/22) · 0x59"| sgp40
+    ldr -->|"ADC1_CH0 · GPIO 36"| fridge_sensor
+    fridge_sensor ---|"Onboard I2C0 (GPIO 21/22) · 0x70"| matrix
+    buttons -->|"ISR / wake triggers"| fridge_sensor

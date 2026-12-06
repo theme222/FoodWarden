@@ -1,0 +1,20 @@
+flowchart TB
+    accTitle: Server S Hono Worker API Route Map
+    accDescr: Complete endpoint inventory grouped into 3 auth columns and stacked route modules under server/workers/routes/.
+
+    entry["workers/index.ts<br/>Hono App + CORS + MAINTENANCE_MODE"]
+
+    entry --> hub_pub["Public, Auth & Docs"]
+    entry --> hub_gw["Gateway Bearer & Webhook"]
+    entry --> hub_dash["Dashboard Cookie + Origin + RBAC"]
+
+    hub_pub --> auth_r["auth.ts<br/>GET /api/health · /api/auth/config<br/>POST /api/auth/dev-login<br/>ALL /api/auth/* (Better Auth)"]
+    auth_r --> docs_r["docs.ts (Verified Session + CSP)<br/>GET /api/openapi.json<br/>GET /api/reference (Scalar UI)"]
+
+    hub_gw --> gw_ingest["gateway.ts · Ingestion (Bearer)<br/>POST /api/telemetry<br/>POST /api/door_events<br/>POST /api/status"]
+    gw_ingest --> gw_ai["gateway.ts · AI Vision (Bearer)<br/>POST /api/inventory/checkin[/draft]<br/>POST /api/inventory/checkout[/draft]"]
+    gw_ai --> line_wh["line.ts · Webhook (HMAC-SHA256)<br/>POST /api/line/webhook"]
+
+    hub_dash --> fr_r["fridges.ts (Tenant & WSS)<br/>GET|POST /api/fridges · GET /ws<br/>PATCH|DELETE /:id · /settings · /members"]
+    fr_r --> inv_r["inventory.ts (FEFO & R2)<br/>GET|POST /inventory · /analyze<br/>PATCH|DELETE /:id · /restore · /photo"]
+    inv_r --> mon_r["monitoring.ts · line.ts (UI)<br/>GET /telemetry, /status, /uptime, /activity<br/>/me/line*, /fridges/:id/line*, /favorites*"]

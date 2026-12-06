@@ -1,21 +1,20 @@
 flowchart TB
-    accTitle: Door closer local safety design
-    accDescr: Intended state transitions and independent safety inputs from CBD and project constraints. This is not implemented firmware in feat/server.
-    boot["Boot with motor safe"] --> home["Bounded retract toward home<br/>Home limit switch ISR stops reverse drive"]
-    home -->|"Home confirmed"| idle["Idle at home<br/>MQTT TLS connected or reconnecting"]
-    home -->|"Cannot home safely"| fault["Motor off and fault lockout<br/>Require fault handling before new motion"]
-    idle --> trigger["Gateway: door open over 60 s<br/>No person detected by local YOLO11n"]
-    trigger --> command["MQTT QoS 1 CLOSE_DOOR<br/>Target node and unique cmd_id<br/>Deduplicate and acknowledge"]
-    command --> closing["Forward drive via TB6612FNG<br/>Monitor IR, INA219 and motion deadline"]
-    closing -->|"IR confirms closed"| retract["Stop forward motion<br/>Retract with independent safety bounds"]
-    closing -->|"INA219 current at least 1200 mA"| abort["Stop drive immediately<br/>Record obstruction and retract safely"]
-    closing -->|"Hard motion deadline"| abort
-    closing -->|"MQTT ABORT: person or user cancel"| abort
-    abort --> retract
-    retract -->|"Home ISR"| result["Motor off<br/>Publish result and cmd_id acknowledgement"]
-    retract -->|"Timeout or failed safety input"| fault
-    result --> idle
-    result --> report["Gateway records door event<br/>Buffers cloud report while offline<br/>Worker sends safety notification"]
-    fault --> report
-    Note["Designed safety loop is local<br/>Cloud and Gemini are outside motor control<br/>CBD default command timeout is 30 s"]
-    Note --- closing
+    accTitle: Door closer local safety state machine and fail-safes
+    accDescr: Node D0 state transitions and 4 distinct hardware/software safety branches operating locally with Gateway C0 over MQTTS without cloud dependency.
+
+    boot["Boot / HOMING_ON_BOOT (IO35 Limit ISR)"] --> idle["IDLE at Home · MQTTS Connected"]
+    idle --> command["Trigger: C0 open > 60s (no person) / S2 ISR<br/>MQTTS CLOSE_DOOR + Warning Buzzer (IO13)"]
+    command --> closing["CLOSING · CW PWM (IO23)<br/>Monitor IR (IO34), INA219 (100Hz), 30s Timer"]
+
+    closing -->|"IR IO34 closed"| b_ir["IR Gasket Delay (75ms)<br/>Door Confirmed Shut"]
+    closing -->|"INA219 >= 750 mA"| b_stall["Stall / Obstruction Cutoff<br/>150ms blanking -> 11.4ms brake"]
+    closing -->|"30s deadline"| b_time["Hard Motion Timeout<br/>CBD Default 30 s Limit"]
+    closing -->|"MQTT / S1 IO16"| b_abort["Instantaneous Abort<br/>YOLO26n Person / S1 ISR"]
+
+    b_ir --> retract["RETRACTING (CCW) -> IO35 Home Limit ISR"]
+    b_stall --> retract
+    b_time --> retract
+    b_abort --> retract
+
+    retract -->|"Home confirmed"| result["IDLE + MQTTS ack_cmd_id<br/>C0 SQLite Queue -> S / LINE"]
+    retract -->|"Timeout / retract jam"| fault["FAULT Lockout (Motor Off)<br/>Publish fault -> S / LINE"]

@@ -1,0 +1,26 @@
+stateDiagram-v2
+    accTitle: Node D0 Firmware Safety Finite State Machine
+    accDescr: Exact C++ MotorState transitions, warning delays, hardware ISR cutoffs, INA219 stall recovery, and measured reflex timings on KidBright32.
+
+    [*] --> HOMING_ON_BOOT: Power-on / Reset (PB Brake -> CCW)
+    HOMING_ON_BOOT --> IDLE: Limit Switch IO35 ISR (60.7 us)
+    HOMING_ON_BOOT --> FAULT: 30s timeout or Retract Jam
+
+    IDLE --> PRE_WARN_BEEP: MQTTS CLOSE_DOOR / S2 IO14 ISR
+    PRE_WARN_BEEP --> CLOSING: 6x120ms Buzzer (731.2 ms) -> CW PWM IO23
+
+    CLOSING --> IR_GASKET_DELAY: TCRT5000 IO34 Door Closed
+    IR_GASKET_DELAY --> RETRACTING: 75 ms seal push (80.3 ms) -> CCW
+
+    CLOSING --> ABORT_BRAKE: INA219 Stall (11.41 ms after 150ms blanking)
+    CLOSING --> ABORT_BRAKE: S1 IO16 ISR (64.3 us)
+    CLOSING --> ABORT_BRAKE: MQTTS ABORT (57.2 ms from C0)
+    CLOSING --> ABORT_BRAKE: 30s Hard Motion Deadline
+    ABORT_BRAKE --> RETRACTING: Active Short-Brake -> Safe Retract
+
+    RETRACTING --> IDLE: Limit Switch IO35 ISR -> SUCCESS / ERROR Event
+    RETRACTING --> FAULT: 30s timeout or Retract Jam
+
+    IDLE --> FAULT: INA219 3x I2C Read Fail (INA219_I2C_UNRESPONSIVE)
+    CLOSING --> FAULT: INA219 3x I2C Read Fail (Instant Cutoff)
+    FAULT --> IDLE: Auto-Recovery (500ms probe x3 OK)
