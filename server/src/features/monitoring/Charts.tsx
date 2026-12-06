@@ -1,5 +1,5 @@
 import { BarChart3, DoorOpen } from "lucide-react";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import useSWR from "swr";
 import { StatusAlert } from "@/components/status-alert";
@@ -20,7 +20,11 @@ import {
   type ChartSeriesConfig,
 } from "./chart-helpers";
 import { ChartFilterControls } from "./ChartFilterControls";
-import { ChartPlotPanel } from "./ChartPlotPanel";
+const ChartPlotPanel = lazy(() =>
+  import("./ChartPlotPanel").then((module) => ({
+    default: module.ChartPlotPanel,
+  })),
+);
 import {
   CHART_SERIES,
   toggleSeriesSafely,
@@ -122,12 +126,14 @@ function ChartResultsView({
   }
   return (
     <>
-      <ChartPlotPanel
-        series={series}
-        points={points}
-        language={language}
-        axisTime={axisTime}
-      />
+      <Suspense fallback={<Skeleton className="h-56 w-full" />}>
+        <ChartPlotPanel
+          series={series}
+          points={points}
+          language={language}
+          axisTime={axisTime}
+        />
+      </Suspense>
       <ReadingTable
         key={`${range}:${activeNode ?? ""}`}
         fridgeId={fridgeId}
