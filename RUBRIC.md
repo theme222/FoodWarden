@@ -228,3 +228,21 @@ The presenter may be chosen at random by the examiner, so every member must prep
 ## 7 FAQ
 
 นิสิตสามารถสอบถามเพิ่มเติมได้ใน Tab Q&A
+
+The following paraphrases the instructor Q&A in the provided project PDF (28 Nov 2026, pages 11–13). Consult the course material for the original Thai wording.
+
+1. **Can a non-MCU board such as Raspberry Pi be used?** Yes.
+2. **Can a project run in classroom B for 24 hours?** In principle, yes, subject to the system and the arrangements.
+3. **Can a water or humidity sensor be used?** Yes; prevent spills and leaks into electronics.
+4. **Can E7 AI run on a gateway?** Yes, if the gateway is an MCU. A Raspberry Pi or computer does not count for E7.
+5. **Do development-kit sensors count for M1?** Yes, one type per distinct sensing component actually read and used. One chip measuring multiple quantities is one type; buttons and switches do not count.
+6. **Does a USB webcam count?** It counts as one camera type when connected to the team's node or gateway and read by the team's code. A laptop webcam does not count for M1 but can supply AI input for M4; an off-the-shelf IP camera does not count under section 2.3.
+7. **Does E5 require encryption on every node link?** No. The rubric requires an encrypted, authenticated cloud connection and no committed secrets; other link encryption is optional.
+8. **Can an unusable proposed sensor be replaced?** Yes; plans and components can change.
+9. **What if the proposal was submitted late by mistake?** Submit it as soon as possible; a late milestone incurs the section 4.4 deduction.
+10. **Does a vibration motor count as an actuator?** Yes, when it performs mechanical work such as shaking or feeding; vibration used only for alerts does not count.
+11. **Can a proposed sensor be replaced by another model of the same type?** Yes, without a score penalty; update the BOM and explain the change in the report.
+12. **Does a motor tachometer count as a sensor?** Yes, as one type on the board it is connected to, if its readings are used. Reading pulses by interrupt can also support E2.
+13. **Can a two-unit system have an actuator on only one?** Yes, for M2 if both units are part of the same node–gateway system and the system controls the actuator. M1 still requires at least two sensor types on the node and two on the gateway.
+14. **Can a power bank be used?** Yes. Check for low-current shutoff; the FAQ suggests accounting for conversion losses, with approximately 60–70% usable capacity for a power bank estimate.
+15. **Must power be logged continuously on every node?** No. Measure each operating state's current at least once and its duration on at least one battery-powered sleeping node; estimate duty-cycle current and battery life with stated assumptions. The mains-powered gateway need not be measured. Repeated readings with mean and min/max can support the quantitative-metrics variation point; choose a meter suitable for low sleep currents.
