@@ -1,3 +1,5 @@
+import { OperationConflictError } from "./operations";
+
 const MAX_NODES = 200;
 const MAX_CLOCK_SKEW_S = 300;
 
@@ -159,5 +161,7 @@ export async function ingestStatus(
       },
     };
   }
-  throw new Error("Concurrent status update; retry the report.");
+  throw new OperationConflictError(
+    "Concurrent status update; retry the report.",
+  );
 }

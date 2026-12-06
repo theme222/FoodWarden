@@ -30,18 +30,23 @@ export async function readLineProfile(
     }
   );
 }
+function normalizedFavoriteTuple(
+  nameTh: string,
+  nameEn: string,
+  category: string,
+): string {
+  return JSON.stringify(
+    [nameTh, nameEn, category].map((s) =>
+      s.trim().normalize("NFKC").toLowerCase(),
+    ),
+  );
+}
 async function favoriteKey(
   nameTh: string,
   nameEn: string,
   category: string,
 ): Promise<string> {
-  return sha256Hex(
-    JSON.stringify(
-      [nameTh, nameEn, category].map((s) =>
-        s.trim().normalize("NFKC").toLowerCase(),
-      ),
-    ),
-  );
+  return sha256Hex(normalizedFavoriteTuple(nameTh, nameEn, category));
 }
 export async function readFavorites(
   db: D1Database,
@@ -68,17 +73,32 @@ export async function readFavorites(
       .all<{ category: string }>(),
     db
       .prepare(
-        "SELECT name_th,name_en,category FROM inventory WHERE fridge_id=?",
+        "SELECT name_th,name_en,category FROM inventory WHERE fridge_id=? AND deleted_at_s IS NULL",
       )
       .bind(fridgeId)
       .all<{ name_th: string; name_en: string; category: string }>(),
   ]);
-  const counts = new Map<string, number>();
-  await Promise.all(
-    inventory.results.map(async (item) => {
-      const key = await favoriteKey(item.name_th, item.name_en, item.category);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }),
+  const categoryCounts: Record<string, number> = Object.fromEntries(
+    CATEGORIES.map((category) => [category, 0]),
+  );
+  const tupleCounts = new Map<string, number>();
+  for (const item of inventory.results) {
+    const tuple = normalizedFavoriteTuple(
+      item.name_th,
+      item.name_en,
+      item.category,
+    );
+    tupleCounts.set(tuple, (tupleCounts.get(tuple) ?? 0) + 1);
+    if (Object.hasOwn(categoryCounts, item.category)) {
+      categoryCounts[item.category]! += 1;
+    }
+  }
+  const counts = new Map<string, number>(
+    await Promise.all(
+      [...tupleCounts.entries()].map(
+        async ([tuple, count]) => [await sha256Hex(tuple), count] as const,
+      ),
+    ),
   );
   return {
     items: favorites.results.map((item) => ({
@@ -86,12 +106,7 @@ export async function readFavorites(
       count: counts.get(item.item_key) ?? 0,
     })),
     categories: categories.results.map((row) => row.category),
-    category_counts: Object.fromEntries(
-      CATEGORIES.map((category) => [
-        category,
-        inventory.results.filter((item) => item.category === category).length,
-      ]),
-    ),
+    category_counts: categoryCounts,
   };
 }
 export function validCategories(value: unknown): value is string[] {
@@ -112,7 +127,7 @@ export async function setFavorite(
 ): Promise<boolean> {
   const item = await db
     .prepare(
-      "SELECT name_th,name_en,category FROM inventory WHERE fridge_id=? AND id=?",
+      "SELECT name_th,name_en,category FROM inventory WHERE fridge_id=? AND id=? AND deleted_at_s IS NULL",
     )
     .bind(fridgeId, itemId)
     .first<{ name_th: string; name_en: string; category: string }>();

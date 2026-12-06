@@ -1,4 +1,4 @@
-import { afterEach, test, expect } from "bun:test";
+import { afterEach, test, expect, spyOn } from "bun:test";
 import {
   cleanup,
   render,
@@ -6,9 +6,15 @@ import {
   screen,
   waitFor,
   act,
+  fireEvent,
+  within,
 } from "@testing-library/react";
-import { useFridges, useFridgeRoom } from "@/data";
+import { useFridgeRoom } from "@/features/fridges/useFridgeRoom";
+import { useFridges } from "@/features/fridges/useFridges";
 import { SessionCache } from "@/components/session-cache";
+import { safeNextPath, signInDestination } from "@/features/auth/auth-client";
+import { FridgePage } from "@/app/fridge-workspace/FridgeWorkspace";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import type { ReactNode } from "react";
 import { ApiRequestError, isAccessError, swrOptions } from "@/lib/api";
 const originalFetch = globalThis.fetch;
@@ -26,6 +32,56 @@ afterEach(() => {
 const wrapper = ({ children }: { children: ReactNode }) => (
   <SessionCache>{children}</SessionCache>
 );
+
+test("LINE and /api/reference links preserve safe internal destinations and block open redirects", () => {
+  expect(
+    signInDestination({
+      pathname: "/fridges/demo_fridge/monitoring/history",
+      search: "?kind=door&date=2026-11-25",
+      hash: "#event",
+    }),
+  ).toBe(
+    "/fridges/demo_fridge/monitoring/history?kind=door&date=2026-11-25#event",
+  );
+  expect(
+    signInDestination({
+      pathname: "/",
+      search: "?next=%2Fapi%2Freference",
+      hash: "",
+    }),
+  ).toBe("/api/reference");
+  expect(
+    signInDestination({
+      pathname: "/",
+      search: "?next=%2Fme",
+      hash: "",
+    }),
+  ).toBe("/me");
+  for (const evil of [
+    "https://evil.example/steal",
+    "//evil.example",
+    "/\\evil.example",
+    "javascript:alert(1)",
+    "/%2f%2fevil.example",
+    "/api/overview",
+    "/fridges\u0000evil",
+  ]) {
+    expect(safeNextPath(evil)).toBeNull();
+    expect(
+      signInDestination({
+        pathname: "/",
+        search: `?next=${encodeURIComponent(evil)}`,
+        hash: "",
+      }),
+    ).toBe("/fridges");
+  }
+  expect(
+    signInDestination({ pathname: "//other.example", search: "", hash: "" }),
+  ).toBe("/fridges");
+  expect(
+    signInDestination({ pathname: "/api/overview", search: "", hash: "" }),
+  ).toBe("/fridges");
+});
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -124,6 +180,116 @@ class Socket extends EventTarget {
   }
 }
 
+test("the four-item fridge navigation groups charts and history while keeping old filter links", async () => {
+  globalThis.WebSocket = Socket as unknown as typeof WebSocket;
+  globalThis.fetch = Object.assign(
+    async () =>
+      json({ items: [], samples: [], status: null, events: [], rows: [] }),
+    { preconnect: originalFetch.preconnect },
+  );
+  function CurrentPage() {
+    const { pathname, search, hash } = useLocation();
+    return <output aria-label="Current URL">{pathname + search + hash}</output>;
+  }
+  const fridge = {
+    id: "test-fridge",
+    name: "Test fridge",
+    role: "owner",
+    lastSeenS: 0,
+    latest: null,
+  } as const;
+  render(
+    <SessionCache>
+      <MemoryRouter
+        initialEntries={["/fridges/test-fridge/history?kind=door#log"]}
+      >
+        <CurrentPage />
+        <Routes>
+          <Route
+            path="/fridges/:fridgeId/*"
+            element={
+              <FridgePage
+                fridges={[fridge]}
+                language="en"
+                onFridgesChanged={() => {}}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </SessionCache>,
+  );
+  await screen.findByRole("heading", { name: "Activity history" });
+  expect(screen.getByLabelText("Current URL").textContent).toBe(
+    "/fridges/test-fridge/monitoring/history?kind=door#log",
+  );
+  expect(
+    screen
+      .getByRole("combobox", { name: "Type" })
+      .querySelector('[data-slot="select-value"]')?.textContent,
+  ).toBe("Door");
+  for (const nav of screen.getAllByRole("navigation", {
+    name: "Test fridge",
+  })) {
+    const links = [...nav.querySelectorAll("a")];
+    expect(links).toHaveLength(4);
+    expect(nav.querySelector('[aria-current="page"]')?.textContent).toBe(
+      "Monitor",
+    );
+  }
+  expect(
+    screen.getByRole("link", { name: "History" }).getAttribute("aria-current"),
+  ).toBe("page");
+  await import("@/features/monitoring/Charts");
+  fireEvent.click(screen.getByRole("link", { name: "Charts" }));
+  await screen.findByRole(
+    "heading",
+    { name: "Sensor charts" },
+    { timeout: 2500 },
+  );
+  expect(
+    screen.getByRole("link", { name: "Charts" }).getAttribute("aria-current"),
+  ).toBe("page");
+
+  const bottomNav = screen
+    .getAllByRole("navigation", { name: "Test fridge" })
+    .find((nav) => nav.dataset.slot === "bottom-nav")!;
+  const monitor = within(bottomNav).getByRole("link", { name: "Monitor" });
+  const devices = within(bottomNav).getByRole("link", { name: "Devices" });
+  const hitTest = spyOn(document, "elementFromPoint").mockReturnValue(devices);
+  const capture = spyOn(bottomNav, "setPointerCapture").mockImplementation(
+    () => {},
+  );
+  try {
+    const start = {
+      pointerId: 1,
+      isPrimary: true,
+      pointerType: "touch",
+      clientX: 30,
+      clientY: 140,
+    };
+    const destination = { ...start, clientX: 190 };
+    fireEvent.pointerDown(monitor, start);
+    fireEvent.pointerMove(bottomNav, destination);
+    expect(devices.hasAttribute("data-preview")).toBe(true);
+    expect(monitor.getAttribute("aria-current")).toBe("page");
+    fireEvent.pointerCancel(bottomNav, destination);
+    expect(devices.hasAttribute("data-preview")).toBe(false);
+    expect(monitor.getAttribute("aria-current")).toBe("page");
+
+    fireEvent.pointerDown(monitor, start);
+    fireEvent.pointerMove(bottomNav, destination);
+    fireEvent.pointerUp(bottomNav, destination);
+    await waitFor(() =>
+      expect(devices.getAttribute("aria-current")).toBe("page"),
+    );
+    expect(devices.hasAttribute("data-preview")).toBe(false);
+  } finally {
+    capture.mockRestore();
+    hitTest.mockRestore();
+  }
+});
+
 test("WebSocket updates SWR telemetry, refreshes inventory and stops after revocation", async () => {
   Socket.sockets = [];
   globalThis.WebSocket = Socket as unknown as typeof WebSocket;
@@ -193,4 +359,38 @@ test("authorization failures are terminal rather than automatic retry candidates
     expect(typeof retry === "function" ? retry(error) : retry).toBe(false);
   }
   expect(isAccessError(new ApiRequestError(503))).toBe(false);
+});
+
+test("useFridgeRoom treats HTTP 401 as session expiration rather than revoked fridge membership", async () => {
+  Socket.sockets = [];
+  globalThis.WebSocket = Socket as unknown as typeof WebSocket;
+  globalThis.fetch = Object.assign(
+    async () =>
+      new Response(JSON.stringify({ error: "UNAUTHORIZED" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      }),
+    { preconnect: originalFetch.preconnect },
+  );
+
+  let lost = "";
+  const view = renderHook(
+    () =>
+      useFridgeRoom("test-fridge-401", null, (reason) => {
+        lost = reason;
+      }),
+    { wrapper },
+  );
+
+  await waitFor(() => expect(view.result.current.errors.inventory).toBe(true));
+  expect(lost).toBe("");
+  await waitFor(() =>
+    expect(view.result.current.connectionState).toBe("closed"),
+  );
+  const socketCount = Socket.sockets.length;
+  act(() => {
+    Socket.sockets[0]?.close(1006);
+  });
+  expect(Socket.sockets.length).toBe(socketCount);
+  view.unmount();
 });

@@ -14,6 +14,7 @@ export default defineConfig(async () => {
           bindings: {
             TEST_MIGRATIONS: migrations,
             APP_ENV: "development",
+            MAINTENANCE_MODE: "0",
             LINE_CHANNEL_ACCESS_TOKEN: "test-line-channel-token",
             LINE_CHANNEL_SECRET: "test-line-webhook-channel-secret",
             LINE_BOT_BASIC_ID: "@foodwarden-test",

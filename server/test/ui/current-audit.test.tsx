@@ -1,8 +1,9 @@
-import { test, expect, afterEach } from "bun:test";
+import { test, expect, afterEach, mock } from "bun:test";
 import { renderHook, waitFor, act, cleanup } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import type { ReactNode } from "react";
-import { useFridgeRoom } from "../../src/data";
+import { useFridgeRoom } from "../../src/features/fridges/useFridgeRoom";
+import { useSimulatorSender } from "../../src/features/simulator/useSimulatorSender";
 const originalFetch = globalThis.fetch;
 const originalWebSocket = globalThis.WebSocket;
 const originalFormData = globalThis.FormData;
@@ -83,12 +84,55 @@ test("regression: delayed older WebSocket status cannot replace newer displayed 
     expect(view.result.current.heartbeat?.gatewaySeenS).toBe(2000),
   );
 });
+
+test("regression: stale WebSocket close cannot downgrade an active replacement socket", async () => {
+  Socket.sockets = [];
+  globalThis.WebSocket = Socket as unknown as typeof WebSocket;
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const url = String(input);
+      let value: unknown = { events: [] };
+      if (url.endsWith("/inventory")) value = { items: [] };
+      if (url.includes("/telemetry")) value = { samples: [] };
+      if (url.endsWith("/status")) value = { status: null };
+      return new Response(JSON.stringify(value), {
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  const view = renderHook(() => useFridgeRoom("stale-ws-fridge", null), {
+    wrapper,
+  });
+  await waitFor(() => expect(view.result.current.history).toEqual([]));
+  const firstSocket = Socket.sockets[0]!;
+  act(() => firstSocket.open());
+  expect(view.result.current.connectionState).toBe("live");
+
+  // Simulate closing firstSocket cleanly before online event triggers a replacement,
+  // then simulate an unexpected delayed close on the stale firstSocket after secondSocket is live.
+  act(() => firstSocket.close(1006));
+  expect(view.result.current.connectionState).toBe("reconnecting");
+
+  act(() => {
+    window.dispatchEvent(new Event("online"));
+  });
+  const secondSocket = Socket.sockets[1]!;
+  expect(secondSocket).toBeDefined();
+  act(() => secondSocket.open());
+  expect(view.result.current.connectionState).toBe("live");
+
+  act(() => firstSocket.close(4003));
+  expect(view.result.current.connectionState).toBe("live");
+});
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, useParams } from "react-router-dom";
-import { FoodDetail } from "../../src/Food";
-import type { Food } from "../../src/model";
+import { FoodDetail } from "../../src/features/inventory/FoodDetail";
+import type { Food } from "../../src/lib/types";
 import { ConfirmationProvider } from "../../src/components/confirmation";
+import { Toaster } from "../../src/components/ui/sonner";
 test("regression: switching matching items while editing clears the previous draft", async () => {
   globalThis.FormData = window.FormData;
   const patches: { url: string; body: Record<string, unknown> }[] = [];
@@ -158,4 +202,117 @@ test("regression: switching matching items while editing clears the previous dra
   await waitFor(() => expect(patches).toHaveLength(1));
   expect(patches[0]!.url).toBe("/api/fridges/audit-fridge/inventory/b");
   expect(patches[0]!.body.name_en).toBe("New change for B");
+});
+
+test("regression: deleting from FoodDetail shows visible Undo action that restores the item and refreshes inventory", async () => {
+  const calls: {
+    url: string;
+    method: string;
+    body: Record<string, unknown> | null;
+  }[] = [];
+  let changedCalls = 0;
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const body =
+        typeof init?.body === "string"
+          ? (JSON.parse(init.body) as Record<string, unknown>)
+          : null;
+      calls.push({ url: String(input), method, body });
+      return new Response(
+        JSON.stringify({ item_id: body?.item_id ?? "restored-1" }),
+        { status: method === "POST" ? 201 : 200 },
+      );
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const sample: Food = {
+    id: "item-del-1",
+    nameEn: "Greek Yogurt",
+    nameTh: "โยเกิร์ตกรีก",
+    expiry: "2027-02-23",
+    category: "Dairy",
+    adviceEn: "",
+    adviceTh: "",
+    hasPhoto: false,
+  };
+  render(
+    <MemoryRouter initialEntries={["/fridges/audit-fridge/food/item-del-1"]}>
+      <ConfirmationProvider language="th">
+        <Routes>
+          <Route
+            path="/fridges/:fridgeId/food/:itemId"
+            element={
+              <FoodDetail
+                itemId="item-del-1"
+                items={[sample]}
+                fridgeId="audit-fridge"
+                language="th"
+                onChanged={() => {
+                  changedCalls++;
+                }}
+              />
+            }
+          />
+          <Route path="/fridges/:fridgeId" element={<p>Inventory Home</p>} />
+        </Routes>
+        <Toaster />
+      </ConfirmationProvider>
+    </MemoryRouter>,
+  );
+
+  const user = userEvent.setup({ document });
+  await user.click(screen.getByRole("button", { name: "นำออก" }));
+  const confirmDialog = await screen.findByRole("alertdialog");
+  await user.click(
+    [...confirmDialog.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("นำออก"),
+    )!,
+  );
+
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]!.method).toBe("DELETE");
+  expect(calls[0]!.url).toBe("/api/fridges/audit-fridge/inventory/item-del-1");
+  expect(changedCalls).toBe(1);
+
+  const undoBtn = await screen.findByRole("button", { name: "เลิกทำ" });
+  expect(await screen.findByText(/นำ "โยเกิร์ตกรีก" ออกแล้ว/)).toBeTruthy();
+
+  await user.click(undoBtn);
+  await waitFor(() =>
+    expect(calls.some((call) => call.method === "POST")).toBe(true),
+  );
+  const postCall = calls.find((call) => call.method === "POST")!;
+  expect(postCall.url).toBe(
+    "/api/fridges/audit-fridge/inventory/item-del-1/restore",
+  );
+  await waitFor(() => expect(changedCalls).toBe(2));
+});
+
+test("regression: simulator keeps the HTTP status when the response body fails", async () => {
+  globalThis.fetch = Object.assign(
+    async () => {
+      const response = new Response(null, { status: 503 });
+      response.text = async () => {
+        throw new Error("Response stream interrupted");
+      };
+      return response;
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const onSuccess = mock(() => {});
+  const { result } = renderHook(() =>
+    useSimulatorSender("test", false, onSuccess),
+  );
+
+  await act(async () => {
+    expect(await result.current.send("/api/test", {})).toBe(false);
+  });
+
+  expect(result.current.logs[0]).toMatchObject({
+    ok: false,
+    status: 503,
+    responseText: "Could not read the response body",
+  });
+  expect(onSuccess).not.toHaveBeenCalled();
 });

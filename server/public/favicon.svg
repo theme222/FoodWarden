@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <style>
+    .body {
+      fill: #1b2318;
+    }
+    .detail {
+      fill: #cbe086;
+    }
+    @media (prefers-color-scheme: dark) {
+      .body {
+        fill: #cbe086;
+      }
+      .detail {
+        fill: #1b2318;
+      }
+    }
+  </style>
+  <rect class="body" x="5" y="1.5" width="22" height="29" rx="5.5" />
+  <rect class="detail" x="5" y="11" width="22" height="2" />
+  <rect class="detail" x="9" y="5" width="2.4" height="3.8" rx="1.2" />
+  <rect class="detail" x="9" y="15.8" width="2.4" height="6.8" rx="1.2" />
+  <circle class="detail" cx="21" cy="23.2" r="2.4" />
+</svg>

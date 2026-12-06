@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
-import { SCALAR_ASSET_PATH, SCALAR_VERSION } from "./scalar-assets";
+import { SCALAR_ASSET_PATH, SCALAR_VERSION } from "./scalar-assets.ts";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -47,6 +47,20 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), scalarAssets()],
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: "react-runtime",
+                test: /[/\\]node_modules[/\\](react|react-dom|scheduler)[/\\]/,
+              },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         "@": path.resolve(import.meta.dirname, "./src"),

@@ -97,3 +97,11 @@ All features must be measurable and verifiable. Keep testing hooks in code for:
 4. **Power Profile:** Documented sleep vs. active current measurements for Node `'F'`.
 5. **AI Inference Metrics:** Latency and confidence thresholds for edge YOLO and cloud Gemini 3.5 Flash Lite calls.
 6. **System Uptime:** Continuous error-free operation over a >24-hour test period.
+
+## 5. Server Web UI Architecture
+
+* **Single Styling System (Tailwind CSS v4):** Target one clean entrypoint (`server/src/index.css`) with `@theme inline` semantic tokens (`green`, `blue`, `pink`), light-only WCAG AA/AAA contrast, and zero custom legacy component CSS classes (no `.btn`, `.panel`, `.wrap`, `.chip`, `.fcard`, `.add-form`).
+* **UI Primitives (`@base-ui/react` + CVA):** Build all shared controls exclusively under `server/src/components/ui/` using `@base-ui/react`, `class-variance-authority`, and `cn()`. Never install or reintroduce `@ui-sdk/*`.
+* **Feature-Scoped Structure:** Keep `server/src/` modular and feature-sliced (`< 250 lines/file` target) without altering existing API routes, D1 schemas, auth flows, or URL paths.
+* **UX Non-Negotiables:** Bilingual `th`/`en` (Asia/Bangkok calendar), FEFO-first inventory sorting, mobile-friendly `≥ 44px` tap targets, and explicit `AlertDialog` confirmation for destructive actions.
+* **Verification Gate:** Every server change must pass `cd server && bun run check && bun run test:all && bun run build` (plus `bun run format:check`).

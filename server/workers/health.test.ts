@@ -1,6 +1,8 @@
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
+import { app } from "./index";
+import type { AppBindings } from "./types";
 
 interface TestEnv {
   DB: D1Database;
@@ -9,6 +11,7 @@ interface TestEnv {
 
 const EXPECTED_TABLES = [
   "inventory_operations",
+  "camera_checkin_packs",
   "draft_operations",
   "line_pairing_codes",
   "line_webhook_attempts",
@@ -22,6 +25,8 @@ const EXPECTED_TABLES = [
   "account",
   "ai_reservations",
   "alert_cooldowns",
+  "alert_jobs",
+  "audit_log",
   "door_events",
   "fridge_members",
   "fridge_secrets",
@@ -33,6 +38,8 @@ const EXPECTED_TABLES = [
   "photo_gc_claims",
   "session",
   "system_status",
+  "fridge_status_history",
+  "telemetry_rollups",
   "telemetry_samples",
   "user",
   "verification",
@@ -60,15 +67,6 @@ describe("worker scaffold and D1 schema", () => {
     expect(await response.json()).toEqual({ ok: true, database: "ok" });
   });
 
-  it("returns default UI version flag from GET /api/ui/config", async () => {
-    const response = await exports.default.fetch("http://localhost/api/ui/config");
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      defaultVersion: "v2",
-      locked: false,
-    });
-  });
-
   it("returns JSON 404 envelope for unknown /api/* routes", async () => {
     const response = await exports.default.fetch(
       "http://localhost/api/does-not-exist",
@@ -78,5 +76,36 @@ describe("worker scaffold and D1 schema", () => {
       error: "NOT_FOUND",
       message: "Unknown API route.",
     });
+  });
+
+  it("blocks UI and general API in MAINTENANCE_MODE while keeping gateway ingest routes open", async () => {
+    const maintEnv: AppBindings = {
+      ...(env as unknown as AppBindings),
+      MAINTENANCE_MODE: "1",
+    };
+
+    const pageRes = await app.fetch(
+      new Request("http://localhost/fridges"),
+      maintEnv,
+    );
+    expect(pageRes.status).toBe(503);
+    expect(pageRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(await pageRes.text()).toContain("FoodWarden ปิดปรับปรุงชั่วคราว");
+
+    const apiRes = await app.fetch(
+      new Request("http://localhost/api/auth/get-session"),
+      maintEnv,
+    );
+    expect(apiRes.status).toBe(503);
+    expect(await apiRes.json()).toEqual({
+      error: "SERVICE_UNAVAILABLE",
+      message: "FoodWarden is temporarily closed for maintenance.",
+    });
+
+    const gatewayRes = await app.fetch(
+      new Request("http://localhost/api/telemetry", { method: "POST" }),
+      maintEnv,
+    );
+    expect(gatewayRes.status).toBe(401);
   });
 });

@@ -4,13 +4,12 @@ export interface AppBindings {
   ASSETS: Fetcher;
   FRIDGE_ROOM: DurableObjectNamespace;
   APP_ENV: string;
+  MAINTENANCE_MODE?: string;
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   DEV_AUTH_BYPASS_EMAIL?: string;
-  UI_VERSION?: string;
-  UI_VERSION_LOCK?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   GEMINI_FALLBACK_MODEL?: string;
@@ -36,11 +35,13 @@ type ApiErrorCode =
   | "FORBIDDEN"
   | "INVALID_TOKEN"
   | "INVALID_PAYLOAD"
+  | "INVALID_RANGE"
   | "PAYLOAD_TOO_LARGE"
   | "UNIDENTIFIABLE"
   | "NOT_FOUND"
   | "METHOD_NOT_ALLOWED"
   | "CONFLICT"
+  | "OPERATION_PENDING"
   | "PHOTO_NOT_FOUND"
   | "RATE_LIMITED"
   | "SERVICE_UNAVAILABLE"

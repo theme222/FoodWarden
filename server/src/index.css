@@ -1,0 +1,334 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource/lexend/400.css";
+@import "@fontsource/lexend/500.css";
+@import "@fontsource/lexend/600.css";
+@import "@fontsource/lexend/700.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/400.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/500.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/600.css";
+@import "@fontsource/ibm-plex-sans-thai-looped/700.css";
+
+@theme inline {
+  --font-sans:
+    "Lexend", "IBM Plex Sans Thai Looped", "Noto Sans Thai", "Sarabun",
+    "Tahoma", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-lime: var(--lime);
+  --color-lime-foreground: var(--lime-ink);
+  --color-lime-soft: var(--lime-soft);
+  --color-hero: var(--hero-bg);
+  --color-leaf: var(--leaf);
+  --color-group: var(--group);
+  --color-on-dark-accent: var(--on-dark-2);
+  --color-fresh: var(--fresh);
+  --color-fresh-foreground: var(--on-fresh);
+  --color-fresh-surface: var(--fresh-surface);
+  --color-fresh-border: var(--fresh-border);
+  --color-fresh-ink: var(--fresh-ink);
+  --color-soon: var(--soon);
+  --color-soon-foreground: var(--on-soon);
+  --color-soon-pill: var(--soon-pill-bg);
+  --color-soon-surface: var(--soon-surface);
+  --color-soon-border: var(--soon-border);
+  --color-soon-ink: var(--soon-ink);
+  --color-soon-soft: var(--soon-soft);
+  --color-bad-surface: var(--bad-surface);
+  --color-bad-border: var(--bad-border);
+  --color-bad-ink: var(--bad-ink);
+  --color-bad-soft: var(--bad-soft);
+  --color-take: var(--take);
+  --color-take-hover: var(--take-hover);
+  --color-take-soft: var(--take-soft);
+  --color-take-ink: var(--take-ink);
+  --color-edit-soft: var(--edit-soft);
+  --color-edit-ink: var(--edit-ink);
+  --color-star-on: #f5d96b;
+  --color-star-ink: #5a3d00;
+  --color-toast-error: #ff8a75;
+  --color-status-ok-bright: #7ae582;
+  --color-status-late-bright: #fbbf24;
+  --color-status-off-bright: #ff8585;
+  --color-surface-contrast: #ffffff;
+  --color-ink-strong: #161a12;
+  --color-line-brand: #06c755;
+  --color-scrim: var(--scrim);
+
+  --color-chart-1: #d9531e;
+  --color-chart-2: #1971c2;
+  --color-chart-3: #b57f00;
+  --color-chart-4: var(--lime);
+  --color-chart-5: var(--dark);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+:root {
+  color-scheme: light;
+
+  /* FoodWarden Calm Organic Bento (Green default — WCAG AA/AAA) */
+  --bg: #f3f6ee;
+  --surface: #ffffff;
+  --surface-2: #eef2e6;
+  --ink: #182015;
+  --muted-ink: #4e5b47;
+  --lime: #cbe086;
+  --lime-ink: #1a260a;
+  --lime-soft: #e5eed0;
+  --hero-bg: #dceab4;
+  --leaf: #386214;
+  --dark: #1b2318;
+  --on-dark: #f4f7ee;
+  --on-dark-2: #cbe086;
+  --rule: #d9e2cc;
+  --group: #e6ece0;
+  --scrim: rgba(24, 32, 21, 0.52);
+
+  /* Invariant semantic status tokens */
+  --fresh: #26601c;
+  --on-fresh: #ffffff;
+  --fresh-surface: #eff7ea;
+  --fresh-border: #c4deb8;
+  --fresh-ink: #1d4e15;
+
+  --soon: #c47a0e;
+  --soon-pill-bg: #f6dc9e;
+  --on-soon: #472b00;
+  --soon-surface: #fef8eb;
+  --soon-border: #ebd4a7;
+  --soon-ink: #704500;
+  --soon-soft: #faeccf;
+
+  --bad: #b93221;
+  --on-bad: #ffffff;
+  --bad-surface: #fdf2f0;
+  --bad-border: #ebc3bc;
+  --bad-ink: #8e2316;
+  --bad-soft: #f9e3df;
+
+  --take: #b84214;
+  --take-hover: #9c360f;
+  --take-soft: #fbe9e1;
+  --take-ink: #8e300c;
+  --edit-soft: #f9eecc;
+  --edit-ink: #694600;
+
+  /* Semantic surface/control mapping */
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--dark);
+  --primary-foreground: var(--on-dark);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-2);
+  --muted-foreground: var(--muted-ink);
+  --accent: var(--lime-soft);
+  --accent-foreground: var(--lime-ink);
+  --destructive: var(--bad);
+  --destructive-foreground: var(--on-bad);
+  --border: var(--rule);
+  --input: var(--surface-2);
+  --ring: var(--leaf);
+
+  --radius: 0.625rem;
+  --r: 22px;
+  --r-sm: 14px;
+}
+
+:root[data-color="blue"] {
+  --bg: #eef4f9;
+  --surface-2: #e6eff6;
+  --ink: #101d29;
+  --muted-ink: #45596b;
+  --lime: #9ccbf0;
+  --lime-ink: #0b2942;
+  --lime-soft: #dcebf7;
+  --hero-bg: #d4e7f7;
+  --leaf: #1b5888;
+  --dark: #13212e;
+  --on-dark: #f0f6fb;
+  --on-dark-2: #a9d0f2;
+  --rule: #cddce9;
+  --group: #e1ebf4;
+}
+
+:root[data-color="pink"] {
+  --bg: #f8f0f2;
+  --surface: #ffffff;
+  --surface-2: #f2e6ea;
+  --ink: #25151c;
+  --muted-ink: #634a54;
+  --lime: #f0b2c6;
+  --lime-ink: #471024;
+  --lime-soft: #f7dce5;
+  --hero-bg: #f4d3de;
+  --leaf: #942e52;
+  --dark: #28161e;
+  --on-dark: #fbf2f5;
+  --on-dark-2: #f4bfd0;
+  --rule: #e7d1d8;
+  --group: #efe0e5;
+  --bad: #b41e1e;
+  --on-bad: #ffffff;
+  --bad-surface: #fff2ef;
+  --bad-border: #d94c4c;
+  --bad-soft: #fde0da;
+  --bad-ink: #821313;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    min-width: 320px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  h1 {
+    font-size: 2rem;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    font-weight: 700;
+    text-wrap: wrap;
+  }
+  h2 {
+    font-size: 1.2rem;
+    line-height: 1.38;
+    font-weight: 600;
+    text-wrap: wrap;
+  }
+  h3 {
+    font-size: 1rem;
+    line-height: 1.38;
+    font-weight: 600;
+    text-wrap: wrap;
+  }
+  a {
+    color: inherit;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  button,
+  a,
+  input,
+  select {
+    -webkit-tap-highlight-color: transparent;
+  }
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  @media (pointer: coarse) {
+    button[type="submit"][data-slot="button"] {
+      min-height: 44px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@layer components {
+  .skip-to-content {
+    position: fixed;
+    z-index: 100;
+    inset-block-start: 8px;
+    inset-inline-start: 8px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    transform: translateY(calc(-100% - 12px));
+  }
+  .skip-to-content:focus {
+    transform: none;
+  }
+}
+
+/* Light-only application theme; dark utilities require an explicit .dark ancestor. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@utility pb-sheet-safe {
+  padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@utility pb-safe-inset {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@utility transition-width {
+  transition-property: width;
+}
+
+@utility touch-callout-none {
+  -webkit-touch-callout: none;
+}
+
+@media (max-width: 767px) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    --offset-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    --mobile-offset-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  body:has(nav[data-slot="bottom-nav"])
+    [data-sonner-toaster][data-y-position="bottom"] {
+    --offset-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    --mobile-offset-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}

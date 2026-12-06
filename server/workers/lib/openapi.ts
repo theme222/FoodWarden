@@ -103,7 +103,12 @@ const schemas: Record<string, Schema> = {
     last_seen_s: timestamp,
     last_telemetry: { anyOf: [ref("TelemetrySample"), { type: "null" }] },
     inventory_count: { type: "integer", minimum: 0 },
-    expiring_soon_count: { type: "integer", minimum: 0, description: "Items expiring today through three calendar days ahead in Asia/Bangkok." },
+    expiring_soon_count: {
+      type: "integer",
+      minimum: 0,
+      description:
+        "Items expiring today through three calendar days ahead in Asia/Bangkok.",
+    },
   }),
   Settings: object({
     id: text,
@@ -252,24 +257,6 @@ route(
         object({
           googleEnabled: { type: "boolean" },
           devLoginEnabled: { type: "boolean" },
-        }),
-      ),
-    },
-  },
-);
-route(
-  "/api/ui/config",
-  get,
-  "Read default dashboard UI version and emergency lock flag",
-  "Authentication",
-  {
-    security: [],
-    responses: {
-      "200": response(
-        "UI version feature flag configuration",
-        object({
-          defaultVersion: { type: "string", enum: ["v1", "v2"] },
-          locked: { type: "boolean" },
         }),
       ),
     },
@@ -463,6 +450,34 @@ route(
   },
 );
 route(
+  "/api/fridges/{fridgeId}/inventory/analyze",
+  post,
+  "Analyze a food photo with AI without saving",
+  "Inventory",
+  {
+    description:
+      "Members and owners. Returns an AI draft (bilingual name, category, estimated expiry, storage recommendation) for user review before committing.",
+    requestBody: body(object({ jpeg_base64: text })),
+    responses: {
+      "200": response(
+        "AI draft",
+        object({
+          name_th: text,
+          name_en: text,
+          category: ref("Category"),
+          category_th: text,
+          estimated_shelf_life_days: { type: "integer" },
+          estimated_expiry_date: date,
+          storage_recommendation_th: text,
+          storage_recommendation_en: text,
+          confidence: { type: "number" },
+          unit_count: { type: "integer" },
+        }),
+      ),
+    },
+  },
+);
+route(
   "/api/fridges/{fridgeId}/inventory/{itemId}",
   patch,
   "Edit an inventory item",
@@ -480,7 +495,7 @@ route(
 route(
   "/api/fridges/{fridgeId}/inventory/{itemId}",
   del,
-  "Delete an item and its photo",
+  "Soft-delete an item from active inventory",
   "Inventory",
   {
     responses: {
@@ -490,6 +505,24 @@ route(
           ok: { type: "boolean" },
           item_id: text,
           deleted: { type: "boolean" },
+        }),
+      ),
+    },
+  },
+);
+route(
+  "/api/fridges/{fridgeId}/inventory/{itemId}/restore",
+  post,
+  "Restore a soft-deleted item and its photo",
+  "Inventory",
+  {
+    responses: {
+      "200": response(
+        "Restored",
+        object({
+          ok: { type: "boolean" },
+          item_id: text,
+          restored: { type: "boolean" },
         }),
       ),
     },
@@ -523,13 +556,29 @@ route(
       {
         in: "query",
         name: "range",
-        schema: { type: "string", enum: ["1h", "24h", "7d"], default: "1h" },
+        schema: {
+          type: "string",
+          enum: ["1h", "24h", "7d", "30d", "all"],
+          default: "1h",
+        },
         description: "Unknown values fall back to 1h.",
+      },
+      {
+        in: "query",
+        name: "mode",
+        schema: { type: "string", enum: ["trend", "page"], default: "trend" },
+      },
+      { in: "query", name: "node", schema: { type: "string" } },
+      { in: "query", name: "page", schema: { type: "integer", minimum: 1 } },
+      {
+        in: "query",
+        name: "pageSize",
+        schema: { type: "integer", minimum: 1, maximum: 100, default: 10 },
       },
     ],
     responses: {
       "200": response(
-        "Up to 2,000 samples in chronological order",
+        "Trend samples in chronological order, or paginated raw samples when mode=page",
         object({ samples: array(ref("TelemetrySample")) }),
       ),
     },
@@ -550,36 +599,109 @@ route(
   },
 );
 route(
+  "/api/fridges/{fridgeId}/uptime",
+  get,
+  "Read measured uptime per node",
+  "Monitoring",
+  {
+    parameters: [
+      {
+        in: "query",
+        name: "range",
+        schema: { type: "string", enum: ["24h", "72h"], default: "24h" },
+      },
+    ],
+    responses: {
+      "200": response(
+        "24 buckets per node. Durations are seconds.",
+        object({
+          startS: timestamp,
+          endS: timestamp,
+          bucketS: { type: "integer" },
+          nodes: array(
+            object({
+              id: text,
+              buckets: array(
+                object({
+                  online: timestamp,
+                  offline: timestamp,
+                  unknown: timestamp,
+                }),
+              ),
+            }),
+          ),
+        }),
+      ),
+    },
+  },
+);
+route(
   "/api/fridges/{fridgeId}/activity",
   get,
   "Read paginated fridge activity",
   "Monitoring",
   {
     parameters: [
-      { in: "query", name: "kind", schema: { type: "string", enum: ["inventory", "door", "sensor"], default: "inventory" } },
-      { in: "query", name: "date", schema: { type: "string", format: "date" }, description: "Calendar date in Asia/Bangkok. Omit to browse all dates." },
-      { in: "query", name: "before", schema: { type: "string" }, description: "Opaque next cursor from the previous page." },
+      {
+        in: "query",
+        name: "kind",
+        schema: {
+          type: "string",
+          enum: ["inventory", "door", "sensor"],
+          default: "inventory",
+        },
+      },
+      {
+        in: "query",
+        name: "date",
+        schema: { type: "string", format: "date" },
+        description: "Calendar date in Asia/Bangkok. Omit to browse all dates.",
+      },
+      {
+        in: "query",
+        name: "before",
+        schema: { type: "string" },
+        description: "Opaque next cursor from the previous page.",
+      },
     ],
     responses: {
-      "200": response("Up to 15 activities in newest-first order", object({
-        rows: {
-          type: "array",
-          maxItems: 15,
-          items: { anyOf: [
-            { allOf: [ref("DoorEvent"), object({ id: { type: "integer" } })] },
-            { allOf: [ref("TelemetrySample"), object({ id: { type: "integer" } })] },
-            object({
-              id: { type: "integer" },
-              timestamp_s: timestamp,
-              action: { type: "string", enum: ["created", "updated", "deleted"] },
-              name_th: text,
-              name_en: text,
-              source: { enum: ["CAMERA", "WEB_MANUAL", null] },
-            }),
-          ] },
-        },
-        next: { type: ["string", "null"] },
-      })),
+      "200": response(
+        "Up to 15 activities in newest-first order",
+        object({
+          rows: {
+            type: "array",
+            maxItems: 15,
+            items: {
+              anyOf: [
+                {
+                  allOf: [
+                    ref("DoorEvent"),
+                    object({ id: { type: "integer" } }),
+                  ],
+                },
+                {
+                  allOf: [
+                    ref("TelemetrySample"),
+                    object({ id: { type: "integer" } }),
+                  ],
+                },
+                object({
+                  id: { type: "integer" },
+                  timestamp_s: timestamp,
+                  action: {
+                    type: "string",
+                    enum: ["created", "updated", "deleted"],
+                  },
+                  name_th: text,
+                  name_en: text,
+                  source: { enum: ["CAMERA", "WEB_MANUAL", null] },
+                }),
+              ],
+            },
+          },
+          next: { type: ["string", "null"] },
+        }),
+      ),
       "400": response("Invalid activity filter", ref("Error")),
     },
   },
@@ -878,7 +1000,13 @@ for (const prefix of ["/api/me/line", "/api/fridges/{fridgeId}/line"]) {
     description:
       owner + "One test per minute; delivery acceptance is not guaranteed.",
     responses: {
-      "202": response("Queued", object({ queued: { const: true } })),
+      "202": response(
+        "Test request processed",
+        object({
+          queued: { type: "boolean" },
+          status: { type: "string", enum: ["queued", "accepted", "failed"] },
+        }),
+      ),
       "409": response("Connect LINE first", ref("Error")),
       "429": response("Wait before another test", ref("Error")),
     },
@@ -959,7 +1087,7 @@ export const openApiDocument: OpenAPIV3_1.Document = {
     title: "FoodWarden API",
     version: "1.0.0",
     description:
-      "[กลับไปหน้าเว็บ / Back to dashboard](/fridges)\n\nเอกสาร API สำหรับนักพัฒนา / Developer API reference. Test requests execute real operations; use a development fridge.\n\nBrowser routes use your existing HttpOnly Better Auth session and fridge membership. Owner-only operations are labelled. Gateway routes require your own Bearer token; no credentials are embedded here.\n\nBetter Auth's delegated OAuth/session routes are managed by Better Auth and are outside this application reference. Sign in through the dashboard. WebSocket event payloads are not fully described by OpenAPI. This document mirrors current handlers; it is not generated from Zod validators.",
+      "[Back to dashboard](/fridges)\n\nDeveloper API reference. Test requests execute real operations; use a development fridge.\n\nBrowser routes use your existing HttpOnly Better Auth session and fridge membership. Owner-only operations are labelled. Gateway routes require your own Bearer token; no credentials are embedded here.\n\nBetter Auth's delegated OAuth/session routes are managed by Better Auth and are outside this application reference. Sign in through the dashboard. WebSocket event payloads are not fully described by OpenAPI. This document mirrors current handlers; it is not generated from Zod validators.",
   },
   servers: [{ url: "/", description: "Current FoodWarden origin" }],
   tags: [

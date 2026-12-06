@@ -3,3 +3,11 @@ pre-commit:
     secrets:
       run: bun scripts/check-secrets.ts
       fail_text: "Secret scan failed. Remove staged credentials; do not bypass the hook."
+    server_format:
+      glob: "server/**/*.{ts,tsx,css,json}"
+      run: cd server && bun run format:check
+      fail_text: "Formatting check failed. Run 'cd server && bun run format' first."
+    server_check:
+      glob: "server/**/*.{ts,tsx}"
+      run: cd server && bun run check
+      fail_text: "Typecheck/lint/knip failed. Run 'cd server && bun run check' and fix errors."

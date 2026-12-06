@@ -77,16 +77,36 @@ export async function retireUnreferencedPhoto(
   photos: R2Bucket,
   key: string,
 ): Promise<boolean> {
-  const path = toStoragePath(key);
-  const claim = await db
-    .prepare(
-      `INSERT INTO photo_gc_claims (key)
-    SELECT ? WHERE NOT EXISTS (SELECT 1 FROM inventory WHERE image_storage_path = ? OR image_storage_path = ?)
-    ON CONFLICT(key) DO UPDATE SET key = excluded.key RETURNING key`,
-    )
-    .bind(path, path, key)
-    .first();
-  if (!claim) return false;
-  await deletePrivatePhoto(photos, key);
-  return true;
+  return (await retireUnreferencedPhotos(db, photos, [key])) > 0;
+}
+
+export async function retireUnreferencedPhotos(
+  db: D1Database,
+  photos: R2Bucket,
+  keys: string[],
+): Promise<number> {
+  if (keys.length === 0) return 0;
+  let deletedCount = 0;
+  for (let i = 0; i < keys.length; i += 200) {
+    const chunk = keys.slice(i, i + 200);
+    const statements = chunk.map((key) => {
+      const path = toStoragePath(key);
+      return db
+        .prepare(
+          `INSERT INTO photo_gc_claims (key)
+        SELECT ? WHERE NOT EXISTS (SELECT 1 FROM inventory WHERE image_storage_path = ? OR image_storage_path = ?)
+        ON CONFLICT(key) DO UPDATE SET key = excluded.key RETURNING key`,
+        )
+        .bind(path, path, key);
+    });
+    const results = await db.batch<{ key: string }>(statements);
+    const retiredKeys = chunk.filter(
+      (_, idx) => (results[idx]?.results.length ?? 0) > 0,
+    );
+    if (retiredKeys.length > 0) {
+      await photos.delete(retiredKeys);
+      deletedCount += retiredKeys.length;
+    }
+  }
+  return deletedCount;
 }

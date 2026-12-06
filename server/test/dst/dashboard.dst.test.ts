@@ -1,21 +1,26 @@
 import { expect, test } from "bun:test";
+import { summarizeDeviceHealth } from "../../src/features/devices/device-health";
 import {
   buildFavoriteShelves,
+  filterAndSortInventory,
+  foodIdentityKey,
+  relativeExpiryText,
+  summarizeInventory,
+} from "../../src/features/inventory/inventory-selectors";
+import {
   CHART_SERIES,
+  deriveKpiSummary,
+  deriveTelemetryAlerts,
+} from "../../src/features/monitoring/kpi-selectors";
+import { computeSetupProgress } from "../../src/features/settings/setup-progress";
+import { parseColorTheme } from "../../src/lib/theme";
+import {
   clampScrubberIndex,
   computeDailyDoorCounts,
   computeSeriesStats,
-  computeSetupProgress,
-  deriveKpiSummary,
   deriveRecoveryActions,
-  filterAndSortInventory,
-  foodIdentityKey,
-  parseColorTheme,
   piecewiseNormalizedY,
-  relativeExpiryText,
-  summarizeDeviceHealth,
-  summarizeInventory,
-} from "../../src/state/dashboard-machine";
+} from "./dashboard-model";
 import { resolveDstSeeds } from "./prng";
 import { runSeededSimulation, SIM_BASE_TIME_S } from "./sim-env";
 
@@ -46,7 +51,10 @@ test("DST: multi-seed chaotic simulation preserves all dashboard invariants", ()
           nowS: next.nowS,
           language: next.language,
         });
-        const groupedCount = filtered.groups.reduce((acc, g) => acc + g.length, 0);
+        const groupedCount = filtered.groups.reduce(
+          (acc, g) => acc + g.length,
+          0,
+        );
         expect(groupedCount).toBe(filtered.visible.length);
 
         if (next.inventoryUi.sort === "expiry") {
@@ -76,7 +84,9 @@ test("DST: multi-seed chaotic simulation preserves all dashboard invariants", ()
 
         // 3. Charts Safety Invariant
         expect(next.chartsUi.enabledSeries.length).toBeGreaterThanOrEqual(1);
-        const nodes = [...new Set(next.room.history.map((s) => s.nodeId))].sort();
+        const nodes = [
+          ...new Set(next.room.history.map((s) => s.nodeId)),
+        ].sort();
         const activeNode = nodes.includes(next.chartsUi.activeNode)
           ? next.chartsUi.activeNode
           : (nodes[0] ?? next.chartsUi.activeNode);
@@ -101,7 +111,11 @@ test("DST: multi-seed chaotic simulation preserves all dashboard invariants", ()
           expect(stats.aboveLimitCount).toBeLessThanOrEqual(stats.count);
         }
 
-        const buckets = computeDailyDoorCounts(next.room.doorEvents, next.nowS, 7);
+        const buckets = computeDailyDoorCounts(
+          next.room.doorEvents,
+          next.nowS,
+          7,
+        );
         expect(buckets).toHaveLength(7);
         const bucketIsoSet = new Set(buckets.map((b) => b.dateIso));
         const expectedWindowTotal = next.room.doorEvents.filter((e) =>
@@ -202,12 +216,20 @@ test("DST helpers: theme parser, scrubber clamping, KPI verdicts, relative expir
   expect(clampScrubberIndex(-4, 3)).toBe(0);
 
   const nowS = SIM_BASE_TIME_S;
+  const boundarySample = {
+    nodeId: "F0",
+    timeS: nowS,
+    temperature: 9.5,
+    voc: 250,
+    light: 25,
+  };
   const kpi = deriveKpiSummary(
-    { nodeId: "F0", timeS: nowS, temperature: 9.5, voc: 300, light: 25 },
+    boundarySample,
     [{ nodeId: "D0", timestampS: nowS - 120, status: "SUCCESS" }],
     nowS,
     "en",
   );
+  expect(deriveTelemetryAlerts(boundarySample)).toEqual(["warm", "spoil"]);
   expect(kpi.find((t) => t.id === "temperature")?.tone).toBe("bad");
   expect(kpi.find((t) => t.id === "voc")?.tone).toBe("bad");
   expect(kpi.find((t) => t.id === "door")?.tone).toBe("mint");
@@ -224,6 +246,30 @@ test("DST helpers: theme parser, scrubber clamping, KPI verdicts, relative expir
   };
   expect(relativeExpiryText(todayFood, nowS, "en")).toBe("Expires today");
   expect(relativeExpiryText(todayFood, nowS, "th")).toBe("หมดอายุวันนี้");
+  expect(relativeExpiryText({ expiry: "2026-12-13" }, nowS, "en")).toBe(
+    "In 3 weeks",
+  );
+  expect(relativeExpiryText({ expiry: "2026-12-13" }, nowS, "th")).toBe(
+    "อีก 3 สัปดาห์",
+  );
+  expect(relativeExpiryText({ expiry: "2027-02-23" }, nowS, "en")).toBe(
+    "In 3 months",
+  );
+  expect(relativeExpiryText({ expiry: "2027-02-23" }, nowS, "th")).toBe(
+    "อีก 3 เดือน",
+  );
+  expect(relativeExpiryText({ expiry: "2027-11-22" }, nowS, "en")).toBe(
+    "In 1 year",
+  );
+  expect(relativeExpiryText({ expiry: "2027-11-22" }, nowS, "th")).toBe(
+    "อีก 1 ปี",
+  );
+  expect(relativeExpiryText({ expiry: "2030-05-23" }, nowS, "en")).toBe(
+    "In 4 years",
+  );
+  expect(relativeExpiryText({ expiry: "2030-05-23" }, nowS, "th")).toBe(
+    "อีก 4 ปี",
+  );
 
   const key = foodIdentityKey("นม", "Milk", "Dairy");
   expect(key).toBe(foodIdentityKey(" นม ", "milk", "dairy"));

@@ -1,12 +1,29 @@
 import { LinePairingError } from "./line-pairing";
-import { retireUnreferencedPhoto } from "./storage";
+import { retireUnreferencedPhotos } from "./storage";
 import type { AppBindings } from "../types";
+import {
+  doorLineMessage,
+  doorNotices,
+  formatYesterdaySummary,
+  fridgePath,
+  lineFoodLabel,
+  lineMessage,
+  sensorLineMessage,
+  shortLineLabel,
+  type LineTestState,
+} from "./line-messages";
+import {
+  previousDayDoorFaults,
+  previousDaySensorAlerts,
+} from "./telemetry-alerts";
 import type { DoorEvent, DoorEventStatus } from "./door-events";
 import { addDaysToIsoDate, bangkokIsoDate } from "./gemini";
 import {
   LINE_MAX_MESSAGES_PER_REQUEST,
   LINE_MAX_TEXT_LENGTH,
   capLineText,
+  classifyLinePushResponse,
+  type LinePushResult,
 } from "./line-format";
 import type { TelemetrySample } from "./telemetry";
 
@@ -30,31 +47,24 @@ interface FridgeAlertConfig {
 const DOOR_ALERT_META: Partial<
   Record<
     DoorEventStatus,
-    {
-      alertType: string;
-      message: (fridgeName: string, fridgeId: string, nodeId: string) => string;
-    }
+    { alertType: string; notice: readonly [string, string] }
   >
 > = {
   OBSTRUCTION_ERROR: {
     alertType: "door_obstruction",
-    message: (fridgeName, fridgeId, nodeId) =>
-      `⚠️ 🏠 [${fridgeName} · รหัสตู้: ${fridgeId}] Door obstruction detected (${nodeId}). Motor stopped and retracted safely.\nตรวจพบสิ่งกีดขวางขณะปิดประตูตู้เย็น (${nodeId}) ระบบหยุดและถอยแขนกลเพื่อความปลอดภัยแล้ว`,
+    notice: doorNotices.OBSTRUCTION_ERROR,
   },
   TIMEOUT_ERROR: {
     alertType: "door_timeout",
-    message: (fridgeName, fridgeId, nodeId) =>
-      `⏱️ 🏠 [${fridgeName} · รหัสตู้: ${fridgeId}] Door closer timed out (${nodeId}). Please check that the door can shut cleanly.\nแขนกลปิดประตูใช้เวลาเกินกำหนด (${nodeId}) กรุณาตรวจสอบว่าประตูไม่มีสิ่งกีดขวาง`,
+    notice: doorNotices.TIMEOUT_ERROR,
   },
   FAULT_LOCKOUT: {
     alertType: "door_fault_lockout",
-    message: (fridgeName, fridgeId, nodeId) =>
-      `🛑 🏠 [${fridgeName} · รหัสตู้: ${fridgeId}] Door actuator entered safety fault lockout (${nodeId}). Manual inspection required.\nระบบปิดประตูเข้าสู่โหมดนิรภัย (${nodeId}) กรุณาตรวจสอบอุปกรณ์`,
+    notice: doorNotices.FAULT_LOCKOUT,
   },
   CONTRADICTION_ERROR: {
     alertType: "door_contradiction",
-    message: (fridgeName, fridgeId, nodeId) =>
-      `💡 🏠 [${fridgeName} · รหัสตู้: ${fridgeId}] Door closed sensor disagrees with interior light sensor (${nodeId}). Seal may still be ajar.\nเซนเซอร์ประตูปิดขัดแย้งกับไฟภายในตู้ (${nodeId}) กรุณาตรวจสอบว่าประตูปิดสนิท`,
+    notice: doorNotices.CONTRADICTION_ERROR,
   },
 };
 
@@ -83,10 +93,12 @@ async function sendLinePush(
   targetId: string,
   messages: LineTextMessage[],
   retryKey: string,
-): Promise<"accepted" | "retry" | "rejected"> {
+): Promise<LinePushResult> {
   const token = env.LINE_CHANNEL_ACCESS_TOKEN?.trim();
   const to = targetId.trim();
-  if (!token || !to || messages.length === 0) return "retry";
+  if (!token || !to || messages.length === 0) {
+    return { outcome: "retry", rateLimited: false, retryAfterS: null };
+  }
 
   const baseUrl = (
     env.LINE_API_BASE_URL?.trim() || DEFAULT_LINE_BASE_URL
@@ -110,18 +122,9 @@ async function sendLinePush(
           })),
       }),
     });
-    const ok =
-      response.ok ||
-      (response.status === 409 &&
-        response.headers.has("x-line-accepted-request-id"));
-    await response.body?.cancel();
-    return ok
-      ? "accepted"
-      : response.status >= 500 || response.status === 429
-        ? "retry"
-        : "rejected";
+    return await classifyLinePushResponse(response);
   } catch {
-    return "retry";
+    return { outcome: "retry", rateLimited: false, retryAfterS: null };
   }
 }
 
@@ -143,6 +146,7 @@ export async function maybeSendDoorSafetyAlerts(
   fridgeId: string,
   events: DoorEvent[],
   nowS: number,
+  dispatch = true,
 ): Promise<number> {
   if (!env.LINE_CHANNEL_ACCESS_TOKEN?.trim()) return 0;
   const criticalEvents = events.filter((ev) => DOOR_ALERT_META[ev.status]);
@@ -169,7 +173,13 @@ export async function maybeSendDoorSafetyAlerts(
       [
         {
           type: "text",
-          text: meta.message(config.name, config.id, event.node_id),
+          text: doorLineMessage(
+            env,
+            fridgeId,
+            config.name,
+            event.timestamp_s,
+            meta.notice,
+          ),
         },
       ],
       nowS,
@@ -177,6 +187,7 @@ export async function maybeSendDoorSafetyAlerts(
       criticalEvents
         .filter((e) => e.status === event.status)
         .map((e) => JSON.stringify([e.node_id, e.timestamp_s, e.status])),
+      dispatch,
     );
     if (sent) sentCount += 1;
   }
@@ -189,6 +200,7 @@ export async function maybeSendTelemetryAlerts(
   fridgeId: string,
   samples: TelemetrySample[],
   nowS: number,
+  dispatch = true,
 ): Promise<number> {
   if (!env.LINE_CHANNEL_ACCESS_TOKEN?.trim() || samples.length === 0) return 0;
 
@@ -229,10 +241,21 @@ export async function maybeSendTelemetryAlerts(
 
   let sentCount = 0;
   for (const alert of pending) {
-    const text =
-      alert.alertType === "voc_high"
-        ? `🚨 🏠 [${config.name} · รหัสตู้: ${config.id}] High VOC spoilage index detected (${maxVoc}). Please inspect fridge contents.\nตรวจพบค่าก๊าซ VOC สูงผิดปกติ (${maxVoc}) อาจมีอาหารเริ่มเน่าเสีย กรุณาตรวจสอบภายในตู้เย็น`
-        : `🌡️ 🏠 [${config.name} · รหัสตู้: ${config.id}] High fridge temperature detected (${maxTemp!.toFixed(1)}°C > 8.0°C). Check door seal & cooling.\nอุณหภูมิในตู้เย็นสูงเกินเกณฑ์ปลอดภัย (${maxTemp!.toFixed(1)}°C) กรุณาตรวจสอบการปิดประตูและระบบทำความเย็น`;
+    const warm = alert.alertType === "temp_high";
+    const value = warm ? maxTemp : maxVoc;
+    const reading = samples.find((sample) =>
+      warm ? sample.temp_celsius === value : sample.voc_index === value,
+    );
+    if (!reading || value === null) continue;
+    const text = sensorLineMessage(
+      env,
+      fridgeId,
+      config.name,
+      reading.timestamp_s,
+      warm ? "temperature" : "voc",
+      value,
+      reading.node_id,
+    );
 
     const sent = await queueLineAlert(
       env,
@@ -249,6 +272,7 @@ export async function maybeSendTelemetryAlerts(
             : sample.temp_celsius !== null && sample.temp_celsius > 8,
         )
         .map((sample) => JSON.stringify([sample.node_id, sample.timestamp_s])),
+      dispatch,
     );
     if (sent) sentCount += 1;
   }
@@ -293,14 +317,7 @@ async function cleanupOrphanedFoodCrops(
     cursor = page.cursor;
   }
 
-  let deletedCount = 0;
-  for (let i = 0; i < staleKeys.length; i += 1000) {
-    const batch = staleKeys.slice(i, i + 1000);
-    for (const key of batch) {
-      if (await retireUnreferencedPhoto(db, photos, key)) deletedCount++;
-    }
-  }
-  return deletedCount;
+  return retireUnreferencedPhotos(db, photos, staleKeys);
 }
 
 async function dispatchDailyExpiryDigests(
@@ -323,45 +340,38 @@ async function dispatchDailyExpiryDigests(
 
   for (const fridge of fridges) {
     const { results: items } = await env.DB.prepare(
-      `SELECT name_th, name_en, estimated_expiry_date
+      `SELECT name_th, name_en, estimated_expiry_date, COUNT(*) OVER () AS total
        FROM inventory
-       WHERE fridge_id = ? AND estimated_expiry_date <= ?
-       ORDER BY estimated_expiry_date ASC, check_in_timestamp_s ASC`,
+       WHERE fridge_id = ? AND deleted_at_s IS NULL AND estimated_expiry_date <= ?
+       ORDER BY estimated_expiry_date ASC, check_in_timestamp_s ASC, id ASC LIMIT 3`,
     )
       .bind(fridge.id, cutoff)
       .all<{
         name_th: string;
         name_en: string;
         estimated_expiry_date: string;
+        total: number;
       }>();
 
-    if (items.length === 0) continue;
+    const [faults, sensorAlerts] = await Promise.all([
+      previousDayDoorFaults(env.DB, fridge.id, nowS),
+      previousDaySensorAlerts(env.DB, fridge.id, nowS),
+    ]);
+    if (items.length === 0 && faults === 0 && sensorAlerts === 0) continue;
 
-    const lines = items.slice(0, 10).map((item) => {
-      const status =
-        item.estimated_expiry_date < today
-          ? "หมดอายุแล้ว / Expired"
-          : item.estimated_expiry_date === today
-            ? "หมดอายุวันนี้ / Today"
-            : `หมดอายุ ${item.estimated_expiry_date}`;
-      const label =
-        item.name_th === item.name_en
-          ? item.name_en
-          : `${item.name_th} (${item.name_en})`;
-      return `• ${label} — ${status}`;
-    });
-
-    if (items.length > 10) {
-      lines.push(
-        `...และอีก ${items.length - 10} รายการ / +${items.length - 10} more`,
-      );
-    }
-
-    const message = [
-      `🥬 🏠 [${fridge.name} · รหัสตู้: ${fridge.id}] Daily FEFO Expiry Digest (${today})`,
-      `สรุปรายการอาหารใกล้หมดอายุ / หมดอายุแล้ว (${items.length} รายการ):`,
-      ...lines,
-    ].join("\n");
+    const total = items[0]?.total ?? 0;
+    const message = lineMessage(
+      env,
+      `☀️ สรุปตู้เย็นเช้านี้ · ${shortLineLabel(fridge.name)}`,
+      [
+        total > 0 ? `อาหารที่ควรตรวจ ${total} รายการ` : "",
+        ...items.map((item) => `• ${lineFoodLabel(item, today)}`),
+        total > 3 ? `• และอีก ${total - 3} รายการ` : "",
+        formatYesterdaySummary(faults, sensorAlerts),
+      ],
+      total > 0 ? "ตรวจอาหารในตู้" : "เปิดตู้เย็น",
+      fridgePath(fridge.id),
+    );
 
     const sent = await queueLineAlert(
       env,
@@ -379,6 +389,78 @@ async function dispatchDailyExpiryDigests(
   return sentFridges;
 }
 
+const RETENTION_WINDOW_S = 30 * 86_400;
+const RETENTION_BATCH_LIMIT = 500;
+
+async function pruneExpiredOperationalRows(
+  db: D1Database,
+  nowS: number,
+): Promise<void> {
+  const cutoffS = nowS - RETENTION_WINDOW_S;
+  await db.batch([
+    db
+      .prepare(
+        `DELETE FROM line_outbox
+         WHERE rowid IN (
+           SELECT rowid FROM line_outbox
+           WHERE created_s < ? AND lease_until_s <= ?
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, nowS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM user_line_outbox
+         WHERE rowid IN (
+           SELECT rowid FROM user_line_outbox
+           WHERE created_s < ? AND lease_until_s <= ?
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, nowS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM draft_operations
+         WHERE rowid IN (
+           SELECT rowid FROM draft_operations
+           WHERE created_s < ? AND state IN ('done', 'pending')
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM ai_reservations
+         WHERE rowid IN (
+           SELECT rowid FROM ai_reservations
+           WHERE started_s < ? AND active_until_s < ?
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, cutoffS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM line_webhook_attempts
+         WHERE rowid IN (
+           SELECT rowid FROM line_webhook_attempts
+           WHERE created_at_s < ?
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, RETENTION_BATCH_LIMIT),
+    db
+      .prepare(
+        `DELETE FROM line_pairing_codes
+         WHERE rowid IN (
+           SELECT rowid FROM line_pairing_codes
+           WHERE expires_at_s < ? OR (revoked = 1 AND created_at_s < ?)
+           LIMIT ?
+         )`,
+      )
+      .bind(cutoffS, cutoffS, RETENTION_BATCH_LIMIT),
+  ]);
+}
+
 export async function runDailyCronTasks(
   env: AppBindings,
   nowS: number,
@@ -386,6 +468,7 @@ export async function runDailyCronTasks(
   const [cropOutcome, digestOutcome] = await Promise.allSettled([
     cleanupOrphanedFoodCrops(env.DB, env.PHOTOS, nowS),
     dispatchDailyExpiryDigests(env, nowS),
+    pruneExpiredOperationalRows(env.DB, nowS),
   ]);
 
   return {
@@ -403,6 +486,7 @@ async function queueLineAlert(
   nowS: number,
   cooldownS: number,
   eventKeys: string[],
+  dispatch = true,
 ): Promise<boolean> {
   const boundedMessages = messages
     .slice(0, LINE_MAX_MESSAGES_PER_REQUEST)
@@ -446,19 +530,27 @@ async function queueLineAlert(
     ).bind(fridgeId, alertType, JSON.stringify(eventKeys)),
   ]);
   if (!insert?.meta.changes) return false;
-  return (await dispatchLineOutbox(env, nowS, id)) > 0;
+  return !dispatch || (await dispatchLineOutbox(env, nowS, id)) > 0;
 }
 
 export async function dispatchLineOutbox(
   env: AppBindings,
   nowS: number,
   onlyId?: string,
+  fridgeId?: string,
 ): Promise<number> {
   if (!env.LINE_CHANNEL_ACCESS_TOKEN?.trim()) return 0;
   const { results: pending } = await env.DB.prepare(
-    "SELECT id FROM line_outbox WHERE failed = 0 AND next_attempt_s <= ? AND lease_until_s <= ? AND (? IS NULL OR id = ?) ORDER BY next_attempt_s LIMIT 50",
+    "SELECT id FROM line_outbox WHERE failed = 0 AND next_attempt_s <= ? AND lease_until_s <= ? AND (? IS NULL OR id = ?) AND (? IS NULL OR fridge_id = ?) ORDER BY next_attempt_s LIMIT 50",
   )
-    .bind(nowS, nowS, onlyId ?? null, onlyId ?? null)
+    .bind(
+      nowS,
+      nowS,
+      onlyId ?? null,
+      onlyId ?? null,
+      fridgeId ?? null,
+      fridgeId ?? null,
+    )
     .all<{ id: string }>();
   let sent = 0;
   for (const { id } of pending) {
@@ -496,33 +588,37 @@ export async function dispatchLineOutbox(
         .run();
       continue;
     }
-    const ok = await sendLinePush(
+    const result = await sendLinePush(
       env,
       row.target_id,
       JSON.parse(row.messages_json) as LineTextMessage[],
       id,
     );
-    if (ok === "accepted") {
+    if (result.outcome === "accepted") {
       await env.DB.prepare(
         "DELETE FROM line_outbox WHERE id = ? AND lease_token = ?",
       )
         .bind(id, lease)
         .run();
       sent++;
-    } else if (ok === "rejected") {
+    } else if (result.outcome === "rejected") {
       await env.DB.prepare(
         "UPDATE line_outbox SET failed = 1, lease_until_s = 0 WHERE id = ? AND lease_token = ?",
       )
         .bind(id, lease)
         .run();
     } else {
-      const next =
-        nowS + Math.min(3600, 30 * 2 ** Math.min(row.attempts - 1, 7));
+      const backoffS = Math.min(3600, 30 * 2 ** Math.min(row.attempts - 1, 7));
+      const delayS =
+        result.retryAfterS !== null
+          ? Math.max(backoffS, result.retryAfterS)
+          : backoffS;
       await env.DB.prepare(
         "UPDATE line_outbox SET lease_until_s = 0, next_attempt_s = ? WHERE id = ? AND lease_token = ?",
       )
-        .bind(next, id, lease)
+        .bind(nowS + delayS, id, lease)
         .run();
+      if (result.rateLimited) break;
     }
   }
   return sent;
@@ -531,7 +627,7 @@ export async function enqueueFridgeLineTest(
   env: AppBindings,
   fridgeId: string,
   nowS: number,
-): Promise<void> {
+): Promise<LineTestState> {
   const config = await getFridgeAlertConfig(env.DB, fridgeId);
   if (!config)
     throw new LinePairingError("Connect this fridge to LINE first.", 409);
@@ -548,7 +644,7 @@ export async function enqueueFridgeLineTest(
       "Please wait one minute before another test.",
       429,
     );
-  await queueLineAlert(
+  const accepted = await queueLineAlert(
     env,
     fridgeId,
     "line_test",
@@ -556,13 +652,27 @@ export async function enqueueFridgeLineTest(
     [
       {
         type: "text",
-        text:
-          `🏠 [LINE ของตู้เย็น · ${config.name} (รหัสตู้: ${config.id})]\n` +
-          `เชื่อมต่อ FoodWarden แล้ว ✅ การแจ้งเตือนส่วนกลางของตู้เย็น "${config.name}" จะส่งมาที่แชทนี้`,
+        text: lineMessage(
+          env,
+          "✅ ทดสอบแจ้งเตือน LINE ของตู้เย็นสำเร็จ",
+          [
+            shortLineLabel(config.name),
+            "พร้อมรับแจ้งเตือนเมื่อประตู อุณหภูมิ หรือกลิ่นผิดปกติ",
+          ],
+          "ดูการตั้งค่า LINE",
+          `${fridgePath(config.id)}/settings#line-connection`,
+        ),
       },
     ],
     nowS,
     0,
     [crypto.randomUUID()],
   );
+  if (accepted) return "accepted";
+  const latest = await env.DB.prepare(
+    "SELECT failed FROM line_outbox WHERE fridge_id=? AND alert_type='line_test' ORDER BY created_s DESC LIMIT 1",
+  )
+    .bind(fridgeId)
+    .first<{ failed: number }>();
+  return latest?.failed ? "failed" : "queued";
 }

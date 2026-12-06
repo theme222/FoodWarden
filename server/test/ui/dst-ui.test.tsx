@@ -9,11 +9,11 @@ import {
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { SWRConfig } from "swr";
-import { Charts } from "@/Charts";
-import { Devices } from "@/Devices";
-import { Inventory } from "@/Inventory";
+import { Devices } from "@/features/devices/Devices";
+import { Inventory } from "@/features/inventory/Inventory";
+import { Charts } from "@/features/monitoring/Charts";
 import { ConfirmationProvider } from "@/components/confirmation";
-import type { Food } from "@/model";
+import type { Food } from "@/lib/types";
 import { SeededRng } from "../dst/prng";
 
 const originalFetch = globalThis.fetch;
@@ -133,13 +133,27 @@ test("DST UI: Charts recovers from fetch error via Retry button and supports met
   await waitFor(() =>
     expect(screen.getByRole("checkbox", { name: "Temperature" })).toBeTruthy(),
   );
-  await user.click(screen.getByRole("checkbox", { name: "Temperature" }));
-  expect(screen.getByText("Select metrics to show on the chart.")).toBeTruthy();
-  await user.click(screen.getByRole("checkbox", { name: "Light" }));
-  expect(
-    (screen.getByRole("checkbox", { name: "Light" }) as HTMLInputElement)
-      .checked,
-  ).toBe(true);
+  const tempCheckbox = () =>
+    screen.getByRole("checkbox", { name: "Temperature" }) as HTMLInputElement;
+  const lightCheckbox = () =>
+    screen.getByRole("checkbox", { name: "Light" }) as HTMLInputElement;
+
+  expect(tempCheckbox().checked).toBe(true);
+  expect(tempCheckbox().disabled).toBe(true);
+  await user.click(tempCheckbox());
+  expect(tempCheckbox().checked).toBe(true);
+
+  await user.click(lightCheckbox());
+  expect(lightCheckbox().checked).toBe(true);
+  expect(tempCheckbox().disabled).toBe(false);
+
+  await user.click(tempCheckbox());
+  expect(tempCheckbox().checked).toBe(false);
+  expect(lightCheckbox().checked).toBe(true);
+  expect(lightCheckbox().disabled).toBe(true);
+
+  await user.click(lightCheckbox());
+  expect(lightCheckbox().checked).toBe(true);
 });
 
 test("DST UI: Devices renders schematic, auto-expands degraded node, and offers troubleshooting", () => {
@@ -170,4 +184,10 @@ test("DST UI: Devices renders schematic, auto-expands degraded node, and offers 
     "1 device(s) need attention",
   );
   expect(screen.getByText(/Fridge sensor F0 sleeps/)).toBeTruthy();
+  const sensor = screen.getByRole("button", { name: /F0/, expanded: true });
+  fireEvent.click(sensor);
+  expect(sensor.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByText(/Fridge sensor F0 sleeps/)).toBeNull();
+  fireEvent.click(sensor);
+  expect(sensor.getAttribute("aria-expanded")).toBe("true");
 });

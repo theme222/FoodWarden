@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "bun:test";
-import { CHART_SERIES } from "../../src/state/dashboard-machine";
+import { CHART_SERIES } from "../../src/features/monitoring/kpi-selectors";
 
 type VarMap = Record<string, string>;
 
@@ -21,7 +21,9 @@ function channelLum(channel8: number): number {
 
 function relativeLuminance(hex: string): number {
   const [r, g, b] = parseHexRgb(hex);
-  return 0.2126 * channelLum(r) + 0.7152 * channelLum(g) + 0.0722 * channelLum(b);
+  return (
+    0.2126 * channelLum(r) + 0.7152 * channelLum(g) + 0.0722 * channelLum(b)
+  );
 }
 
 function contrastRatio(fg: string, bg: string): number {
@@ -51,7 +53,9 @@ function extractCssVars(css: string, blockHeader: string): VarMap {
   if (close < 0) throw new Error(`Unclosed CSS block: ${blockHeader}`);
   const body = css.slice(open + 1, close);
   const vars: VarMap = {};
-  for (const match of body.matchAll(/(--[a-z0-9-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)) {
+  for (const match of body.matchAll(
+    /(--[a-z0-9-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi,
+  )) {
     vars[match[1]!] = match[2]!;
   }
   return vars;
@@ -63,13 +67,9 @@ function getVar(vars: VarMap, name: string): string {
   return val;
 }
 
-test("Design Tokens: all v2 palettes (green, blue, pink) and v1 rollback meet WCAG AA (>=4.5:1) contrast", () => {
+test("Design Tokens: AA text contrast and 7:1 body text across all palettes", () => {
   const uiThemeCss = readFileSync(
-    resolve(import.meta.dirname, "../../src/ui-theme.css"),
-    "utf8",
-  );
-  const v1Css = readFileSync(
-    resolve(import.meta.dirname, "../../src/v1-classic.css"),
+    resolve(import.meta.dirname, "../../src/index.css"),
     "utf8",
   );
 
@@ -84,10 +84,6 @@ test("Design Tokens: all v2 palettes (green, blue, pink) and v1 rollback meet WC
       ...greenRoot,
       ...extractCssVars(uiThemeCss, ':root[data-color="pink"] {'),
     },
-    v1: {
-      ...greenRoot,
-      ...extractCssVars(v1Css, ':root[data-ui="v1"] {'),
-    },
   };
 
   for (const [themeName, vars] of Object.entries(themes)) {
@@ -96,15 +92,15 @@ test("Design Tokens: all v2 palettes (green, blue, pink) and v1 rollback meet WC
     const bg = getVar(vars, "--bg");
 
     const pairs: Array<[string, string, string, number]> = [
-      ["--ink", "--bg", "body on canvas", 4.5],
-      ["--ink", "--surface", "body on card", 4.5],
-      ["--ink", "--surface-2", "body on inset", 4.5],
+      ["--ink", "--bg", "body on canvas", 7],
+      ["--ink", "--surface", "body on card", 7],
+      ["--ink", "--surface-2", "body on inset", 7],
       ["--muted-ink", "--bg", "muted on canvas", 4.5],
       ["--muted-ink", "--surface", "muted on card", 4.5],
       ["--muted-ink", "--surface-2", "muted on inset", 4.5],
       ["--leaf", "--bg", "accent link on canvas", 4.5],
       ["--leaf", "--surface", "accent link on card", 4.5],
-      ["--on-dark", "--dark", "text on primary dark", 4.5],
+      ["--on-dark", "--dark", "body on primary dark", 7],
       ["--on-dark-2", "--dark", "accent on dark", 4.5],
       ["--lime-ink", "--lime", "ink on lime pill", 4.5],
       ["--lime-ink", "--lime-soft", "ink on soft lime", 4.5],
@@ -117,11 +113,12 @@ test("Design Tokens: all v2 palettes (green, blue, pink) and v1 rollback meet WC
       ["--on-fresh", "--fresh", "white on fresh solid", 4.5],
       ["--take-ink", "--take-soft", "take-out icon ink", 4.5],
       ["--edit-ink", "--edit-soft", "edit icon ink", 4.5],
+      ["--lime-ink", "--hero-bg", "login hero headline on hero-bg", 4.5],
+      ["--bad", "--surface", "danger heading on card", 4.5],
+      ["--bad", "--bad-surface", "danger icon on alert", 3],
+      ["--soon", "--soon-surface", "warning icon on alert", 3],
+      ["--fresh", "--fresh-surface", "success icon on alert", 3],
     ];
-
-    if (themeName !== "v1") {
-      pairs.push(["--lime-ink", "--hero-bg", "login hero headline on hero-bg", 4.5]);
-    }
 
     for (const [fgKey, bgKey, desc, minRatio] of pairs) {
       const ratio = contrastRatio(getVar(vars, fgKey), getVar(vars, bgKey));
@@ -131,8 +128,22 @@ test("Design Tokens: all v2 palettes (green, blue, pink) and v1 rollback meet WC
       ).toBeGreaterThanOrEqual(minRatio);
     }
 
+    const starOnSurface = contrastRatio("#9a6500", surface);
+    expect(
+      starOnSurface,
+      `${themeName} favorite star icon on surface`,
+    ).toBeGreaterThanOrEqual(3);
+
+    const toastErrorOnDark = contrastRatio("#FF8A75", getVar(vars, "--dark"));
+    expect(
+      toastErrorOnDark,
+      `${themeName} sonner error icon on dark toast`,
+    ).toBeGreaterThanOrEqual(3);
+
     const whiteOnTake = contrastRatio("#ffffff", getVar(vars, "--take"));
-    expect(whiteOnTake, `${themeName} white on --take`).toBeGreaterThanOrEqual(4.5);
+    expect(whiteOnTake, `${themeName} white on --take`).toBeGreaterThanOrEqual(
+      4.5,
+    );
 
     for (const series of CHART_SERIES) {
       const ratioOnInset = contrastRatio(series.textColor, surface2);
@@ -149,12 +160,12 @@ test("Design Tokens: all v2 palettes (green, blue, pink) and v1 rollback meet WC
 
     // Color-restraint guardrail: calm alert & warning containers must stay bright/soft pastel (L >= 0.80)
     // so full-width warnings never produce harsh red/amber eye-strain walls.
-    expect(relativeLuminance(getVar(vars, "--bad-surface"))).toBeGreaterThanOrEqual(
-      0.8,
-    );
-    expect(relativeLuminance(getVar(vars, "--soon-surface"))).toBeGreaterThanOrEqual(
-      0.8,
-    );
+    expect(
+      relativeLuminance(getVar(vars, "--bad-surface")),
+    ).toBeGreaterThanOrEqual(0.8);
+    expect(
+      relativeLuminance(getVar(vars, "--soon-surface")),
+    ).toBeGreaterThanOrEqual(0.8);
     expect(relativeLuminance(bg)).toBeGreaterThanOrEqual(0.8);
   }
 });

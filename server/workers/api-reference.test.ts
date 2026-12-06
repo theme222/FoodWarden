@@ -135,4 +135,28 @@ describe("authenticated Scalar reference and OpenAPI document", () => {
     ).toHaveProperty("101");
     expect(JSON.stringify(document)).not.toContain(cookie);
   });
+
+  it("redirects unauthenticated HTML browsers on /api/reference to sign-in while keeping 401 JSON for API clients", async () => {
+    const htmlRes = await exports.default.fetch(
+      "http://localhost/api/reference",
+      {
+        headers: { Accept: "text/html,application/xhtml+xml" },
+        redirect: "manual",
+      },
+    );
+    expect(htmlRes.status).toBe(302);
+    expect(htmlRes.headers.get("Location")).toBe("/?next=%2Fapi%2Freference");
+    expect(htmlRes.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(htmlRes.headers.get("Vary")).toBe("Accept");
+
+    const jsonRes = await exports.default.fetch(
+      "http://localhost/api/reference",
+      {
+        headers: { Accept: "application/json" },
+        redirect: "manual",
+      },
+    );
+    expect(jsonRes.status).toBe(401);
+    expect(jsonRes.headers.get("Cache-Control")).toBe("private, no-store");
+  });
 });

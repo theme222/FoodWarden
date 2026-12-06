@@ -1,5 +1,10 @@
-import { localTimestamp } from "../model";
-import type { Language } from "../model";
+import { localTimestamp } from "@/lib/format";
+import type { Language } from "@/lib/types";
+
+const RELATIVE_FORMATTERS: Record<Language, Intl.RelativeTimeFormat> = {
+  th: new Intl.RelativeTimeFormat("th", { numeric: "always" }),
+  en: new Intl.RelativeTimeFormat("en", { numeric: "always" }),
+};
 
 export function ReadingTime({
   timeS,
@@ -11,7 +16,7 @@ export function ReadingTime({
   language: Language;
 }) {
   const seconds = Math.max(0, now - timeS);
-  const format = new Intl.RelativeTimeFormat(language, { numeric: "always" });
+  const format = RELATIVE_FORMATTERS[language];
   const relative =
     seconds < 60
       ? language === "th"
@@ -25,7 +30,9 @@ export function ReadingTime({
   return (
     <time dateTime={new Date(timeS * 1000).toISOString()}>
       {relative}{" "}
-      <span className="small">· {localTimestamp(timeS, language)}</span>
+      <span className="whitespace-nowrap text-muted-foreground">
+        · {localTimestamp(timeS, language)}
+      </span>
     </time>
   );
 }

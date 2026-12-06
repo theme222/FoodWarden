@@ -1,7 +1,26 @@
 import * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react";
+
+const selectTriggerVariants = cva(
+  "group/select flex w-fit max-w-full min-w-0 items-center justify-between gap-2 border font-sans font-normal whitespace-nowrap transition-colors outline-none select-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:bg-bad-soft data-placeholder:text-muted-foreground data-[size=default]:h-10 data-[size=default]:text-base data-[size=sm]:h-9 data-[size=sm]:text-sm *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:overflow-hidden max-md:data-[size=default]:h-11 max-md:data-[size=sm]:h-11 pointer-coarse:data-[size=default]:h-11 pointer-coarse:data-[size=sm]:h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  {
+    variants: {
+      variant: {
+        default:
+          "rounded-lg border-border bg-card px-3 py-1.5 text-foreground shadow-xs hover:bg-secondary data-popup-open:bg-secondary",
+        lime: "rounded-full border-lime bg-lime px-3 py-1 text-xs font-semibold text-lime-foreground shadow-none hover:bg-lime/85 data-popup-open:bg-lime/85 [&_svg]:text-lime-foreground",
+        neutral:
+          "rounded-full border-border bg-secondary px-3 py-1 text-xs font-semibold text-foreground shadow-none hover:bg-secondary/80 data-popup-open:bg-secondary",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+    },
+  },
+);
 
 const Select = SelectPrimitive.Root;
 
@@ -19,7 +38,7 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
-      className={cn("flex flex-1 text-left", className)}
+      className={cn("flex flex-1 text-left text-inherit", className)}
       {...props}
     />
   );
@@ -28,25 +47,29 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
 function SelectTrigger({
   className,
   size = "default",
+  variant = "default",
   children,
   ...props
-}: SelectPrimitive.Trigger.Props & {
-  size?: "sm" | "default";
-}) {
+}: SelectPrimitive.Trigger.Props &
+  VariantProps<typeof selectTriggerVariants> & {
+    size?: "sm" | "default";
+  }) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
-      className={cn(
-        "flex w-fit items-center justify-between gap-2 rounded-full border-0 bg-card px-[18px] py-2 pr-4 font-semibold whitespace-nowrap text-foreground shadow-none transition-colors outline-none select-none hover:bg-secondary focus-visible:outline-[3px] focus-visible:outline-ring focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:bg-[var(--bad-soft)] data-placeholder:text-muted-foreground data-[size=default]:min-h-[44px] data-[size=default]:text-base data-[size=sm]:min-h-[38px] data-[size=sm]:text-sm *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
-      )}
+      className={cn(selectTriggerVariants({ variant }), className)}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon
         render={
-          <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+          <ChevronDownIcon
+            className={cn(
+              "pointer-events-none size-4 transition-transform group-data-popup-open/select:rotate-180 motion-reduce:transition-none",
+              variant !== "lime" && "text-muted-foreground",
+            )}
+          />
         }
       />
     </SelectPrimitive.Trigger>
@@ -58,9 +81,9 @@ function SelectContent({
   children,
   side = "bottom",
   sideOffset = 6,
-  align = "center",
+  align = "start",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
@@ -81,13 +104,15 @@ function SelectContent({
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-[200px] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-[18px] bg-popover p-2 text-popover-foreground shadow-[0_0_0_2px_var(--dark),0_12px_28px_rgba(22,26,18,.18)] duration-100 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[align-trigger=true]:animate-none",
+            "relative max-h-(--available-height) w-max max-w-(--available-width) min-w-[min(max(10rem,var(--anchor-width)),var(--available-width))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-1 font-sans text-popover-foreground shadow-md transition-all duration-150 ease-out data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-[align-trigger=true]:transition-none motion-reduce:transition-none",
             className,
           )}
           {...props}
         >
           <SelectScrollUpButton />
-          <SelectPrimitive.List className="grid gap-1">{children}</SelectPrimitive.List>
+          <SelectPrimitive.List className="grid gap-1">
+            {children}
+          </SelectPrimitive.List>
           <SelectScrollDownButton />
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
@@ -102,7 +127,10 @@ function SelectLabel({
   return (
     <SelectPrimitive.GroupLabel
       data-slot="select-label"
-      className={cn("px-2.5 py-1 text-xs font-medium text-muted-foreground", className)}
+      className={cn(
+        "px-2.5 py-1 text-xs font-medium text-muted-foreground",
+        className,
+      )}
       {...props}
     />
   );
@@ -117,17 +145,17 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex min-h-[42px] w-full cursor-pointer items-center gap-2 rounded-[12px] py-2 pr-9 pl-3 text-[0.95rem] font-medium outline-hidden select-none focus:bg-secondary focus:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "relative flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-md py-1.5 ps-2.5 pe-8 text-sm font-medium outline-hidden select-none data-disabled:pointer-events-none data-disabled:text-muted-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:bg-secondary pointer-coarse:min-h-11 pointer-coarse:text-base [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="flex flex-1 shrink-0 gap-2 whitespace-nowrap">
+      <SelectPrimitive.ItemText className="min-w-0 flex-1 wrap-anywhere">
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator
         render={
-          <span className="pointer-events-none absolute right-2.5 flex size-4 items-center justify-center text-[var(--leaf)]" />
+          <span className="pointer-events-none absolute end-2.5 flex size-4 items-center justify-center text-leaf" />
         }
       >
         <CheckIcon className="pointer-events-none" />
@@ -143,7 +171,7 @@ function SelectSeparator({
   return (
     <SelectPrimitive.Separator
       data-slot="select-separator"
-      className={cn("pointer-events-none -mx-1 my-1 h-[2px] bg-secondary", className)}
+      className={cn("pointer-events-none mx-2 my-1 h-px bg-border", className)}
       {...props}
     />
   );

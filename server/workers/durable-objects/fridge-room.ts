@@ -66,9 +66,9 @@ export class FridgeRoom extends DurableObject<AppBindings> {
         sessionId,
         connectedAtS: Math.floor(Date.now() / 1000),
       };
-      await this.ctx.storage.setAlarm(Date.now() + 30_000);
       if (!(await this.isAuthorized(identity)))
         return new Response("Unauthorized", { status: 401 });
+      await this.ctx.storage.setAlarm(Date.now() + 30_000);
       const pair = new WebSocketPair();
       const client = pair[0];
       const server = pair[1];
@@ -123,8 +123,9 @@ export class FridgeRoom extends DurableObject<AppBindings> {
     }
 
     const payload = JSON.stringify(event);
+    const authCache = new Map<string, Promise<boolean>>();
     for (const ws of this.ctx.getWebSockets()) {
-      if (!(await this.checkSocket(ws))) continue;
+      if (!(await this.checkSocket(ws, authCache))) continue;
       try {
         ws.send(payload);
       } catch {
@@ -192,14 +193,37 @@ export class FridgeRoom extends DurableObject<AppBindings> {
     }
   }
 
-  private async checkSocket(ws: WebSocket): Promise<boolean> {
+  private getIdentityKey(identity: SocketAttachment | null): string | null {
+    if (
+      !identity?.sessionId ||
+      !identity.userId ||
+      !identity.email ||
+      !identity.fridgeId
+    )
+      return null;
+    return `${identity.fridgeId}\0${identity.sessionId}\0${identity.userId}\0${identity.email}`;
+  }
+
+  private async checkSocket(
+    ws: WebSocket,
+    authCache?: Map<string, Promise<boolean>>,
+  ): Promise<boolean> {
     try {
-      if (
-        await this.isAuthorized(
-          ws.deserializeAttachment() as SocketAttachment | null,
-        )
-      )
-        return true;
+      const identity = ws.deserializeAttachment() as SocketAttachment | null;
+      const cacheKey = this.getIdentityKey(identity);
+      let authorizedPromise: Promise<boolean>;
+      if (cacheKey && authCache) {
+        const cached = authCache.get(cacheKey);
+        if (cached) {
+          authorizedPromise = cached;
+        } else {
+          authorizedPromise = this.isAuthorized(identity);
+          authCache.set(cacheKey, authorizedPromise);
+        }
+      } else {
+        authorizedPromise = this.isAuthorized(identity);
+      }
+      if (await authorizedPromise) return true;
     } catch {
       /* Malformed/legacy attachments fail closed. */
     }
@@ -212,7 +236,10 @@ export class FridgeRoom extends DurableObject<AppBindings> {
   }
 
   override async alarm(): Promise<void> {
-    for (const ws of this.ctx.getWebSockets()) await this.checkSocket(ws);
+    const authCache = new Map<string, Promise<boolean>>();
+    for (const ws of this.ctx.getWebSockets()) {
+      await this.checkSocket(ws, authCache);
+    }
     if (this.ctx.getWebSockets().length)
       await this.ctx.storage.setAlarm(Date.now() + 30_000);
   }
