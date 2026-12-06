@@ -228,3 +228,5 @@ The presenter may be chosen at random by the examiner, so every member must prep
 ## 7 FAQ
 
 นิสิตสามารถสอบถามเพิ่มเติมได้ใน Tab Q&A
+
+For the 15 instructor questions and answers in the provided 28 Nov 2026 project PDF (pages 11–13), see the English summary in [RUBRIC.md](../RUBRIC.md#7-faq). It covers board selection, sensor and actuator counting, E3 power measurement, E5 security, and E7 eligibility.
