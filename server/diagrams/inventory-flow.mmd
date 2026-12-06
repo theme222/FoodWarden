@@ -1,37 +1,41 @@
 sequenceDiagram
-    accTitle: Inventory camera draft and commit implemented on server
-    accDescr: Gateway behavior is the intended contract, Worker, D1, R2 and Gemini orchestration are implemented. Draft and commit use separate UUID v4 idempotency keys.
-    participant C as C0 / gateway client design
-    participant S as Hono Worker
-    participant D as D1 receipts and inventory
-    participant G as Gemini
+    accTitle: Camera inventory draft, multi-pack check-in and soft-delete check-out
+    accDescr: Gateway C0 and Worker S coordinate Gemini 3.5 Flash Lite inference, immutable private R2 JPEGs, multi-pack disaggregation (1–48), FEFO ranking, and soft-delete check-out with Restore Undo.
+    participant C as C0 · Camera gateway
+    participant S as S · Hono Worker
+    participant D as D1 receipts & inventory
+    participant G as G · Gemini 3.5 Flash Lite
     participant R as Private R2
-    participant W as FridgeRoom
-    C->>S: POST checkin/draft - Bearer, JPEG, Idempotency-Key
-    S->>D: Claim draft operation and inference quota
-    alt Existing matching completed draft
-        D-->>S: Cached response
+    participant W as FridgeRoom DO
+
+    C->>S: POST /api/inventory/checkin/draft (Bearer, JPEG, Idempotency-Key)
+    S->>D: Claim draft_operations & check AI quota (2000/500/40)
+    alt Matching completed draft exists
+        D-->>S: Return cached draft response
     else New draft
-        S->>G: Classify food with bilingual structured output
-        G-->>S: Food flag, confidence, category and expiry
-        Note over S,G: Reject unidentifiable images, do not create inventory
-        S->>R: Save immutable tenant-scoped JPEG
-        S->>D: Store completed draft receipt
+        S->>G: Classify grocery with bilingual structured JSON + pack count
+        G-->>S: Food flag, confidence, th/en names, category, pack qty (1–48), expiry
+        Note over S,G: Reject non-food / unidentifiable frames without creating items
+        S->>R: Put immutable tenant-scoped JPEG crop
+        S->>D: Save completed draft_operations receipt
     end
-    S-->>C: Draft metadata and private image storage path
-    Note over C: User reviews expiry, intended LCD auto-confirm flow
-    C->>S: POST checkin - confirmed fields and new Idempotency-Key
-    S->>D: Atomically insert inventory and commit receipt
-    S->>W: Broadcast inventory_changed after commit
-    S-->>C: Created item or matching prior outcome
-    C->>S: POST checkout/draft - JPEG and Idempotency-Key
-    S->>D: Read current inventory and claim draft
-    S->>G: Match photo against current inventory candidates
-    G-->>S: Candidate IDs and confidence
-    Note over S,D: Filter unknown IDs, order candidates by FEFO
-    S-->>C: Ranked real inventory items, no inventory mutation
-    C->>S: POST checkout - confirmed item_id
-    S->>D: Delete selected inventory item
-    S->>R: Retire photo only after last inventory reference
-    S->>W: Broadcast inventory_changed
-    S-->>C: Checkout result
+    S-->>C: Draft metadata, pack quantity & private image path
+
+    Note over C: User verifies expiry/packs on 5-inch PyQt6 LCD (auto-confirm timer)
+    C->>S: POST /api/inventory/checkin (confirmed fields, new Idempotency-Key)
+    S->>D: Atomic insert inventory + camera_checkin_packs + activity + receipt
+    S->>W: Broadcast inventory_changed over WSS
+    S-->>C: Created item(s) or replayed idempotent outcome
+
+    C->>S: POST /api/inventory/checkout/draft (JPEG, Idempotency-Key)
+    S->>D: Load active inventory (deleted_at_s IS NULL) & claim draft
+    S->>G: Match JPEG against current inventory candidates
+    G-->>S: Ranked candidate IDs & confidence scores
+    Note over S,D: Filter unknown IDs and sort strictly by FEFO expiry
+    S-->>C: FEFO-ordered candidate list (read-only, no mutation)
+
+    C->>S: POST /api/inventory/checkout (confirmed item_id, Idempotency-Key)
+    S->>D: Soft-delete item (set deleted_at_s) -> supports Web UI Restore Undo
+    S->>R: Queue photo_gc_claims only after grace expiry & zero references
+    S->>W: Broadcast inventory_changed over WSS
+    S-->>C: Checkout confirmation

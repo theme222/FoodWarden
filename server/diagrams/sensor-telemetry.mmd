@@ -1,27 +1,33 @@
 sequenceDiagram
-    accTitle: Fridge sensor BLE telemetry design
-    accDescr: Planned behavior from FUC and the project summary. Firmware and gateway implementations are still scaffolds on this branch.
-    participant F as F0 sensor design
-    participant C as C0 gateway design
-    participant Q as Durable local queue design
-    participant S as Implemented Worker
-    Note over F,C: BLE GATT peripheral F and central C, sensor uses no Wi-Fi
-    F->>F: Wake, FreeRTOS tasks sample LM73, SGP40 and LDR
-    Note over F: Sensor failure becomes defined sentinel, not a blocked I2C loop
-    C->>F: Connect, negotiate MTU at least 128
-    C->>F: Write 8-byte little-endian Unix time to FFF2
-    F->>F: Pack 1 to 6 timestamped samples
-    Note over F,C: 15-byte authenticated header: version, node ID, session salt, counter
-    F-->>C: FFF1 notify: AAD header, AES-128-GCM ciphertext and tag
-    C->>C: Authenticate, check session/counter and decode sentinels
-    C->>Q: Persist validated sample before cloud delivery
-    F->>F: Finish bounded BLE cycle and enter deep sleep
+    accTitle: Fridge sensor BLE telemetry and cloud ingestion
+    accDescr: Implemented flow from FUC.md: F0 KidBright32 wakes every 5 s to sample SHT31, SGP40 and LDR, encrypts batches with AES-128-GCM over BLE GATT, and C0 buffers in SQLite before uploading to Cloudflare S.
+    participant F as F0 · Fridge sensor (ESP32)
+    participant C as C0 · Gateway (Bleak)
+    participant Q as SQLite OfflineQueue
+    participant S as S · Cloudflare Worker
+
+    Note over F,C: Direct BLE GATT (Service FFF0) — F0 uses zero Wi-Fi
+    F->>F: Wake from deep sleep (5 s timer or S2 IO14)
+    F->>F: FreeRTOS tasks sample SHT31 (0x44), SGP40 (0x59) & LDR (IO36)
+    Note over F: SHT31 RH compensates SGP40 VOC, I2C errors encode finite sentinel values
+    F->>F: Run Wemos V3 keep-alive LED pulse every 4 wakes (800 ms / 20 s)
+
+    alt Every 6 wakes (30 s), door open, door close or S2 pressed
+        C->>F: Connect BLE GATT & negotiate MTU >= 128 B
+        C->>F: Write 8-byte LE Unix timestamp to char FFF2 (RTC sync)
+        F->>F: Pack 1–6 RTC-buffered samples + encrypt AES-128-GCM
+        Note over F,C: 15-byte AAD header (version, node_id, 8B session_salt, 4B counter)
+        F-->>C: Notify char FFF1 (15B AAD + ciphertext + 16B GCM tag)
+        C->>C: Verify GCM tag, check session/counter anti-replay & decode sentinels
+        C->>Q: Persist validated batch locally before deep sleep
+    end
+    F->>F: Enter deep sleep (~3.00 mA 5V sleep / 46.50 mA sample wake)
+
     alt Internet available
         Q->>S: HTTPS Bearer POST /api/telemetry
-        S->>S: Dedup by fridge, node and sample timestamp
-        S-->>Q: Ingested count
-        Q->>Q: Retire acknowledged batch
+        S->>S: Dedup (fridge_id, node_id, timestamp_s) & update rollups
+        S-->>Q: Return ingested count & trigger sustained alert checks
+        Q->>Q: Delete acknowledged batch from SQLite
     else Internet unavailable
-        Q->>Q: Retain records and retry with exponential backoff
+        Q->>Q: Retain rows in SQLite & retry with exponential backoff
     end
-    Note over F,C: Application ACK/retry details need implementation and PDR measurement

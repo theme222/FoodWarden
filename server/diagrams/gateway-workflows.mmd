@@ -1,32 +1,40 @@
 sequenceDiagram
-    accTitle: Gateway intended local user and safety workflows
-    accDescr: Design from SUMMARY and interface contracts. Camera code on feat/server currently only prints a greeting.
-    participant U as User and LCD
-    participant C as C0 gateway design
-    participant V as Local YOLO11n
-    participant D as D0 closer design
-    participant S as Implemented Worker API
-    U->>C: O check-in or X check-out
-    C->>V: Capture camera frame and detect grocery
-    V-->>C: Crop if confidence at least 0.60, otherwise full frame
-    C->>S: JPEG draft request with Bearer and stable operation ID
-    S-->>C: Bilingual metadata or FEFO candidate list
-    C-->>U: Review expiry or select matching item
-    U->>C: Confirm selection or cancel
-    C->>S: Commit confirmed operation
-    S-->>C: Persisted outcome
-    C-->>U: Show success or retryable error
-    Note over C,D: Separate local safety path, no cloud dependency
-    C->>V: Door ajar over 60 s, check for people
-    V-->>C: No person detected
-    C->>D: MQTT TLS CLOSE_DOOR with cmd_id
-    D-->>C: Acknowledgement and status events
-    alt Person approaches during motion
-        V-->>C: Human detected
-        C->>D: MQTT TLS ABORT
-    else Hardware obstruction
-        D->>D: INA219 cutoff and bounded safe retract
+    accTitle: Gateway local UI and autonomous door safety workflows
+    accDescr: Node C0 operates a bilingual PyQt6 5-inch LCD interface for one-button check-in/out with local YOLO26n and runs a separate offline-capable safety loop with Node D0 over MQTTS.
+    participant U as User & 5-inch LCD
+    participant C as C0 · Pi-top Gateway
+    participant V as Local YOLO26n
+    participant D as D0 · Door Closer
+    participant S as S · Cloudflare Worker
+
+    Note over U,C: SEN0018 PIR (GPIO 22) wakes LCD & camera, black sleep overlay after 10 min idle
+
+    rect rgb(233, 243, 255)
+        Note over U,S: Workflow A — One-button Check-In (O) & FEFO Check-Out (X)
+        U->>C: Press O (Check-In) or X (Check-Out)
+        C->>V: Capture 720p USB frame & detect grocery
+        V-->>C: Bounding-box crop (conf >= 0.60) or full frame fallback
+        C->>S: POST draft JPEG + Bearer + UUID v4 Idempotency-Key (or buffer offline)
+        S-->>C: Bilingual th/en metadata + pack qty (1–48) or FEFO candidate list
+        C-->>U: Display expiry / FEFO options on PyQt6 LCD (Thai default)
+        U->>C: Confirm with O (auto-confirm countdown) or cancel with X
+        C->>S: POST commit with new UUID v4 Idempotency-Key
+        S-->>C: Persisted inventory outcome
+        C-->>U: Show Thai/English confirmation or queued offline notice
     end
-    D-->>C: Final result
-    C->>S: Report or store-and-forward door event
-    Note over U,C: PIR wakes camera/display, inactivity sleep is a design requirement
+
+    rect rgb(233, 247, 238)
+        Note over C,D: Workflow B — Autonomous Local Door Safety (Zero Cloud Dependency)
+        C->>V: F0 LDR reports door open > 60 s -> check frame for person
+        V-->>C: Zero human presence confirmed
+        C->>D: MQTTS TLS port 8883 · CLOSE_DOOR (cmd_id, timeout 30 s)
+        D-->>C: Publish ack_cmd_id & 1 Hz motor current telemetry
+        alt Person approaches during closure
+            V-->>C: YOLO26n detects person
+            C->>D: MQTTS TLS · instantaneous ABORT
+        else Physical obstruction / stall
+            D->>D: INA219 >= 750 mA cutoff -> active brake & safe retract
+        end
+        D-->>C: Publish final door result (SUCCESS / ABORTED / OBSTRUCTION_ERROR)
+        C->>S: Sync or SQLite-buffer POST /api/door-events -> LINE alert
+    end

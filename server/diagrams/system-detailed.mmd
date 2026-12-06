@@ -1,35 +1,38 @@
 flowchart TB
-    accTitle: FoodWarden detailed system and implementation boundaries
-    accDescr: Embedded nodes are designs in this branch; the Cloudflare server is implemented. Local safety does not depend on cloud access.
-    subgraph embedded["Embedded design - entry points are scaffolds on feat/server"]
-        sensors["F0 - KidBright32<br/>LM73 temperature, SGP40 VOC, LDR<br/>Battery BMS and sealed enclosure"]
-        sensor_tasks["FreeRTOS sampling and BLE tasks<br/>AES-128-GCM and RTC sync<br/>Deep sleep between cycles"]
-        camera["C0 - Pi-top 4, Python<br/>USB camera and PIR<br/>YOLO11n crops and human detection"]
-        lcd["5-inch LCD and buttons<br/>Thai and English prompts<br/>FEFO confirmation"]
-        queue[("Gateway durable offline queue<br/>Store and forward with backoff")]
-        broker["Local Mosquitto<br/>MQTT TLS on port 8883"]
-        door["D0 - KidBright32 FreeRTOS<br/>TB6612FNG and 12 V motor<br/>INA219, IR and home limit ISR"]
+    accTitle: FoodWarden detailed end-to-end system architecture
+    accDescr: Full implemented architecture spanning embedded edge nodes (F0, C0, D0) and the Cloudflare Workers cloud platform (S) with Gemini 3.5 Flash Lite (G) and LINE Messaging API (L). Local door safety operates without cloud connectivity.
+
+    subgraph embedded["Embedded edge nodes (F0, C0, D0)"]
+        sensors["F0 · KidBright32 / ESP32<br/>SHT31 Temp+RH (0x44), SGP40 VOC (0x59)<br/>LDR (GPIO 36), 2x18650 + DW01A BMS, IP65"]
+        sensor_tasks["FreeRTOS 3 tasks · Deep sleep (5 s wake)<br/>AES-128-GCM + BLE RTC sync (FFF1/FFF2)<br/>Wemos V3 keep-alive (800 ms / 20 s)"]
+        camera["C0 · Pi-top [4] / RPi 4 (Python 3.11)<br/>Logitech C270 USB, SEN0018 PIR (GPIO 22)<br/>YOLO26n food crops & human detection"]
+        lcd["5-inch HDMI LCD (800x480 PyQt6)<br/>Thai/English prompts, Up/Down/O/X<br/>FEFO checkout & multi-pack review"]
+        queue[("SQLite OfflineQueue<br/>Store-and-forward + backoff")]
+        broker["Local Mosquitto broker<br/>MQTT over TLS 1.2+ (port 8883)"]
+        door["D0 · KidBright32 FreeRTOS (3 tasks)<br/>TB6612FNG + JGY-370 12 V worm-gear<br/>INA219 (0x40), IR (IO34), Limit ISR (IO35), S1/S2"]
         sensors --> sensor_tasks
-        sensor_tasks <-->|"BLE telemetry and clock"| camera
+        sensor_tasks <-->|"BLE GATT · AES-128-GCM + 8B RTC"| camera
         camera <--> lcd
         camera <--> queue
         camera <--> broker
-        broker <-->|"QoS 1 commands and safety events"| door
+        broker <-->|"MQTTS QoS 1 commands & safety events"| door
     end
-    subgraph implemented["Implemented server - Cloudflare"]
-        worker["S - Hono Worker<br/>Session or gateway authorization<br/>Validation and tenant isolation"]
-        db[("D1<br/>Memberships, inventory, events<br/>Receipts, quotas and outboxes")]
-        photos[("Private R2<br/>JPEG crops and garbage collection")]
-        room["FridgeRoom Durable Object<br/>Per-fridge WebSocket broadcasts"]
-        spa["React dashboard and SWR<br/>Per-user memory cache<br/>Inventory, charts, devices and settings"]
-        cron["Cron<br/>Daily family digest and photo cleanup<br/>Minute outbox and personal digest jobs"]
+
+    subgraph implemented["Cloudflare backend & web dashboard (S)"]
+        worker["S · Hono Worker<br/>Origin CSRF/CSWSH, Bearer SHA-256<br/>Better Auth OIDC, RBAC & Maintenance gate"]
+        db[("Cloudflare D1 (SQLite)<br/>Migrations 0001–0011: inventory, packs,<br/>rollups, uptime, alert_jobs, audit_log")]
+        photos[("Private Cloudflare R2<br/>Immutable JPEG crops & GC claims")]
+        room["FridgeRoom Durable Object<br/>SQLite + WebSocket Hibernation"]
+        spa["React Web UI (Tailwind v4 + Base UI)<br/>SWR per-user cache, lazy ChartPlotPanel,<br/>24h/72h Uptime & Restore Undo (th/en)"]
+        cron["Cron Triggers<br/>*/5 * * * *: alert_jobs, outboxes & digests<br/>0 23 * * *: 06:00 BKK digest, R2 GC, pruning"]
         worker <--> db
         worker <--> photos
         worker --> room
-        spa <-->|"Cookie REST and private photos"| worker
-        room -->|"WSS events"| spa
+        spa <-->|"Same-origin REST + private photos"| worker
+        room -->|"WSS live updates"| spa
         cron --> worker
     end
-    queue -->|"HTTPS Bearer and idempotent retries"| worker
-    worker <-->|"Structured image inference"| gemini["G - Gemini API"]
-    worker <-->|"Signed webhook and push delivery"| line["L - LINE Messaging API"]
+
+    queue -->|"HTTPS Bearer + UUID v4 idempotency"| worker
+    worker <-->|"Bilingual vision + FEFO matching"| gemini["G · Gemini 3.5 Flash Lite"]
+    worker <-->|"HMAC-SHA256 webhook & leased push"| line["L · LINE Messaging API"]

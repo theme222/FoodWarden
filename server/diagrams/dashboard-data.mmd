@@ -1,21 +1,26 @@
 flowchart TB
-    accTitle: React dashboard state and live data lifecycle
-    accDescr: SessionCache is keyed by user ID. SWR snapshots reconcile with WebSocket events and access errors clear private views.
-    auth["Google sign-in or dev-only login"] --> gate["Authenticated route gate"]
-    gate --> cache["SessionCache keyed by user.id<br/>Fresh in-memory SWR provider<br/>Discard on logout or account switch"]
-    cache --> hub["Fridge list and current membership"]
-    hub --> workspace["Per-fridge workspace"]
-    workspace --> snapshots["SWR REST snapshots<br/>Inventory, telemetry, door events and status"]
-    workspace --> socket["Same-origin WebSocket<br/>Ping and reconnect backoff"]
-    socket --> events{"Event type"}
-    events -->|"telemetry, status, door_events"| merge["Merge validated event into loaded cache<br/>Revalidate if initial snapshot missing"]
-    events -->|"inventory_changed"| refetch["Revalidate inventory and favorites"]
-    events -->|"member_revoked or fridge_deleted"| close["Close live connection<br/>Leave private workspace"]
-    socket -->|"Reconnect"| refresh["Refresh room snapshots"]
+    accTitle: React web UI state and live data lifecycle
+    accDescr: SessionCache isolates SWR snapshots by user.id, useFridgeRoom reconciles WebSocket pushes with in-flight guards, and Tailwind v4 + Base UI components render bilingual views.
+
+    auth["Google OAuth or dev-only login"] --> gate["Authenticated route gate"]
+    gate --> cache["SessionCache keyed by user.id<br/>Fresh in-memory SWR provider<br/>Cleared on sign-out or account switch"]
+    cache --> hub["FridgeHubPage & fridge switcher"]
+    hub --> workspace["Per-fridge workspace (React + Base UI)"]
+
+    workspace --> snapshots["SWR REST snapshots<br/>Inventory, rollups, 24h/72h uptime & events"]
+    workspace --> socket["useFridgeRoom same-origin WSS<br/>revalidatingCountRef & stale-socket guards"]
+
+    socket --> events{"Live room event"}
+    events -->|"telemetry, door_events, status"| merge["Merge validated payload into SWR cache<br/>Backfill if initial snapshot missing"]
+    events -->|"inventory_changed"| refetch["Revalidate inventory & user favorites"]
+    events -->|"member_revoked / fridge_deleted"| close["Close WebSocket cleanly<br/>Evict private workspace state"]
+    socket -->|"Reconnect with backoff"| refresh["Revalidate room snapshots"]
     snapshots -->|"401, 403 or 404"| close
-    snapshots --> pages["Food dashboard, item editor<br/>Charts and device timeline"]
+
+    snapshots --> pages["Inventory (FEFO + Restore Undo)<br/>24h/72h Uptime Timeline & Activity"]
     merge --> pages
     refetch --> pages
     refresh --> pages
-    workspace --> lazy["Lazy routes<br/>Settings, charts, personal account<br/>Owner-only gateway simulator"]
-    pages --> language["Thai and English labels<br/>Localized dates and FEFO display"]
+
+    workspace --> lazy["Lazy-loaded routes & panels<br/>ChartPlotPanel (Recharts), Settings,<br/>MyAccount & owner GatewaySimulator"]
+    pages --> language["Bilingual th/en (Asia/Bangkok calendar)<br/>Mobile-ready >= 44px touch targets"]
