@@ -246,10 +246,12 @@ export function InventoryToolbar({
     favoritesOnly,
     setFavoritesOnly,
     favorites,
+    showShelves,
   } = view;
   const hasSavedFavorites = Boolean(
     favorites.data?.items.length || favorites.data?.categories.length,
   );
+  const showAddFood = items.length > 0 || showShelves;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -260,29 +262,31 @@ export function InventoryToolbar({
         >
           {th ? "อาหารในตู้เย็น" : "Food in the fridge"}
         </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          {items.length > 0 && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                setSelecting(!selecting);
-                setSelected(new Set());
-              }}
+        {showAddFood && (
+          <div className="flex flex-wrap items-center gap-2">
+            {items.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setSelecting(!selecting);
+                  setSelected(new Set());
+                }}
+              >
+                {!selecting && <Square size={17} aria-hidden="true" />}
+                {selecting ? (th ? "เสร็จ" : "Done") : th ? "เลือก" : "Select"}
+              </Button>
+            )}
+            <Link
+              className={buttonVariants({ variant: "primary" })}
+              to={`/fridges/${encodeURIComponent(fridgeId)}/food/add`}
             >
-              {!selecting && <Square size={17} aria-hidden="true" />}
-              {selecting ? (th ? "เสร็จ" : "Done") : th ? "เลือก" : "Select"}
-            </Button>
-          )}
-          <Link
-            className={buttonVariants({ variant: "primary" })}
-            to={`/fridges/${encodeURIComponent(fridgeId)}/food/add`}
-          >
-            <Plus size={18} aria-hidden="true" />
-            {th ? "เพิ่มอาหาร" : "Add food"}
-          </Link>
-        </div>
+              <Plus size={18} aria-hidden="true" />
+              {th ? "เพิ่มอาหาร" : "Add food"}
+            </Link>
+          </div>
+        )}
       </div>
       {items.length > 0 ? (
         <>

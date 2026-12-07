@@ -98,6 +98,8 @@ export function useInventory({
         language,
       })
     : [];
+  const showShelves =
+    favoritesOnly && !isSelecting && !search.trim() && shelves.length > 0;
   const chosen = visible.filter((food) => selected.has(food.id));
   const hasActiveFilters =
     Boolean(search.trim()) ||
@@ -279,6 +281,7 @@ export function useInventory({
     setFavoritesOnly,
     favorites,
     shelves,
+    showShelves,
     selecting: isSelecting,
     setSelecting,
     selected,

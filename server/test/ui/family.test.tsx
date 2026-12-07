@@ -1744,3 +1744,109 @@ test("Settings separates fridge name and Gemini key saves and handles self-demot
   expect(await screen.findByText("Fridge hub route")).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+test("Inventory shows single Add food link pointing to /food/add in empty, populated, filtered, and favorites-shelves states", async () => {
+  let favoritesPayload: {
+    items: Array<{
+      item_key: string;
+      name_th: string;
+      name_en: string;
+      category: string;
+      count: number;
+    }>;
+    categories: string[];
+    category_counts: Record<string, number>;
+  } = { items: [], categories: [], category_counts: {} };
+
+  globalThis.fetch = Object.assign(async () => json(favoritesPayload), {
+    preconnect: originalFetch.preconnect,
+  });
+
+  const sampleFood: Food = {
+    id: "milk-1",
+    nameEn: "Milk",
+    nameTh: "นมสด",
+    expiry: "2030-01-01",
+    category: "Dairy",
+    adviceEn: "",
+    adviceTh: "",
+    hasPhoto: false,
+  };
+
+  function renderInventory(items: Food[]) {
+    return (
+      <MemoryRouter>
+        <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+          <ConfirmationProvider language="en">
+            <Inventory
+              fridgeId="hello-9379de7e"
+              language="en"
+              items={items}
+              onChanged={() => {}}
+            />
+          </ConfirmationProvider>
+        </SWRConfig>
+      </MemoryRouter>
+    );
+  }
+
+  // 1) Empty fridge without saved favorites -> single centered CTA with /food/add link.
+  const { rerender } = render(renderInventory([]));
+  expect(screen.getByText("Your fridge is empty")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
+  const emptyLinks = screen.getAllByRole("link", { name: "Add food" });
+  expect(emptyLinks).toHaveLength(1);
+  expect(emptyLinks[0]!.getAttribute("href")).toBe(
+    "/fridges/hello-9379de7e/food/add",
+  );
+
+  // 2) Populated fridge -> single toolbar CTA, even when search filters match nothing.
+  rerender(renderInventory([sampleFood]));
+  const populatedLinks = screen.getAllByRole("link", { name: "Add food" });
+  expect(populatedLinks).toHaveLength(1);
+  expect(populatedLinks[0]!.getAttribute("href")).toBe(
+    "/fridges/hello-9379de7e/food/add",
+  );
+
+  const searchbox = screen.getByRole("searchbox", { name: "Search food" });
+  fireEvent.change(searchbox, { target: { value: "not-found-item" } });
+  expect(screen.getByText("No food matches these filters")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Reset filters" })).toBeTruthy();
+  const filteredEmptyLinks = screen.getAllByRole("link", { name: "Add food" });
+  expect(filteredEmptyLinks).toHaveLength(1);
+  expect(filteredEmptyLinks[0]!.getAttribute("href")).toBe(
+    "/fridges/hello-9379de7e/food/add",
+  );
+
+  // 3) Empty fridge with saved favorites in Favorites view -> toolbar CTA remains visible.
+  cleanup();
+  favoritesPayload = {
+    items: [
+      {
+        item_key: "milk::Dairy",
+        name_th: "นมสด",
+        name_en: "Milk",
+        category: "Dairy",
+        count: 1,
+      },
+    ],
+    categories: [],
+    category_counts: {},
+  };
+  render(renderInventory([]));
+  const user = userEvent.setup({ document });
+  const favoritesBtn = await screen.findByRole("button", {
+    name: "Favorites",
+  });
+  await user.click(favoritesBtn);
+
+  expect(screen.queryByText("Your fridge is empty")).toBeNull();
+  expect(screen.getAllByText("Milk").length).toBeGreaterThanOrEqual(1);
+  const favLinks = screen
+    .getAllByRole("link", { name: "Add food" })
+    .filter(
+      (link) =>
+        link.getAttribute("href") === "/fridges/hello-9379de7e/food/add",
+    );
+  expect(favLinks).toHaveLength(1);
+});
