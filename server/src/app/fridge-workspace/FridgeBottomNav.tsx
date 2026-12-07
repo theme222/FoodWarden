@@ -95,7 +95,7 @@ export function FridgeBottomNav({
   return (
     <nav
       data-slot="bottom-nav"
-      className="sticky bottom-0 z-40 -mx-4 mt-auto shrink-0 touch-pan-y border-t border-border/90 bg-card/95 pb-safe-inset backdrop-blur-sm select-none touch-callout-none sm:-mx-6 md:hidden"
+      className="fixed inset-x-0 z-40 touch-pan-y border-t border-border/90 bg-card select-none touch-callout-none md:hidden"
       aria-label={fridgeName}
       data-previewing={preview !== null ? "" : undefined}
       onClickCapture={handleClickCapture}

@@ -1,5 +1,5 @@
 import { Camera, Image as ImageIcon } from "lucide-react";
-import { useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -11,6 +11,77 @@ import {
 } from "@/components/ui/select";
 import { categories, categoryLabel, words } from "@/i18n/words";
 import type { Language } from "@/lib/types";
+import { CameraCaptureDialog } from "./CameraCaptureDialog";
+
+type PickerKind = "camera" | "gallery";
+
+function usePhotoPicker(
+  onSelect: (file: File | undefined) => void,
+  disabled?: boolean,
+) {
+  const activeInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      activeInputRef.current?.remove();
+      activeInputRef.current = null;
+    };
+  }, []);
+
+  return useCallback(
+    (kind: PickerKind) => {
+      if (disabled) return;
+      activeInputRef.current?.remove();
+      activeInputRef.current = null;
+
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.className = "sr-only";
+      input.tabIndex = -1;
+      input.setAttribute("aria-hidden", "true");
+      if (kind === "camera") {
+        input.setAttribute("capture", "environment");
+      }
+      activeInputRef.current = input;
+
+      function cleanup() {
+        input.remove();
+        if (activeInputRef.current === input) {
+          activeInputRef.current = null;
+        }
+      }
+
+      input.addEventListener(
+        "change",
+        () => {
+          if (activeInputRef.current !== input) return;
+          const file = input.files?.[0];
+          cleanup();
+          onSelect(file);
+        },
+        { once: true },
+      );
+      input.addEventListener("cancel", cleanup, { once: true });
+
+      document.body.appendChild(input);
+      try {
+        if (typeof input.showPicker === "function") {
+          input.showPicker();
+        } else {
+          input.click();
+        }
+      } catch {
+        try {
+          input.click();
+        } catch {
+          cleanup();
+        }
+      }
+    },
+    [disabled, onSelect],
+  );
+}
 
 export function PhotoPickerButtons({
   language,
@@ -28,22 +99,17 @@ export function PhotoPickerButtons({
   onSelect: (file: File | undefined) => void;
 }) {
   const t = words[language];
-  const cameraInputRef = useRef<HTMLInputElement>(null);
-  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const size = compact || hasPhoto ? "sm" : "lg";
+  const openPicker = usePhotoPicker(onSelect, disabled);
 
-  function openPicker(input: HTMLInputElement | null) {
-    if (disabled || !input) return;
-    // Clear before opening so Cancel or picking the same image always triggers onChange cleanly on mobile.
-    input.value = "";
-    input.click();
-  }
+  const handleOpenDeviceCamera = useCallback(() => {
+    openPicker("camera");
+  }, [openPicker]);
 
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = "";
-    onSelect(file);
-  }
+  const handleChooseGallery = useCallback(() => {
+    openPicker("gallery");
+  }, [openPicker]);
 
   const order = cameraFirst
     ? ([true, false] as const)
@@ -51,27 +117,6 @@ export function PhotoPickerButtons({
 
   return (
     <>
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        disabled={disabled}
-        tabIndex={-1}
-        aria-hidden="true"
-        className="hidden"
-        onChange={handleFileChange}
-      />
-      <input
-        ref={galleryInputRef}
-        type="file"
-        accept="image/*"
-        disabled={disabled}
-        tabIndex={-1}
-        aria-hidden="true"
-        className="hidden"
-        onChange={handleFileChange}
-      />
       {order.map((camera) => {
         const primary = !compact && !hasPhoto && camera;
         return (
@@ -82,11 +127,20 @@ export function PhotoPickerButtons({
             size={size}
             className="min-h-11"
             disabled={disabled}
-            onClick={() =>
-              openPicker(
-                camera ? cameraInputRef.current : galleryInputRef.current,
-              )
-            }
+            onClick={() => {
+              if (camera) {
+                if (
+                  typeof navigator !== "undefined" &&
+                  typeof navigator.mediaDevices?.getUserMedia === "function"
+                ) {
+                  setCameraOpen(true);
+                  return;
+                }
+                openPicker("camera");
+                return;
+              }
+              openPicker("gallery");
+            }}
           >
             {camera ? (
               <Camera size={compact ? 16 : 17} aria-hidden="true" />
@@ -97,6 +151,14 @@ export function PhotoPickerButtons({
           </Button>
         );
       })}
+      <CameraCaptureDialog
+        open={cameraOpen}
+        language={language}
+        onOpenChange={setCameraOpen}
+        onCapture={(file) => onSelect(file)}
+        onOpenDeviceCamera={handleOpenDeviceCamera}
+        onChooseGallery={handleChooseGallery}
+      />
     </>
   );
 }

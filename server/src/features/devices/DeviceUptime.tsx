@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 import useSWR from "swr";
 import { StatusAlert } from "@/components/status-alert";
 import { Button } from "@/components/ui/button";
@@ -75,6 +82,19 @@ const HOUR_FORMATTERS: Record<Language, Intl.DateTimeFormat> = {
   }),
 };
 
+const DATE_FORMATTERS: Record<Language, Intl.DateTimeFormat> = {
+  th: new Intl.DateTimeFormat("th-TH", {
+    timeZone: "Asia/Bangkok",
+    month: "short",
+    day: "numeric",
+  }),
+  en: new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Bangkok",
+    month: "short",
+    day: "numeric",
+  }),
+};
+
 const PERCENT_FORMATTERS: Record<Language, Intl.NumberFormat> = {
   th: new Intl.NumberFormat("th", {
     style: "percent",
@@ -127,6 +147,7 @@ export function DeviceUptime({
 }) {
   const th = language === "th";
   const [range, setRange] = useState<"24h" | "72h">("24h");
+  const [endS, setEndS] = useState<number | null>(null);
   const [pinnedEntry, setPinnedEntry] = useState<PinnedEntry>(null);
   const [hoverSlot, setHoverSlot] = useState<ActiveSlot>(null);
   const compactMobile = useCompactMobile();
@@ -137,11 +158,32 @@ export function DeviceUptime({
   const inspectedSlot = pinnedSlot ?? hoverSlot;
   const cardRef = useRef<HTMLDivElement>(null);
   const lastPointerTypeRef = useRef<string>("");
+  const hoverCloseTimerRef = useRef<number | null>(null);
+
+  function cancelHoverClose() {
+    if (hoverCloseTimerRef.current !== null) {
+      window.clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  }
+
+  function scheduleHoverClose(nodeId: string, index: number) {
+    cancelHoverClose();
+    hoverCloseTimerRef.current = window.setTimeout(() => {
+      hoverCloseTimerRef.current = null;
+      setHoverSlot((prev) =>
+        prev?.nodeId === nodeId && prev.index === index ? null : prev,
+      );
+    }, 60);
+  }
+
+  useEffect(() => () => cancelHoverClose(), []);
   const state = useSWR(
-    `/api/fridges/${encodeURIComponent(fridgeId)}/uptime?range=${range}`,
+    `/api/fridges/${encodeURIComponent(fridgeId)}/uptime?range=${range}${endS !== null ? `&end=${endS}` : ""}`,
     (url: string) => getJson(url, readUptime),
     {
       ...swrOptions,
+      keepPreviousData: true,
       revalidateOnFocus: false,
       dedupingInterval: 60_000,
       refreshInterval: 300_000,
@@ -175,7 +217,39 @@ export function DeviceUptime({
   };
   const formatTime = TIME_FORMATTERS[language];
   const formatHour = HOUR_FORMATTERS[language];
+  const formatDate = DATE_FORMATTERS[language];
   const percent = (value: number) => PERCENT_FORMATTERS[language].format(value);
+
+  const bucketS = report?.bucketS ?? (range === "72h" ? 3_600 : 1_200);
+  const windowS = 72 * bucketS;
+  const canGoPrev = Boolean(
+    report && report.earliestS != null && report.startS > report.earliestS,
+  );
+  const canGoNext = endS !== null;
+  const c0Node = report?.nodes.find((n) => n.id === "C0");
+  const c0Online = c0Node
+    ? c0Node.buckets.reduce((sum, b) => sum + b.online, 0)
+    : 0;
+  const showLastActive = Boolean(
+    endS === null &&
+    report?.latestActiveS != null &&
+    report.latestActiveS < report.endS - 3600 &&
+    c0Online < windowS * 0.05,
+  );
+
+  function shiftWindow(direction: -1 | 1) {
+    if (!report) return;
+    setPinnedEntry(null);
+    setHoverSlot(null);
+    if (direction === -1) {
+      setEndS((endS ?? report.endS) - windowS);
+      return;
+    }
+    if (endS === null) return;
+    const next = endS + windowS;
+    const nowS = Math.floor(Date.now() / 1000);
+    setEndS(next >= nowS - 60 ? null : next);
+  }
 
   const overall = report ? summarizeOverallStatus(report.nodes) : "collecting";
   const overallLabels = {
@@ -249,6 +323,70 @@ export function DeviceUptime({
 
       {report && (
         <div className="grid gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={th ? "ช่วงก่อนหน้า" : "Previous period"}
+                disabled={!canGoPrev}
+                onClick={() => shiftWindow(-1)}
+              >
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+              <span className="px-1.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {`${formatDate.format(report.startS * 1000)} – ${formatDate.format(report.endS * 1000)}`}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={th ? "ช่วงถัดไป" : "Next period"}
+                disabled={!canGoNext}
+                onClick={() => shiftWindow(1)}
+              >
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </div>
+            {endS !== null ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setEndS(null);
+                  setPinnedEntry(null);
+                  setHoverSlot(null);
+                }}
+              >
+                {th ? "ล่าสุด" : "Now"}
+              </Button>
+            ) : (
+              showLastActive &&
+              report.latestActiveS != null && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const nowS = Math.floor(Date.now() / 1000);
+                    setEndS(
+                      Math.min(
+                        nowS,
+                        report.latestActiveS! + Math.floor(windowS * 0.1),
+                      ),
+                    );
+                    setPinnedEntry(null);
+                    setHoverSlot(null);
+                  }}
+                >
+                  {th ? "ช่วงล่าสุด" : "Last active"}
+                </Button>
+              )
+            )}
+          </div>
+
           <div
             className={cn(
               "flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold",
@@ -280,7 +418,7 @@ export function DeviceUptime({
           </div>
 
           <ul className="m-0 grid list-none gap-4 p-0">
-            {report.nodes.map(({ id, buckets }) => {
+            {report.nodes.map(({ id, buckets }, nodeIndex) => {
               const groupSize =
                 compactMobile && buckets.length > 24
                   ? Math.ceil(buckets.length / 24)
@@ -291,7 +429,7 @@ export function DeviceUptime({
                 0,
               );
               const onlineTotal = buckets.reduce((sum, b) => sum + b.online, 0);
-              const windowS = Math.max(1, report.endS - report.startS);
+              const nodeWindowS = Math.max(1, report.endS - report.startS);
               const inspected =
                 inspectedSlot?.nodeId === id &&
                 inspectedSlot.index >= 0 &&
@@ -315,6 +453,11 @@ export function DeviceUptime({
               const inspectedStatus = inspectedBucket
                 ? classifyBucket(inspectedBucket)
                 : null;
+              const centerPct =
+                inspected !== null
+                  ? ((inspected + 0.5) / Math.max(1, displayBuckets.length)) *
+                    100
+                  : 0;
 
               return (
                 <li key={id} className="grid gap-1.5">
@@ -356,13 +499,16 @@ export function DeviceUptime({
                       inspectedBucket &&
                       inspectedStatus && (
                         <output
+                          style={
+                            {
+                              "--uptime-center": `${centerPct}%`,
+                            } as CSSProperties
+                          }
                           className={cn(
-                            "pointer-events-none absolute bottom-full z-20 mb-2 block w-60 max-w-[calc(100vw-3rem)] rounded-lg border border-border bg-popover p-2.5 text-xs text-popover-foreground shadow-md",
-                            inspected < displayBuckets.length / 3
-                              ? "left-0"
-                              : inspected > (displayBuckets.length * 2) / 3
-                                ? "right-0"
-                                : "left-1/2 -translate-x-1/2",
+                            "pointer-events-none absolute left-uptime-popover z-20 block w-60 max-w-[calc(100vw-3rem)] rounded-lg border border-border bg-popover p-2.5 text-xs text-popover-foreground shadow-md",
+                            nodeIndex === 0
+                              ? "top-full mt-2"
+                              : "bottom-full mb-2",
                           )}
                         >
                           <div className="flex items-center justify-between gap-2 font-semibold">
@@ -446,47 +592,37 @@ export function DeviceUptime({
                             onPointerEnter={(event) => {
                               lastPointerTypeRef.current = event.pointerType;
                               if (event.pointerType === "mouse") {
+                                cancelHoverClose();
                                 setHoverSlot({ nodeId: id, index });
                               }
                             }}
                             onPointerLeave={(event) => {
                               if (event.pointerType === "mouse") {
-                                setHoverSlot((prev) =>
-                                  prev?.nodeId === id && prev.index === index
-                                    ? null
-                                    : prev,
-                                );
+                                scheduleHoverClose(id, index);
                               }
                             }}
                             onMouseEnter={() => {
                               if (lastPointerTypeRef.current !== "touch") {
+                                cancelHoverClose();
                                 setHoverSlot({ nodeId: id, index });
                               }
                             }}
                             onMouseLeave={() => {
                               if (lastPointerTypeRef.current !== "touch") {
-                                setHoverSlot((prev) =>
-                                  prev?.nodeId === id && prev.index === index
-                                    ? null
-                                    : prev,
-                                );
+                                scheduleHoverClose(id, index);
                               }
                             }}
                             onFocus={(event) => {
                               if (
                                 event.currentTarget.matches(":focus-visible")
                               ) {
+                                cancelHoverClose();
                                 setHoverSlot({ nodeId: id, index });
                               }
                             }}
-                            onBlur={() =>
-                              setHoverSlot((prev) =>
-                                prev?.nodeId === id && prev.index === index
-                                  ? null
-                                  : prev,
-                              )
-                            }
+                            onBlur={() => scheduleHoverClose(id, index)}
                             onClick={() => {
+                              cancelHoverClose();
                               setHoverSlot(null);
                               setPinnedEntry((prev) =>
                                 prev?.nodeId === id &&
@@ -502,6 +638,7 @@ export function DeviceUptime({
                             }}
                             onKeyDown={(event) => {
                               if (event.key === "Escape") {
+                                cancelHoverClose();
                                 setPinnedEntry(null);
                                 setHoverSlot(null);
                               }
@@ -519,13 +656,15 @@ export function DeviceUptime({
 
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
                     <span className="shrink-0">
-                      {range === "24h"
-                        ? th
-                          ? "24 ชม. ที่แล้ว"
-                          : "24h ago"
-                        : th
-                          ? "72 ชม. ที่แล้ว"
-                          : "72h ago"}
+                      {endS !== null
+                        ? formatTime.format(report.startS * 1000)
+                        : range === "24h"
+                          ? th
+                            ? "24 ชม. ที่แล้ว"
+                            : "24h ago"
+                          : th
+                            ? "72 ชม. ที่แล้ว"
+                            : "72h ago"}
                     </span>
                     <span
                       className="hidden h-px min-w-4 flex-1 bg-border sm:block"
@@ -534,7 +673,7 @@ export function DeviceUptime({
                     {knownTotal >= 60 && (
                       <span className="min-w-0">
                         {th ? "มีข้อมูล" : "Coverage"}{" "}
-                        {percent(knownTotal / windowS)} ·{" "}
+                        {percent(knownTotal / nodeWindowS)} ·{" "}
                         {formatDuration(knownTotal, th)}
                       </span>
                     )}
@@ -542,7 +681,13 @@ export function DeviceUptime({
                       className="hidden h-px min-w-4 flex-1 bg-border sm:block"
                       aria-hidden="true"
                     />
-                    <span className="shrink-0">{th ? "ตอนนี้" : "Now"}</span>
+                    <span className="shrink-0">
+                      {endS !== null
+                        ? formatTime.format(report.endS * 1000)
+                        : th
+                          ? "ตอนนี้"
+                          : "Now"}
+                    </span>
                   </div>
                 </li>
               );

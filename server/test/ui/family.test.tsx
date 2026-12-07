@@ -649,7 +649,7 @@ test("AddFood starts photo-first, auto-fills via AI analyze, allows editing, and
     { preconnect: originalFetch.preconnect },
   );
 
-  const { container } = render(
+  render(
     <MemoryRouter>
       <AddFood
         fridgeId="kitchen"
@@ -667,7 +667,9 @@ test("AddFood starts photo-first, auto-fills via AI analyze, allows editing, and
     screen.getByRole("button", { name: "Enter manually without photo" }),
   ).toBeTruthy();
 
-  const fileInput = container.querySelector('input[type="file"]')!;
+  const user = userEvent.setup({ document });
+  await user.click(screen.getByRole("button", { name: "Choose photo" }));
+  const fileInput = document.querySelector('input[type="file"]')!;
   const file = new File([new Uint8Array([1, 2, 3])], "yogurt.jpg", {
     type: "image/jpeg",
   });
@@ -676,7 +678,6 @@ test("AddFood starts photo-first, auto-fills via AI analyze, allows editing, and
   const analyzeBtn = await screen.findByRole("button", {
     name: "Analyze with AI",
   });
-  const user = userEvent.setup({ document });
   await user.click(analyzeBtn);
 
   await waitFor(() =>
@@ -833,9 +834,9 @@ test("PageErrorBoundary recovers when resetKey changes without remounting", asyn
   }
 });
 
-test("AddFood photo picker buttons reset input value before opening, survive cancels, and ignore stale async prepares", async () => {
+test("AddFood photo picker buttons create fresh inputs on each tap, survive cancels, and replace photos cleanly", async () => {
   const { AddFood } = await import("@/features/inventory/AddFood");
-  let resolveSlow!: (value: string) => void;
+  let resolveFirst!: (value: string) => void;
   let calls = 0;
 
   const { container } = render(
@@ -848,7 +849,7 @@ test("AddFood photo picker buttons reset input value before opening, survive can
           calls++;
           if (calls === 1) {
             return new Promise<string>((resolve) => {
-              resolveSlow = resolve;
+              resolveFirst = resolve;
             });
           }
           return Promise.resolve("ZmFrZS1zZWNvbmQ=");
@@ -857,62 +858,143 @@ test("AddFood photo picker buttons reset input value before opening, survive can
     </MemoryRouter>,
   );
 
-  const inputs = [
-    ...container.querySelectorAll('input[type="file"]'),
-  ] as HTMLInputElement[];
-  expect(inputs).toHaveLength(2);
-  const cameraInput = inputs.find((el) => el.hasAttribute("capture"))!;
-  const galleryInput = inputs.find((el) => !el.hasAttribute("capture"))!;
-
-  const cameraClick = spyOn(cameraInput, "click").mockImplementation(() => {});
-  const galleryClick = spyOn(galleryInput, "click").mockImplementation(
-    () => {},
-  );
+  const proto = HTMLInputElement.prototype as HTMLInputElement & {
+    showPicker?: () => void;
+  };
+  const clickSpy = spyOn(proto, "click").mockImplementation(() => {});
+  const showPickerSpy =
+    typeof proto.showPicker === "function"
+      ? spyOn(proto, "showPicker").mockImplementation(() => {})
+      : null;
+  const openedCount = () =>
+    clickSpy.mock.calls.length + (showPickerSpy?.mock.calls.length ?? 0);
   const user = userEvent.setup({ document });
+  let firstCameraInput!: HTMLInputElement;
 
   try {
-    Object.defineProperty(cameraInput, "value", {
-      value: "C:\\fakepath\\old.jpg",
-      writable: true,
-      configurable: true,
-    });
     await user.click(screen.getByRole("button", { name: "Take photo" }));
-    expect(cameraClick).toHaveBeenCalledTimes(1);
-    expect(cameraInput.value).toBe("");
+    expect(openedCount()).toBe(1);
+    const cam1 = document.body.querySelector(
+      'input[type="file"][capture="environment"]',
+    ) as HTMLInputElement | null;
+    expect(cam1).toBeTruthy();
 
-    // Simulate user canceling the camera/gallery and immediately tapping again.
+    // Native cancel event removes the input; tapping again mounts a fresh input.
+    fireEvent(cam1!, new Event("cancel"));
+    expect(cam1?.isConnected).toBe(false);
+
     await user.click(screen.getByRole("button", { name: "Choose photo" }));
+    expect(openedCount()).toBe(2);
+    const gal1 = document.body.querySelector(
+      'input[type="file"]:not([capture])',
+    ) as HTMLInputElement | null;
+    expect(gal1).toBeTruthy();
+
+    // Even if cancel never fired (e.g. Android Photo Picker backdrop tap), tapping again replaces old input cleanly.
     await user.click(screen.getByRole("button", { name: "Take photo" }));
-    expect(galleryClick).toHaveBeenCalledTimes(1);
-    expect(cameraClick).toHaveBeenCalledTimes(2);
+    expect(openedCount()).toBe(3);
+    expect(gal1?.isConnected).toBe(false);
+    firstCameraInput = document.body.querySelector(
+      'input[type="file"][capture="environment"]',
+    ) as HTMLInputElement;
+    expect(firstCameraInput).toBeTruthy();
+    expect(firstCameraInput).not.toBe(cam1);
+
+    const firstFile = new File([new Uint8Array([1, 2])], "first.jpg", {
+      type: "image/jpeg",
+    });
+    const secondFile = new File([new Uint8Array([3, 4])], "second.jpg", {
+      type: "image/jpeg",
+    });
+    fireEvent.change(firstCameraInput, { target: { files: [firstFile] } });
+    expect(firstCameraInput.isConnected).toBe(false);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Choose photo",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    await act(async () => {
+      resolveFirst("ZmFrZS1maXJzdA==");
+    });
+    await waitFor(() =>
+      expect(container.querySelector("img")?.getAttribute("src")).toBe(
+        "data:image/jpeg;base64,ZmFrZS1maXJzdA==",
+      ),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Choose photo" }));
+    const secondGalleryInput = document.body.querySelector(
+      'input[type="file"]:not([capture])',
+    ) as HTMLInputElement;
+    expect(secondGalleryInput).toBeTruthy();
+    fireEvent.change(secondGalleryInput, { target: { files: [secondFile] } });
+
+    await waitFor(() =>
+      expect(container.querySelector("img")?.getAttribute("src")).toBe(
+        "data:image/jpeg;base64,ZmFrZS1zZWNvbmQ=",
+      ),
+    );
   } finally {
-    cameraClick.mockRestore();
-    galleryClick.mockRestore();
+    clickSpy.mockRestore();
+    showPickerSpy?.mockRestore();
   }
+});
 
-  // First slow photo starts, then user picks a second photo before the first resolves.
-  const firstFile = new File([new Uint8Array([1, 2])], "first.jpg", {
-    type: "image/jpeg",
+test("CameraCaptureDialog displays explicit error and user-gesture fallback actions when getUserMedia fails", async () => {
+  const { CameraCaptureDialog } =
+    await import("@/features/inventory/CameraCaptureDialog");
+  const originalMedia = navigator.mediaDevices;
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: {
+      getUserMedia: async () => {
+        throw new DOMException("Permission denied", "NotAllowedError");
+      },
+    },
   });
-  const secondFile = new File([new Uint8Array([3, 4])], "second.jpg", {
-    type: "image/jpeg",
-  });
-  fireEvent.change(cameraInput, { target: { files: [firstFile] } });
-  fireEvent.change(galleryInput, { target: { files: [secondFile] } });
 
-  await waitFor(() =>
-    expect(container.querySelector("img")?.getAttribute("src")).toBe(
-      "data:image/jpeg;base64,ZmFrZS1zZWNvbmQ=",
-    ),
-  );
+  let closed = 0;
+  let deviceCameraClicks = 0;
+  let galleryClicks = 0;
+  try {
+    render(
+      <CameraCaptureDialog
+        open
+        language="en"
+        onOpenChange={(next) => {
+          if (!next) closed++;
+        }}
+        onCapture={() => {}}
+        onOpenDeviceCamera={() => {
+          deviceCameraClicks++;
+        }}
+        onChooseGallery={() => {
+          galleryClicks++;
+        }}
+      />,
+    );
 
-  // Resolving the stale first promise must not overwrite the newer photo.
-  await act(async () => {
-    resolveSlow("ZmFrZS1zdGFsZQ==");
-  });
-  expect(container.querySelector("img")?.getAttribute("src")).toBe(
-    "data:image/jpeg;base64,ZmFrZS1zZWNvbmQ=",
-  );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Camera permission was denied");
+    expect(deviceCameraClicks).toBe(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open device camera" }));
+    expect(deviceCameraClicks).toBe(1);
+    expect(closed).toBe(1);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Choose existing photo" }),
+    );
+    expect(galleryClicks).toBe(1);
+  } finally {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: originalMedia,
+    });
+  }
 });
 
 test("NotificationPreferences uses 24h time input, validates cleared morning time, and blocks concurrent double submits", async () => {
@@ -1136,7 +1218,7 @@ test("AddFood aborts in-flight AI analysis when switching to manual entry and Fo
     { preconnect: originalFetch.preconnect },
   );
 
-  const { container } = render(
+  render(
     <MemoryRouter>
       <AddFood
         fridgeId="kitchen-abort"
@@ -1147,10 +1229,12 @@ test("AddFood aborts in-flight AI analysis when switching to manual entry and Fo
     </MemoryRouter>,
   );
 
+  const user = userEvent.setup({ document });
+  await user.click(screen.getByRole("button", { name: "Take photo" }));
   const file = new File([new Uint8Array([1, 2])], "milk.jpg", {
     type: "image/jpeg",
   });
-  const cameraInput = container.querySelector(
+  const cameraInput = document.body.querySelector(
     'input[type="file"][capture]',
   ) as HTMLInputElement;
   fireEvent.change(cameraInput, { target: { files: [file] } });
@@ -1158,7 +1242,6 @@ test("AddFood aborts in-flight AI analysis when switching to manual entry and Fo
   const analyzeBtn = await screen.findByRole("button", {
     name: "Analyze with AI",
   });
-  const user = userEvent.setup({ document });
   await user.click(analyzeBtn);
 
   const cancelAiBtn = await screen.findByRole("button", {

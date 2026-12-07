@@ -11,20 +11,28 @@ export type Uptime = {
   startS: number;
   endS: number;
   bucketS: number;
+  earliestS?: number | null;
+  latestActiveS?: number | null;
   nodes: { id: string; buckets: Bucket[] }[];
 };
 
 export type BucketStatus = "operational" | "partial" | "outage" | "nodata";
 
+function isOptionalInteger(value: unknown): boolean {
+  return value === undefined || value === null || Number.isSafeInteger(value);
+}
+
 export function readUptime(value: unknown): Uptime {
   if (typeof value !== "object" || !value)
     throw new Error("Invalid uptime response.");
   const report = value as Partial<Uptime>;
-  const { startS, endS, bucketS, nodes } = report;
+  const { startS, endS, bucketS, earliestS, latestActiveS, nodes } = report;
   if (
     !Number.isSafeInteger(startS) ||
     !Number.isSafeInteger(endS) ||
     !Number.isSafeInteger(bucketS) ||
+    !isOptionalInteger(earliestS) ||
+    !isOptionalInteger(latestActiveS) ||
     !Array.isArray(nodes) ||
     nodes.some(
       (node) =>
