@@ -287,6 +287,10 @@ inline void vMqttCommTask(void* pvParameters) {
   uint32_t next_mqtt_try_ms = 0;
   uint32_t last_telemetry_ms = 0;
   uint32_t last_time_req_ms  = 0;
+  bool has_published_tele    = false;
+  bool last_tele_ir_closed   = false;
+  door_types::MotorState last_tele_motor_state =
+      door_types::MotorState::HOMING_ON_BOOT;
 
   for (;;) {
     const uint32_t now_ms = millis();
@@ -377,14 +381,23 @@ inline void vMqttCommTask(void* pvParameters) {
     mqtt.loop();
     flushOutgoingDoorEvents(mqtt);
 
-    if ((now_ms - last_telemetry_ms) >= door_config::TELEMETRY_INTERVAL_MS) {
+    const door_types::SharedDoorStatus tele_snap = door_rtos::getSharedStatus();
+    const bool tele_state_changed =
+        !has_published_tele ||
+        (tele_snap.ir_door_closed != last_tele_ir_closed) ||
+        (tele_snap.motor_state != last_tele_motor_state);
+    const uint32_t tele_elapsed_ms = now_ms - last_telemetry_ms;
+    if (tele_elapsed_ms >= door_config::TELEMETRY_INTERVAL_MS ||
+        (tele_state_changed && tele_elapsed_ms >= 100UL)) {
       last_telemetry_ms = now_ms;
       char tele_buf[256];
-      const door_types::SharedDoorStatus snap = door_rtos::getSharedStatus();
       if (door_protocol::serializeTelemetryJson(
-              DOOR_NODE_ID, door_rtos::getUnixTimestamp(), snap, tele_buf,
-              sizeof(tele_buf)) > 0) {
-        mqtt.publish(door_config::TOPIC_DOOR_TELEMETRY, tele_buf);
+              DOOR_NODE_ID, door_rtos::getUnixTimestamp(), tele_snap, tele_buf,
+              sizeof(tele_buf)) > 0 &&
+          mqtt.publish(door_config::TOPIC_DOOR_TELEMETRY, tele_buf)) {
+        has_published_tele    = true;
+        last_tele_ir_closed   = tele_snap.ir_door_closed;
+        last_tele_motor_state = tele_snap.motor_state;
       }
     }
 

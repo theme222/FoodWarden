@@ -52,7 +52,13 @@ void setup() {
       door_config::CORE_NET_COMM);
 
   door_rtos::attachSafetyIsrs();
-  Serial.println("[BOOT] Node 'D' production FreeRTOS tasks started.");
+  Serial.printf(
+      "[BOOT] Node 'D' FreeRTOS tasks started (profile=%s, pwm=%u/%u/%u, "
+      "stall=%u/%u mA).\n",
+      door_config::PROFILE_NAME, door_config::PWM_DUTY_CLOSING,
+      door_config::PWM_DUTY_RETRACTING, door_config::PWM_DUTY_HOMING,
+      door_config::CURRENT_STALL_LIMIT_MA,
+      door_config::CURRENT_STALL_LIMIT_RETRACT_MA);
 }
 
 void loop() {

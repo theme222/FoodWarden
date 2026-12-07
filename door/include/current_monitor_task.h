@@ -128,9 +128,16 @@ inline void sampleAndEvaluateCurrent(
   }
 
   const uint32_t elapsed_ms = now_ms - status.motion_start_ms;
-  const uint8_t prev_stall  = consecutive_stall_count;
-  const bool tripped        = door_protocol::evaluateStallSample(
-      elapsed_ms, current_ma, consecutive_stall_count);
+  const bool is_closing     = (status.motor_state == door_types::MotorState::CLOSING);
+  const uint16_t stall_limit_ma = is_closing
+                                      ? door_config::CURRENT_STALL_LIMIT_MA
+                                      : door_config::CURRENT_STALL_LIMIT_RETRACT_MA;
+  const uint32_t blanking_ms    = is_closing
+                                      ? door_config::CURRENT_INRUSH_BLANKING_MS
+                                      : door_config::CURRENT_RETRACT_BLANKING_MS;
+  const uint8_t prev_stall      = consecutive_stall_count;
+  const bool tripped            = door_protocol::evaluateStallSample(
+      elapsed_ms, current_ma, consecutive_stall_count, stall_limit_ma, blanking_ms);
   if (!tripped) {
     if (prev_stall == 0 && consecutive_stall_count > 0) {
       rtos.stall_first_over_us = door_rtos::nowUs();
@@ -147,7 +154,7 @@ inline void sampleAndEvaluateCurrent(
       rtos.stall_first_over_us = trip_us;
     }
     Serial.printf("[INA219] Stall tripped (%u mA >= %u mA) -> notifying motor task\n",
-                  current_ma, door_config::CURRENT_STALL_LIMIT_MA);
+                  current_ma, stall_limit_ma);
     consecutive_stall_count = 0;
     xTaskNotify(rtos.motor_task_handle, door_types::NOTIFY_OBSTRUCTION_STALL,
                 eSetBits);
@@ -193,8 +200,8 @@ inline void vCurrentMonitorTask(void* pvParameters) {
   door_types::MotorState prev_state  = door_types::MotorState::HOMING_ON_BOOT;
 
   for (;;) {
-    const uint32_t now_ms = millis();
     const door_types::SharedDoorStatus status = door_rtos::getSharedStatus();
+    const uint32_t now_ms                     = millis();
 
     sampleAndEvaluateCurrent(now_ms, status, health, last_probe_ms,
                              consecutive_stall_count, fault_notified,

@@ -229,23 +229,42 @@ void test_soft_start_ramp_and_stall_blanking() {
   TEST_ASSERT_EQUAL_UINT8(220,
                           door_protocol::computeSoftStartDuty(0, 220, 0));
 
-  uint8_t count = 0;
-  // During 150 ms inrush blanking, even 900 mA must not trip
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(100, 900, count));
+  const uint16_t close_lim   = door_config::CURRENT_STALL_LIMIT_MA;
+  const uint16_t retract_lim = door_config::CURRENT_STALL_LIMIT_RETRACT_MA;
+  uint8_t count              = 0;
+  // During 150 ms inrush blanking, even above stall limit must not trip
+  TEST_ASSERT_FALSE(
+      door_protocol::evaluateStallSample(100, close_lim + 200, count));
   TEST_ASSERT_EQUAL_UINT8(0, count);
 
-  // First sample >= 750 mA after blanking increments count to 1 (no trip yet)
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(150, 750, count));
+  // First sample >= close_lim after blanking increments count to 1 (no trip yet)
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(150, close_lim, count));
   TEST_ASSERT_EQUAL_UINT8(1, count);
 
-  // Dropping below 750 mA resets consecutive count
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(160, 749, count));
+  // Dropping below close_lim resets consecutive count
+  TEST_ASSERT_FALSE(
+      door_protocol::evaluateStallSample(160, close_lim - 1, count));
   TEST_ASSERT_EQUAL_UINT8(0, count);
 
-  // Two consecutive >= 750 mA samples trip cutoff
-  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(170, 750, count));
-  TEST_ASSERT_TRUE(door_protocol::evaluateStallSample(180, 780, count));
+  // Two consecutive >= close_lim samples trip cutoff
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(170, close_lim, count));
+  TEST_ASSERT_TRUE(
+      door_protocol::evaluateStallSample(180, close_lim + 30, count));
   TEST_ASSERT_EQUAL_UINT8(2, count);
+
+  // Separate lower retraction stall limit + longer un-wedge blanking window
+  const uint32_t retract_blank = door_config::CURRENT_RETRACT_BLANKING_MS;
+  count                        = 0;
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(
+      retract_blank - 10, retract_lim + 100, count, retract_lim,
+      retract_blank));
+  TEST_ASSERT_EQUAL_UINT8(0, count);
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(
+      retract_blank, retract_lim - 1, count, retract_lim, retract_blank));
+  TEST_ASSERT_FALSE(door_protocol::evaluateStallSample(
+      retract_blank + 10, retract_lim, count, retract_lim, retract_blank));
+  TEST_ASSERT_TRUE(door_protocol::evaluateStallSample(
+      retract_blank + 20, retract_lim + 10, count, retract_lim, retract_blank));
 }
 
 void test_ina219_health_debounce_and_recovery() {

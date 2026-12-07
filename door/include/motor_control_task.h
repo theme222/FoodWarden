@@ -269,11 +269,27 @@ inline void beginRetraction(MotorFsmContext& fsm, RetractReason reason,
   fsm.state             = door_types::MotorState::RETRACTING;
   fsm.motion_start_ms   = now_ms;
   fsm.active_timeout_ms = door_config::DEFAULT_MOTION_TIMEOUT_MS;
-
-  Serial.printf("[FSM] Braking & retracting CCW to home (duty=%u)\n",
-                door_config::PWM_DUTY_RETRACTING);
   door_rtos::updateMotorState(fsm.state, door_controllers::isIrDoorClosed(),
                               false, now_ms, false);
+
+  // Hold active short-brake then brief coast dead-time so CW momentum and
+  // motor winding current decay cleanly before reversing the TB6612FNG bridge.
+  vTaskDelay(pdMS_TO_TICKS(door_config::REVERSE_BRAKE_HOLD_MS));
+  door_controllers::motorCoastStop();
+  vTaskDelay(pdMS_TO_TICKS(door_config::REVERSE_COAST_HOLD_MS));
+
+  const uint32_t retract_start_ms = millis();
+  if (door_controllers::isLimitSwitchHomed()) {
+    finishHomingToIdle(fsm, retract_start_ms);
+    return;
+  }
+
+  fsm.motion_start_ms = retract_start_ms;
+  Serial.printf("[FSM] Braking & retracting CCW to home (duty=%u, stall_limit=%u mA)\n",
+                door_config::PWM_DUTY_RETRACTING,
+                door_config::CURRENT_STALL_LIMIT_RETRACT_MA);
+  door_rtos::updateMotorState(fsm.state, door_controllers::isIrDoorClosed(),
+                              false, retract_start_ms, false);
   door_controllers::motorDriveCCW(door_config::PWM_DUTY_RETRACTING);
 }
 
@@ -359,7 +375,12 @@ inline void handleMotorNotifications(MotorFsmContext& fsm, uint32_t bits,
 
   if ((bits & door_types::NOTIFY_OBSTRUCTION_STALL) != 0) {
     if (fsm.state == door_types::MotorState::CLOSING) {
-      beginRetraction(fsm, RetractReason::FOR_OBSTRUCTION, nullptr, now_ms);
+      const bool already_closed =
+          (fsm.ir_seal_start_ms != 0) || door_controllers::isIrDoorClosed();
+      beginRetraction(fsm,
+                      already_closed ? RetractReason::FOR_SUCCESS
+                                     : RetractReason::FOR_OBSTRUCTION,
+                      nullptr, now_ms);
       return;
     }
     if (fsm.state == door_types::MotorState::RETRACTING ||
@@ -427,6 +448,24 @@ inline void stepActiveMotorState(MotorFsmContext& fsm, uint32_t now_ms) {
 
   if (fsm.state == door_types::MotorState::CLOSING &&
       fsm.waiting_warning_beeps) {
+    door_rtos::updateMotorState(fsm.state, ir_closed, limit_homed,
+                                fsm.motion_start_ms, false);
+    if (ir_closed) {
+      stopWarningBuzzer(fsm);
+      Serial.println(
+          "[FSM] Door closed during warning beeps -> aborting CW, ack SUCCESS");
+      fsm.state          = door_types::MotorState::IDLE;
+      fsm.retract_reason = RetractReason::NONE;
+      door_rtos::updateMotorState(fsm.state, true, limit_homed, 0, false);
+      door_types::DoorEventMsg evt =
+          makeBaseEvent(door_types::DoorEventType::SUCCESS, fsm.active_cmd_id);
+      evt.duration_ms     = 0;
+      evt.peak_current_ma = 0;
+      enqueueDoorEvent(evt);
+      fsm.active_cmd_id[0] = '\0';
+      fsm.abort_ack_id[0]  = '\0';
+      return;
+    }
     if ((now_ms - fsm.buzzer_step_ms) >= door_config::WARNING_BEEP_STEP_MS) {
       fsm.buzzer_step_ms = now_ms;
       ++fsm.buzzer_step;
@@ -545,10 +584,8 @@ inline void vMotorControlTask(void* pvParameters) {
     uint32_t notify_bits = 0;
     xTaskNotifyWait(0, 0xFFFFFFFFUL, &notify_bits,
                     pdMS_TO_TICKS(door_config::MOTOR_FSM_TICK_MS));
-    const uint32_t now_ms = millis();
-
     if (notify_bits != 0) {
-      handleMotorNotifications(fsm, notify_bits, now_ms);
+      handleMotorNotifications(fsm, notify_bits, millis());
     }
 
     QueueHandle_t in_q = door_rtos::state().incoming_queue;
@@ -557,14 +594,14 @@ inline void vMotorControlTask(void* pvParameters) {
       if (cmd.action == door_types::CommandAction::ABORT &&
           fsm.state == door_types::MotorState::CLOSING) {
         beginRetraction(fsm, RetractReason::FOR_REMOTE_ABORT, cmd.cmd_id,
-                        now_ms);
+                        millis());
       } else if (cmd.action == door_types::CommandAction::CLOSE_DOOR &&
                  fsm.state == door_types::MotorState::IDLE) {
-        startClosingFromCommand(fsm, cmd, now_ms);
+        startClosingFromCommand(fsm, cmd, millis());
       }
     }
 
-    stepActiveMotorState(fsm, now_ms);
+    stepActiveMotorState(fsm, millis());
   }
 }
 

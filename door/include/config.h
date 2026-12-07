@@ -12,16 +12,26 @@
 namespace door_config {
 
 // ------------------------------------------------------------------------------
-// 0. Firmware Mode Toggle
-//    - Select standalone interactive Serial CLI + S2 close test via PlatformIO:
-//        pio run -e debug --target upload
-//      which defines DOOR_DEBUG=1.
-//    - Default env (`pio run`) boots full FreeRTOS + MQTTS production firmware.
+// 0. Firmware Mode & Torque Profile Toggles
+//    - Default env (`pio run --target upload`): full fridge FreeRTOS + MQTTS
+//      firmware (PWM 210/175/130, stall 1200 mA close / 500 mA retract).
+//    - Demo env (`pio run -e demo --target upload`): lightweight cardboard-box
+//      demo profile (`DOOR_DEMO=1`, PWM 150/130/100, stall 300 mA).
+//    - Debug env (`pio run -e debug --target upload`): standalone Serial CLI
+//      + S2 close test (`DOOR_DEBUG=1`).
 // ------------------------------------------------------------------------------
 #ifdef DOOR_DEBUG
 constexpr bool DEBUG = true;
 #else
 constexpr bool DEBUG = false;
+#endif
+
+#ifdef DOOR_DEMO
+constexpr bool DEMO_PROFILE      = true;
+constexpr const char* PROFILE_NAME = "DEMO";
+#else
+constexpr bool DEMO_PROFILE      = false;
+constexpr const char* PROFILE_NAME = "FRIDGE";
 #endif
 
 // ------------------------------------------------------------------------------
@@ -59,18 +69,28 @@ constexpr uint8_t PWM_LEDC_CHANNEL    = 0;
 constexpr uint32_t PWM_FREQ_HZ        = 20000;  // 20 kHz (ultrasonic, silent PWM)
 constexpr uint8_t PWM_RESOLUTION_BITS = 8;      // 0 - 255 duty cycle
 
-constexpr uint8_t PWM_DUTY_CLOSING    = 255;    // Forward push speed (0-255)
-constexpr uint8_t PWM_DUTY_RETRACTING = 100;    // Reverse retraction speed (0-255, halved from 200)
-constexpr uint8_t PWM_DUTY_HOMING     = 75;     // Slower boot homing speed (0-255, halved from 150)
+#ifdef DOOR_DEMO
+constexpr uint8_t PWM_DUTY_CLOSING    = 150;    // Gentle forward push for cardboard-box demo (0-255)
+constexpr uint8_t PWM_DUTY_RETRACTING = 130;    // Gentle reverse retraction for demo (0-255)
+constexpr uint8_t PWM_DUTY_HOMING     = 100;    // Gentle boot homing speed for demo (0-255)
+#else
+constexpr uint8_t PWM_DUTY_CLOSING    = 210;    // Forward push speed for full fridge door (0-255)
+constexpr uint8_t PWM_DUTY_RETRACTING = 175;    // Reverse retraction speed (0-255; un-wedges flexed arm cleanly)
+constexpr uint8_t PWM_DUTY_HOMING     = 130;    // Boot homing speed (0-255; breaks stiction if reset while wedged)
+#endif
 constexpr uint16_t PWM_SOFT_START_MS  = 250;    // Ramp duration to reduce inrush spike
+
+// Dead-time between CW closing drive and CCW retraction so back-EMF & inductive current settle
+constexpr uint32_t REVERSE_BRAKE_HOLD_MS = 80;  // Active short-brake dwell before reversing
+constexpr uint32_t REVERSE_COAST_HOLD_MS = 20;  // High-Z coast dwell before energizing CCW
 
 // Pre-motion audible warning pattern (3 x 120 ms beeps = 720 ms before motor starts)
 constexpr uint16_t WARNING_BEEP_STEP_MS  = 120;
 constexpr uint8_t WARNING_BEEP_STEPS     = 6;
 constexpr uint32_t WARNING_BEEP_FREQ_HZ  = 2200;
 
-// Extra CW push after IR detects closed to firmly seat the magnetic fridge gasket
-constexpr uint32_t POST_IR_SEAL_DELAY_MS = 75;
+// Brief CW push after IR detects closed to seat gasket without over-flexing the arm
+constexpr uint32_t POST_IR_SEAL_DELAY_MS = 30;
 
 // ------------------------------------------------------------------------------
 // 3. Door & Position Sensors + KidBright32 Onboard Peripherals
@@ -101,13 +121,22 @@ constexpr uint32_t ISR_DEBOUNCE_MS = 50;
 // 4. Current Sensing & Mechanical Safety Thresholds
 //    Calibrated for the bench JGY-370 12V worm gear motor (20-70 mA free-run)
 // ------------------------------------------------------------------------------
-constexpr uint16_t CURRENT_NORMAL_MIN_MA     = 20;
-constexpr uint16_t CURRENT_WARNING_MA        = 300;
-constexpr uint16_t CURRENT_STALL_LIMIT_MA    = 500;
-constexpr uint16_t CURRENT_FAULT_SENTINEL_MA = 0xFFFF;
+constexpr uint16_t CURRENT_NORMAL_MIN_MA          = 20;
+#ifdef DOOR_DEMO
+constexpr uint16_t CURRENT_WARNING_MA             = 150;
+constexpr uint16_t CURRENT_STALL_LIMIT_MA         = 300;   // Cardboard-box demo closing obstruction cutoff
+constexpr uint16_t CURRENT_STALL_LIMIT_RETRACT_MA = 300;   // Cardboard-box demo retraction/homing jam cutoff
+#else
+constexpr uint16_t CURRENT_WARNING_MA             = 300;
+constexpr uint16_t CURRENT_STALL_LIMIT_MA         = 1200;  // Closing push obstruction cutoff
+constexpr uint16_t CURRENT_STALL_LIMIT_RETRACT_MA = 500;   // Lower retraction/homing jam cutoff to protect limit switch tower
+#endif
+constexpr uint16_t CURRENT_FAULT_SENTINEL_MA      = 0xFFFF;
 
-// Ignore startup DC motor inrush current for the first 150 ms of movement
-constexpr uint32_t CURRENT_INRUSH_BLANKING_MS = 150;
+// Ignore startup DC motor inrush current for the first 150 ms of closing movement
+constexpr uint32_t CURRENT_INRUSH_BLANKING_MS  = 150;
+// Longer blanking on CCW retraction/homing so a flexed arm can peel off the closed door
+constexpr uint32_t CURRENT_RETRACT_BLANKING_MS = 350;
 
 // Number of consecutive >= CURRENT_STALL_LIMIT_MA samples at 100 Hz (10 ms) required to trip
 // (2 samples * 10 ms = 20 ms response time, well within <= 100 ms requirement)

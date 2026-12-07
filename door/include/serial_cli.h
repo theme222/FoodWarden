@@ -568,6 +568,9 @@ inline void updateMotorSafetyAndRamp(uint32_t now_ms) {
       c.ir_seal_start_ms = 0;
       if (c.auto_closing_cycle && !door_controllers::isLimitSwitchHomed()) {
         door_controllers::motorShortBrake();
+        delay(door_config::REVERSE_BRAKE_HOLD_MS);
+        door_controllers::motorCoastStop();
+        delay(door_config::REVERSE_COAST_HOLD_MS);
         c.auto_closing_cycle = false;
         Serial.println("[MOTOR] Seal complete -> retracting arm to limit switch");
         startMotor(TestMotorMode::CCW, false);
@@ -608,21 +611,33 @@ inline void updateMotorSafetyAndRamp(uint32_t now_ms) {
       stopMotorSafely("INA219 I2C read lost mid-motion", false);
       return;
     }
-    if (elapsed_ms >= door_config::CURRENT_INRUSH_BLANKING_MS) {
-      if (current_ma >= door_config::CURRENT_STALL_LIMIT_MA) {
+    const uint32_t blanking_ms =
+        (c.motor_mode == TestMotorMode::CW)
+            ? door_config::CURRENT_INRUSH_BLANKING_MS
+            : door_config::CURRENT_RETRACT_BLANKING_MS;
+    if (elapsed_ms >= blanking_ms) {
+      const uint16_t stall_limit_ma =
+          (c.motor_mode == TestMotorMode::CW)
+              ? door_config::CURRENT_STALL_LIMIT_MA
+              : door_config::CURRENT_STALL_LIMIT_RETRACT_MA;
+      if (current_ma >= stall_limit_ma) {
         ++c.stall_sample_count;
         if (c.stall_sample_count >=
             door_config::CURRENT_STALL_CONSECUTIVE_SAMPLES) {
           if (c.motor_mode == TestMotorMode::CW &&
               !door_controllers::isLimitSwitchHomed()) {
             door_controllers::motorShortBrake();
+            delay(door_config::REVERSE_BRAKE_HOLD_MS);
+            door_controllers::motorCoastStop();
+            delay(door_config::REVERSE_COAST_HOLD_MS);
             c.auto_closing_cycle = false;
             Serial.printf(
                 "[SAFETY] Stall detected (%u mA >= %u mA) -> reversing to home\n",
-                current_ma, door_config::CURRENT_STALL_LIMIT_MA);
+                current_ma, stall_limit_ma);
             startMotor(TestMotorMode::CCW, false);
           } else {
-            Serial.printf("[SAFETY] Stall detected: %u mA\n", current_ma);
+            Serial.printf("[SAFETY] Stall detected: %u mA (>= %u mA)\n",
+                          current_ma, stall_limit_ma);
             stopMotorSafely("Retraction mechanical jam cutoff", false);
           }
           return;
