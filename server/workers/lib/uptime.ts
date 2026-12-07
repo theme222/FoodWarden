@@ -110,15 +110,28 @@ export function summarizeUptime(
   });
 }
 
+type BoundsRow = { earliest_s: number | null; latest_s: number | null };
+
 export async function queryUptime(
   db: D1Database,
   fridgeId: string,
   range: "24h" | "72h",
   nowS: number,
+  requestedEndS?: number,
 ) {
   const bucketS = range === "72h" ? 3_600 : 1_200;
-  const startS = nowS - 72 * bucketS;
-  const [anchor, ...days] = await db.batch<Report>([
+  const windowS = 72 * bucketS;
+  const endS =
+    requestedEndS !== undefined
+      ? Math.min(nowS, Math.max(windowS, requestedEndS))
+      : nowS;
+  const startS = endS - windowS;
+  const [bounds, anchor, ...days] = await db.batch<Report & BoundsRow>([
+    db
+      .prepare(
+        "SELECT MIN(received_s) AS earliest_s, MAX(received_s) AS latest_s FROM fridge_status_history WHERE fridge_id=?",
+      )
+      .bind(fridgeId),
     db
       .prepare(
         "SELECT * FROM fridge_status_history WHERE fridge_id=? AND received_s<? ORDER BY received_s DESC, gateway_seen_s DESC LIMIT 1",
@@ -132,14 +145,17 @@ export async function queryUptime(
         .bind(fridgeId, startS + day * 86400, startS + (day + 1) * 86400),
     ),
   ]);
+  const boundRow = bounds?.results[0];
   return {
     startS,
-    endS: nowS,
+    endS,
     bucketS,
+    earliestS: boundRow?.earliest_s ?? null,
+    latestActiveS: boundRow?.latest_s ?? null,
     nodes: summarizeUptime(
       [...(anchor?.results ?? []), ...days.flatMap((day) => day.results)],
       startS,
-      nowS,
+      endS,
       bucketS,
     ),
   };

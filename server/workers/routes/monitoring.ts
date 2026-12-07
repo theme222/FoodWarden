@@ -54,6 +54,13 @@ monitoringRoutes.get("/fridges/:fridgeId/uptime", async (c) => {
       { error: "INVALID_RANGE", message: "Choose 24h or 72h." },
       400,
     );
+  const rawEnd = c.req.query("end");
+  const parsedEnd =
+    rawEnd !== undefined && /^\d+$/.test(rawEnd) ? Number(rawEnd) : undefined;
+  const endS =
+    parsedEnd !== undefined && Number.isSafeInteger(parsedEnd) && parsedEnd > 0
+      ? parsedEnd
+      : undefined;
   c.header("Cache-Control", "private, no-store");
   return c.json(
     await queryUptime(
@@ -61,6 +68,7 @@ monitoringRoutes.get("/fridges/:fridgeId/uptime", async (c) => {
       auth.fridgeId,
       range,
       Math.floor(Date.now() / 1000),
+      endS,
     ),
   );
 });

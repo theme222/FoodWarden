@@ -475,3 +475,86 @@ test("Devices counts degraded + missing nodes together and collapses initial nod
   fireEvent.click(f0Chip);
   expect(f0Chip.getAttribute("aria-pressed")).toBe("false");
 });
+
+test("DeviceUptime supports < > historical navigation, Last active shortcut, and continuous bar hover", async () => {
+  const nowS = Math.floor(Date.now() / 1000);
+  const bucketS = 1200;
+  const windowS = 72 * bucketS;
+  const activeS = nowS - 4 * windowS;
+  const earliestS = nowS - 6 * windowS;
+  const requestedUrls: string[] = [];
+
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      const parsed = new URL(url, "http://localhost");
+      const endParam = parsed.searchParams.get("end");
+      const endS = endParam ? Number(endParam) : nowS;
+      const startS = endS - windowS;
+      const isHistorical = endParam !== null;
+      const buckets = Array.from({ length: 72 }, () =>
+        isHistorical
+          ? { online: bucketS, offline: 0, unknown: 0 }
+          : { online: 0, offline: bucketS, unknown: 0 },
+      );
+      return new Response(
+        JSON.stringify({
+          startS,
+          endS,
+          bucketS,
+          earliestS,
+          latestActiveS: activeS,
+          nodes: [{ id: "C0", buckets }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <DeviceUptime fridgeId="kitchen-nav" language="en" />
+    </SWRConfig>,
+  );
+
+  // "Last active" shortcut appears because live window has 0% online and latestActiveS is older.
+  const lastActiveBtn = await screen.findByRole("button", {
+    name: "Last active",
+  });
+  const nextBtn = screen.getByRole("button", { name: "Next period" });
+  expect((nextBtn as HTMLButtonElement).disabled).toBe(true);
+
+  // Clicking "Last active" loads historical window via ?end= and shows "Now" reset button.
+  fireEvent.click(lastActiveBtn);
+  await screen.findByRole("button", { name: "Now" });
+  expect(requestedUrls.some((u) => u.includes("end="))).toBe(true);
+  expect(
+    (screen.getByRole("button", { name: "Next period" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(false);
+
+  // Clicking "<" (Previous period) shifts back another window.
+  const countBeforePrev = requestedUrls.length;
+  fireEvent.click(screen.getByRole("button", { name: "Previous period" }));
+  await waitFor(() =>
+    expect(requestedUrls.length).toBeGreaterThan(countBeforePrev),
+  );
+  const c0Group = await screen.findByRole("group", {
+    name: "Camera and gateway (C0)",
+  });
+
+  // Moving between bars within 60ms keeps the status popover mounted cleanly without flicker.
+  const bars = within(c0Group).getAllByRole("button");
+  fireEvent.pointerEnter(bars[10]!, { pointerType: "mouse" });
+  const statusEl = screen.getByRole("status");
+  expect(statusEl.textContent).toContain("Operational");
+  fireEvent.pointerLeave(bars[10]!, { pointerType: "mouse" });
+  fireEvent.pointerEnter(bars[11]!, { pointerType: "mouse" });
+  expect(screen.getByRole("status")).toBe(statusEl);
+
+  // Clicking "Now" returns to live view.
+  fireEvent.click(screen.getByRole("button", { name: "Now" }));
+  await screen.findByRole("button", { name: "Last active" });
+});

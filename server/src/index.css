@@ -162,6 +162,8 @@
   --radius: 0.625rem;
   --r: 22px;
   --r-sm: 14px;
+  --nav-height: 4rem;
+  --safe-bottom-max: env(safe-area-max-inset-bottom, 36px);
 }
 
 :root[data-color="blue"] {
@@ -297,6 +299,10 @@
   .skip-to-content:focus {
     transform: none;
   }
+  nav[data-slot="bottom-nav"] {
+    bottom: calc(env(safe-area-inset-bottom, 0px) - var(--safe-bottom-max));
+    padding-bottom: var(--safe-bottom-max);
+  }
 }
 
 /* Light-only application theme; dark utilities require an explicit .dark ancestor. */
@@ -304,6 +310,20 @@
 
 @utility pb-sheet-safe {
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@utility pb-nav-safe {
+  padding-bottom: calc(
+    var(--nav-height) + env(safe-area-inset-bottom, 0px) + 1.25rem
+  );
+}
+
+@utility left-uptime-popover {
+  left: clamp(
+    0px,
+    calc(var(--uptime-center, 50%) - 7.5rem),
+    max(0px, calc(100% - 15rem))
+  );
 }
 
 @utility pb-safe-inset {
