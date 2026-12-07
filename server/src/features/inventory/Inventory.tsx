@@ -118,7 +118,7 @@ function EmptyInventory({ view }: { view: InventoryView }) {
       ) : (
         <Link
           className={buttonVariants({ variant: "primary" })}
-          to={`/fridges/${encodeURIComponent(fridgeId)}/add`}
+          to={`/fridges/${encodeURIComponent(fridgeId)}/food/add`}
         >
           <Plus size={17} aria-hidden="true" />
           {th ? "เพิ่มอาหาร" : "Add food"}
@@ -136,11 +136,8 @@ function InventoryContents({ view }: { view: InventoryView }) {
     visible,
     groups,
     favoritesOnly,
-    search,
-    shelves,
+    showShelves,
   } = view;
-  const showShelves =
-    favoritesOnly && !selecting && !search.trim() && shelves.length > 0;
 
   return (
     <>
