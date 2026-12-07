@@ -91,6 +91,16 @@ class AlertBanner(SmoothFrame):
             duration_ms=6000,
         )
 
+    def show_obstruction_alert(self, stall_current_ma: int | None = None) -> None:
+        """Critical alert when Node 'D' trips motor stall-current obstruction cutoff."""
+        suffix = f" ({stall_current_ma} mA)" if stall_current_ma is not None else ""
+        self.show_alert(
+            message_th=f"พบสิ่งกีดขวางที่ประตู! หยุดปิดประตู{suffix}",
+            message_en=f"Door obstruction{suffix} — Close aborted",
+            is_critical=True,
+            duration_ms=6000,
+        )
+
     def show_door_closing_alert(self) -> None:
         """Informational alert when automatic door closure command is issued."""
         self.show_alert(

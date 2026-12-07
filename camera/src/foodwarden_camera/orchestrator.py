@@ -372,8 +372,21 @@ class GatewayOrchestrator:
             self._door_close_sent_at = None
             if evt_type == "SUCCESS":
                 self.window.update_door_state(is_open=False)
-            elif evt_type == "OBSTRUCTION_ERROR":
-                self.window.show_person_abort_alert()
+            else:
+                self._last_abort_at = time.monotonic()
+                reset_fn = getattr(self.mqtt, "reset_door_ajar_timer", None)
+                if callable(reset_fn):
+                    reset_fn()
+                if evt_type == "OBSTRUCTION_ERROR":
+                    raw_stall = getattr(envelope.event, "stall_current_ma", None)
+                    stall_ma: int | None = raw_stall if isinstance(raw_stall, int) else None
+                    logger.warning(
+                        "Door obstruction stall reported by Node '%s' "
+                        "(stall_current_ma=%s); close aborted",
+                        envelope.node_id,
+                        stall_ma,
+                    )
+                    self.window.show_obstruction_alert(stall_ma)
 
         # Forward or buffer event to cloud
         details: dict[str, Any] = envelope.event.model_dump()
