@@ -122,6 +122,7 @@ class FoodWardenMainWindow(QMainWindow):
     _sig_update_motion_state = pyqtSignal(bool, float, str)
     _sig_update_person_state = pyqtSignal(bool, float, int)
     _sig_person_abort_alert = pyqtSignal()
+    _sig_obstruction_alert = pyqtSignal(object)
     _sig_door_closing_alert = pyqtSignal()
     _sig_offline_warning = pyqtSignal()
     _sig_show_alert = pyqtSignal(str, str, bool, int)
@@ -286,6 +287,7 @@ class FoodWardenMainWindow(QMainWindow):
         self._sig_update_motion_state.connect(self.idle_screen.update_motion_state)
         self._sig_update_person_state.connect(self.idle_screen.update_person_state)
         self._sig_person_abort_alert.connect(self.alert_banner.show_person_abort_alert)
+        self._sig_obstruction_alert.connect(self.alert_banner.show_obstruction_alert)
         self._sig_door_closing_alert.connect(self.alert_banner.show_door_closing_alert)
         self._sig_offline_warning.connect(self.alert_banner.show_offline_warning)
         self._sig_show_alert.connect(self._apply_show_alert)
@@ -837,6 +839,12 @@ class FoodWardenMainWindow(QMainWindow):
             self.alert_banner.show_person_abort_alert()
         else:
             self._sig_person_abort_alert.emit()
+
+    def show_obstruction_alert(self, stall_current_ma: int | None = None) -> None:
+        if self._is_gui_thread():
+            self.alert_banner.show_obstruction_alert(stall_current_ma)
+        else:
+            self._sig_obstruction_alert.emit(stall_current_ma)
 
     def show_door_closing_alert(self) -> None:
         if self._is_gui_thread():

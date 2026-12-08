@@ -95,13 +95,17 @@ inline void writePwmTone(int pin, uint8_t channel, uint32_t freq_hz) {
 #endif
 }
 
-// Single shared write path so all H-bridge states update direction and PWM atomically.
+// Single shared write path: always zero PWMA before changing AIN1/AIN2 so the
+// TB6612FNG never switches H-bridge direction pins live under active PWM.
 inline void writeMotorBridge(uint8_t ain1_level, uint8_t ain2_level,
                              uint8_t duty) {
+  writePwmDuty(door_config::PIN_MOTOR_PWMA, door_config::PWM_LEDC_CHANNEL, 0);
   digitalWrite(door_config::PIN_MOTOR_AIN1, ain1_level);
   digitalWrite(door_config::PIN_MOTOR_AIN2, ain2_level);
-  writePwmDuty(door_config::PIN_MOTOR_PWMA, door_config::PWM_LEDC_CHANNEL,
-               duty);
+  if (duty > 0) {
+    writePwmDuty(door_config::PIN_MOTOR_PWMA, door_config::PWM_LEDC_CHANNEL,
+                 duty);
+  }
 }
 
 }  // namespace detail

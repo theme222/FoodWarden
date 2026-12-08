@@ -227,6 +227,12 @@ def test_alert_banner_display(qapp: QApplication) -> None:
     window.show_person_abort_alert()
     assert window.alert_banner.isHidden() is False
     assert "ตรวจพบบุคคล" in window.alert_banner.label_th.text()
+
+    window.show_obstruction_alert(stall_current_ma=540)
+    assert window.alert_banner.isHidden() is False
+    assert "พบสิ่งกีดขวาง" in window.alert_banner.label_th.text()
+    assert "540 mA" in window.alert_banner.label_en.text()
+    assert "ตรวจพบบุคคล" not in window.alert_banner.label_th.text()
     window.close()
 
 

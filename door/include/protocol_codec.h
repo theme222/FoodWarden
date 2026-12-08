@@ -35,13 +35,15 @@ inline uint8_t computeSoftStartDuty(uint32_t elapsed_ms, uint8_t target_duty,
  * @brief Evaluates one current sample against inrush blanking and consecutive
  *        stall count rules. Returns true when stall cutoff must trigger.
  */
-inline bool evaluateStallSample(uint32_t elapsed_ms, uint16_t current_ma,
-                                uint8_t& inout_consecutive_count) {
-  if (elapsed_ms < door_config::CURRENT_INRUSH_BLANKING_MS) {
+inline bool evaluateStallSample(
+    uint32_t elapsed_ms, uint16_t current_ma, uint8_t& inout_consecutive_count,
+    uint16_t stall_limit_ma = door_config::CURRENT_STALL_LIMIT_MA,
+    uint32_t blanking_ms    = door_config::CURRENT_INRUSH_BLANKING_MS) {
+  if (elapsed_ms < blanking_ms) {
     inout_consecutive_count = 0;
     return false;
   }
-  if (current_ma >= door_config::CURRENT_STALL_LIMIT_MA) {
+  if (current_ma >= stall_limit_ma) {
     if (inout_consecutive_count < 255) {
       ++inout_consecutive_count;
     }

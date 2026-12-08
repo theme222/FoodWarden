@@ -25,6 +25,7 @@ from foodwarden_camera.models.mqtt_cbd import (
     DoorEventEnvelope,
     DoorTelemetryPayload,
     FaultLockoutEventData,
+    ObstructionErrorEventData,
     SuccessEventData,
 )
 from foodwarden_camera.orchestrator import GatewayOrchestrator
@@ -526,6 +527,36 @@ def test_door_fault_lockout_clears_closing_state(test_orchestrator: GatewayOrche
 
     assert test_orchestrator._is_door_closing is False
     test_orchestrator.sync_manager.record_node_seen.assert_called_once_with("D0", 1729930200)
+
+
+def test_door_obstruction_error_shows_obstruction_alert_not_person_abort(
+    test_orchestrator: GatewayOrchestrator,
+) -> None:
+    test_orchestrator.settings.door_close_timeout_s = 5
+    test_orchestrator._is_door_closing = True
+    test_orchestrator._last_abort_at = None
+    test_orchestrator.mqtt.is_door_open = True
+    test_orchestrator.mqtt.door_ajar_duration_s = 10.0
+    test_orchestrator.detector.detect_person.return_value = (False, 0.0, [])
+
+    obstruction_env = DoorEventEnvelope(
+        node_id="D0",
+        event=ObstructionErrorEventData(stall_current_ma=540, retracted=True),
+        timestamp=1729930250,
+    )
+    test_orchestrator._on_door_event(obstruction_env)
+
+    assert test_orchestrator._is_door_closing is False
+    assert test_orchestrator._last_abort_at is not None
+    test_orchestrator.mqtt.reset_door_ajar_timer.assert_called_once()
+    assert "พบสิ่งกีดขวาง" in test_orchestrator.window.alert_banner.label_th.text()
+    assert "540 mA" in test_orchestrator.window.alert_banner.label_en.text()
+    assert "ตรวจพบบุคคล" not in test_orchestrator.window.alert_banner.label_th.text()
+    assert "Person detected" not in test_orchestrator.window.alert_banner.label_en.text()
+
+    # Safety loop must respect cooldown and not immediately re-dispatch CLOSE_DOOR
+    test_orchestrator._evaluate_safety_step()
+    test_orchestrator.mqtt.send_close_door.assert_not_called()
 
 
 def test_door_disconnect_reconnect_and_dropped_close_cmd_recovery(
