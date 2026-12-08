@@ -8,6 +8,7 @@ import {
   fridgePath,
   lineFoodLabel,
   lineMessage,
+  liveSummaryLineMessage,
   sensorLineMessage,
   shortLineLabel,
   type LineTestState,
@@ -695,22 +696,6 @@ export async function enqueueFridgeLiveAlert(
   const config = await getFridgeAlertConfig(env.DB, fridgeId);
   if (!config)
     throw new LinePairingError("Connect this fridge to LINE first.", 409);
-  const latest = await env.DB.prepare(
-    `SELECT node_id, timestamp_s, temp_celsius, voc_index, light_ldr
-     FROM telemetry_samples
-     WHERE fridge_id = ?
-     ORDER BY timestamp_s DESC
-     LIMIT 1`,
-  )
-    .bind(fridgeId)
-    .first<TelemetrySample>();
-  const warm = latest?.temp_celsius != null && latest.temp_celsius > 8;
-  const spoil = latest?.voc_index != null && latest.voc_index >= 250;
-  if (!latest || (!warm && !spoil))
-    throw new LinePairingError(
-      "No active temperature or air-quality alert right now.",
-      409,
-    );
   if (
     !(await tryAcquireAlertCooldown(
       env.DB,
@@ -724,8 +709,67 @@ export async function enqueueFridgeLiveAlert(
       "Please wait 30 seconds before sending another live alert.",
       429,
     );
-  const messages: LineTextMessage[] = [];
-  if (warm) {
+  const today = bangkokIsoDate(nowS);
+  const cutoff = addDaysToIsoDate(today, 2);
+  const [latest, latestDoor, inventoryRows, expiringRow] = await Promise.all([
+    env.DB.prepare(
+      `SELECT node_id, timestamp_s, temp_celsius, voc_index, light_ldr
+       FROM telemetry_samples
+       WHERE fridge_id = ?
+       ORDER BY timestamp_s DESC
+       LIMIT 1`,
+    )
+      .bind(fridgeId)
+      .first<TelemetrySample>(),
+    env.DB.prepare(
+      `SELECT node_id, timestamp_s, status
+       FROM door_events
+       WHERE fridge_id = ?
+       ORDER BY timestamp_s DESC, rowid DESC
+       LIMIT 1`,
+    )
+      .bind(fridgeId)
+      .first<DoorEvent>(),
+    env.DB.prepare(
+      `SELECT name_th, name_en, estimated_expiry_date, COUNT(*) OVER () AS total
+       FROM inventory
+       WHERE fridge_id = ? AND deleted_at_s IS NULL
+       ORDER BY estimated_expiry_date ASC, check_in_timestamp_s ASC, id ASC
+       LIMIT 5`,
+    )
+      .bind(fridgeId)
+      .all<{
+        name_th: string;
+        name_en: string;
+        estimated_expiry_date: string;
+        total: number;
+      }>(),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS n
+       FROM inventory
+       WHERE fridge_id = ? AND deleted_at_s IS NULL AND estimated_expiry_date <= ?`,
+    )
+      .bind(fridgeId, cutoff)
+      .first<{ n: number }>(),
+  ]);
+  const totalItems = inventoryRows.results[0]?.total ?? 0;
+  const messages: LineTextMessage[] = [
+    {
+      type: "text",
+      text: liveSummaryLineMessage(env, {
+        fridgeId,
+        name: config.name,
+        nowS,
+        today,
+        telemetry: latest ?? null,
+        door: latestDoor ?? null,
+        items: inventoryRows.results,
+        totalItems,
+        expiringCount: expiringRow?.n ?? 0,
+      }),
+    },
+  ];
+  if (latest?.temp_celsius != null && latest.temp_celsius > 8) {
     messages.push({
       type: "text",
       text: sensorLineMessage(
@@ -734,12 +778,12 @@ export async function enqueueFridgeLiveAlert(
         config.name,
         latest.timestamp_s,
         "temperature",
-        latest.temp_celsius!,
+        latest.temp_celsius,
         latest.node_id,
       ),
     });
   }
-  if (spoil) {
+  if (latest?.voc_index != null && latest.voc_index >= 250) {
     messages.push({
       type: "text",
       text: sensorLineMessage(
@@ -748,7 +792,7 @@ export async function enqueueFridgeLiveAlert(
         config.name,
         latest.timestamp_s,
         "voc",
-        latest.voc_index!,
+        latest.voc_index,
         latest.node_id,
       ),
     });

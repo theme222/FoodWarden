@@ -133,8 +133,8 @@ export function useLineConnection({
       ) {
         setError(
           th
-            ? "ตอนนี้ค่าอุณหภูมิและกลิ่นในตู้เย็นปกติ ยังไม่มีเหตุแจ้งเตือน"
-            : "Current temperature and air quality are normal — no active alert to send.",
+            ? "กรุณาเชื่อมต่อ LINE ของตู้เย็นก่อน"
+            : "Connect this fridge to LINE first.",
         );
       } else {
         setError(

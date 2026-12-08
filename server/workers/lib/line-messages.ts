@@ -1,5 +1,7 @@
 import type { AppBindings } from "../types";
+import type { DoorEvent } from "./door-events";
 import { capLineText } from "./line-format";
+import type { TelemetrySample } from "./telemetry";
 
 export type LineTestState = "queued" | "accepted" | "failed";
 
@@ -34,10 +36,11 @@ export function lineMessage(
   lines: string[],
   action: string,
   path: string,
+  maxLength = 420,
 ): string {
   const content = capLineText(
     [title, ...lines.filter(Boolean)].join("\n"),
-    420,
+    maxLength,
   );
   try {
     const configured = new URL(env.BETTER_AUTH_URL ?? "");
@@ -153,4 +156,82 @@ export function lineFoodLabel(
         ? "หมดอายุวันนี้"
         : `หมดอายุ ${formatThaiExpiryDate(item.estimated_expiry_date)}`;
   return `${shortLineLabel(item.name_th || item.name_en, 48)} · ${expiry}`;
+}
+
+const DOOR_STATUS_LABELS: Record<string, string> = {
+  SUCCESS: "ประตูปิดอัตโนมัติสำเร็จ",
+  CLOSING: "กำลังปิดประตู",
+  ABORTED: "ยกเลิกการปิดประตู",
+  OBSTRUCTION_ERROR: "พบสิ่งกีดขวางที่ประตู",
+  TIMEOUT_ERROR: "ประตูปิดไม่สำเร็จ",
+  FAULT_LOCKOUT: "มอเตอร์ล็อกนิรภัย",
+  CONTRADICTION_ERROR: "เซนเซอร์ประตูขัดแย้ง",
+};
+
+export function liveSummaryLineMessage(
+  env: AppBindings,
+  params: {
+    fridgeId: string;
+    name: string;
+    nowS: number;
+    today: string;
+    telemetry: TelemetrySample | null;
+    door: DoorEvent | null;
+    items: Array<{
+      name_th: string;
+      name_en: string;
+      estimated_expiry_date: string;
+    }>;
+    totalItems: number;
+    expiringCount: number;
+  },
+): string {
+  const lines: string[] = [`เวลา ${lineClock(params.nowS)} น.`];
+  const tel = params.telemetry;
+  if (tel) {
+    lines.push(
+      tel.temp_celsius != null
+        ? `• อุณหภูมิ: ${tel.temp_celsius.toFixed(1)}°C (${tel.temp_celsius > 8 ? "ร้อนเกินไป" : "ปกติ"})`
+        : "• อุณหภูมิ: รอข้อมูล",
+      tel.voc_index != null
+        ? `• คุณภาพอากาศ: ${Math.round(tel.voc_index)} VOC (${tel.voc_index >= 250 ? "เสี่ยงอาหารเสีย" : "ปกติ"})`
+        : "• คุณภาพอากาศ: รอข้อมูล",
+    );
+    if (tel.light_ldr != null) {
+      lines.push(
+        `• แสงในตู้: ${Math.round(tel.light_ldr)} LDR (${tel.light_ldr > 50 ? "ประตูเปิด" : "ปิดสนิท"})`,
+      );
+    }
+  } else {
+    lines.push("• เซนเซอร์: ยังไม่มีข้อมูล");
+  }
+  if (params.door) {
+    const label = DOOR_STATUS_LABELS[params.door.status] ?? params.door.status;
+    lines.push(
+      `• ประตูล่าสุด: ${label} (${lineClock(params.door.timestamp_s)} น.)`,
+    );
+  }
+  if (params.totalItems === 0) {
+    lines.push("• อาหารในตู้: ยังไม่มีรายการ");
+  } else {
+    const expiringNote =
+      params.expiringCount > 0
+        ? ` (ใกล้หมดอายุ ${params.expiringCount} รายการ)`
+        : "";
+    lines.push(`• อาหารในตู้ ${params.totalItems} รายการ${expiringNote}`);
+    for (const item of params.items) {
+      lines.push(`  - ${lineFoodLabel(item, params.today)}`);
+    }
+    if (params.totalItems > params.items.length) {
+      lines.push(`  - และอีก ${params.totalItems - params.items.length} รายการ`);
+    }
+  }
+  return lineMessage(
+    env,
+    `🧊 สรุปสถานะตู้เย็นสด · ${shortLineLabel(params.name)}`,
+    lines,
+    "เปิดดูตู้เย็น",
+    fridgePath(params.fridgeId),
+    900,
+  );
 }

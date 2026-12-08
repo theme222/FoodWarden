@@ -153,9 +153,7 @@ test("Family LINE sends live alert from real telemetry and handles normal 409 cl
   alertStatus = 409;
   await user.click(btn);
   expect(
-    await screen.findByText(
-      "Current temperature and air quality are normal — no active alert to send.",
-    ),
+    await screen.findByText("Connect this fridge to LINE first."),
   ).toBeTruthy();
 });
 const food: Food = {

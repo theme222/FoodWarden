@@ -1483,19 +1483,36 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
     expect(pushed.length).toBe(22);
   });
 
-  it("sends a live Family LINE alert from real latest telemetry without modifying telemetry_samples", async () => {
+  it("sends a live Family LINE summary with inventory, door status, and active alerts without modifying telemetry_samples", async () => {
     const testEnv = getTestEnv();
     const { DB } = testEnv;
     const fridgeId = `live-${crypto.randomUUID()}`;
+    const hotFridgeId = `live-hot-${crypto.randomUUID()}`;
+    const unlinkedFridgeId = `live-unlinked-${crypto.randomUUID()}`;
     const ownerEmail = `live-owner-${crypto.randomUUID()}@example.com`;
     const memberEmail = `live-member-${crypto.randomUUID()}@example.com`;
     const t0 = Math.floor(Date.now() / 1000);
+    const today = bangkokIsoDate(t0);
+    const plus1 = addDaysToIsoDate(today, 1);
+    const plus5 = addDaysToIsoDate(today, 5);
 
     await seedFridge(DB, {
       fridgeId,
       token: `tok-${crypto.randomUUID()}`,
       ownerEmail,
       lineTargetId: "C_live_group_1",
+    });
+    await seedFridge(DB, {
+      fridgeId: hotFridgeId,
+      token: `tok-${crypto.randomUUID()}`,
+      ownerEmail,
+      lineTargetId: "C_live_group_hot",
+    });
+    await seedFridge(DB, {
+      fridgeId: unlinkedFridgeId,
+      token: `tok-${crypto.randomUUID()}`,
+      ownerEmail,
+      lineTargetId: null,
     });
     await DB.prepare(
       "INSERT INTO fridge_members (fridge_id, email, role, added_at_s) VALUES (?, ?, 'member', ?)",
@@ -1514,9 +1531,9 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
       { email: memberEmail, emailVerified: true },
     );
 
-    const postAlertNow = (sessionCookie: string) =>
+    const postAlertNow = (targetFridgeId: string, sessionCookie: string) =>
       exports.default.fetch(
-        `http://localhost/api/fridges/${fridgeId}/line/alert-now`,
+        `http://localhost/api/fridges/${targetFridgeId}/line/alert-now`,
         {
           method: "POST",
           headers: {
@@ -1526,26 +1543,31 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
         },
       );
 
-    // Non-owner cannot trigger live alerts.
-    const forbidden = await postAlertNow(memberSession.cookieHeader);
-    expect(forbidden.status).toBe(403);
+    // Non-owner cannot trigger live alerts, and unlinked fridge returns 409.
+    expect(
+      (await postAlertNow(fridgeId, memberSession.cookieHeader)).status,
+    ).toBe(403);
+    expect(
+      (await postAlertNow(unlinkedFridgeId, ownerSession.cookieHeader)).status,
+    ).toBe(409);
 
-    // Normal telemetry -> 409, no push.
-    await DB.prepare(
-      "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 4.2, 90, 20)",
-    )
-      .bind(fridgeId, t0 - 60)
-      .run();
-    const normalRes = await postAlertNow(ownerSession.cookieHeader);
-    expect(normalRes.status).toBe(409);
+    // Normal telemetry + door status + FEFO inventory -> 202 with live summary bubble.
+    await DB.batch([
+      DB.prepare(
+        "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 4.2, 90, 19)",
+      ).bind(fridgeId, t0 - 60),
+      DB.prepare(
+        "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'SUCCESS')",
+      ).bind(fridgeId, t0 - 30),
+      DB.prepare(
+        "INSERT INTO inventory (id, fridge_id, name_th, name_en, category, category_th, estimated_expiry_date, check_in_timestamp_s, check_in_source) VALUES (?, ?, 'นมสดพาสเจอร์ไรส์', 'Milk', 'Dairy', 'นมและผลิตภัณฑ์นม', ?, ?, 'WEB_MANUAL')",
+      ).bind(crypto.randomUUID(), fridgeId, plus1, t0 - 120),
+      DB.prepare(
+        "INSERT INTO inventory (id, fridge_id, name_th, name_en, category, category_th, estimated_expiry_date, check_in_timestamp_s, check_in_source) VALUES (?, ?, 'อกไก่สด', 'Chicken', 'Meat', 'เนื้อสัตว์', ?, ?, 'WEB_MANUAL')",
+      ).bind(crypto.randomUUID(), fridgeId, plus5, t0 - 100),
+    ]);
 
-    // Real high-temperature telemetry -> 202, pushes real sensorLineMessage, does not add rows.
-    await DB.prepare(
-      "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 23.1, 110, 20)",
-    )
-      .bind(fridgeId, t0)
-      .run();
-    const pushed: Array<{ to: string; text: string }> = [];
+    const pushed: Array<{ to: string; messages: string[] }> = [];
     mockLinePush((req) => {
       const payload = JSON.parse(req.bodyText) as {
         to: string;
@@ -1553,27 +1575,54 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
       };
       pushed.push({
         to: payload.to,
-        text: payload.messages[0]?.text ?? "",
+        messages: payload.messages.map((m) => m.text),
       });
       return new Response("{}", { status: 200 });
-    });
+    }, 2);
 
-    const liveRes = await postAlertNow(ownerSession.cookieHeader);
-    expect(liveRes.status).toBe(202);
-    expect(await liveRes.json()).toEqual({ queued: false, status: "accepted" });
+    const normalRes = await postAlertNow(fridgeId, ownerSession.cookieHeader);
+    expect(normalRes.status).toBe(202);
+    expect(await normalRes.json()).toEqual({
+      queued: false,
+      status: "accepted",
+    });
     expect(pushed.length).toBe(1);
     expect(pushed[0]?.to).toBe("C_live_group_1");
-    expect(pushed[0]?.text).toContain("23.1°C");
+    expect(pushed[0]?.messages).toHaveLength(1);
+    const summaryText = pushed[0]?.messages[0] ?? "";
+    expect(summaryText).toContain("4.2°C");
+    expect(summaryText).toContain("90 VOC");
+    expect(summaryText).toContain("19 LDR");
+    expect(summaryText).toContain("ประตูปิดอัตโนมัติสำเร็จ");
+    expect(summaryText).toContain("อาหารในตู้ 2 รายการ");
+    expect(summaryText).toContain("ใกล้หมดอายุ 1 รายการ");
+    expect(summaryText).toContain("นมสดพาสเจอร์ไรส์");
+    expect(summaryText).toContain("อกไก่สด");
+
+    // Immediate retry within 30s cooldown -> 429.
+    expect(
+      (await postAlertNow(fridgeId, ownerSession.cookieHeader)).status,
+    ).toBe(429);
+
+    // High-temperature fridge -> 202 with live summary + active temperature warning, zero fake DB rows.
+    await DB.prepare(
+      "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 23.1, 110, 20)",
+    )
+      .bind(hotFridgeId, t0)
+      .run();
+    const hotRes = await postAlertNow(hotFridgeId, ownerSession.cookieHeader);
+    expect(hotRes.status).toBe(202);
+    expect(pushed.length).toBe(2);
+    expect(pushed[1]?.to).toBe("C_live_group_hot");
+    expect(pushed[1]?.messages).toHaveLength(2);
+    expect(pushed[1]?.messages[0]).toContain("23.1°C");
+    expect(pushed[1]?.messages[1]).toContain("⚠️ อุณหภูมิตู้เย็นสูง (23.1°C)");
 
     const countRow = await DB.prepare(
       "SELECT COUNT(*) AS n FROM telemetry_samples WHERE fridge_id = ?",
     )
-      .bind(fridgeId)
+      .bind(hotFridgeId)
       .first<{ n: number }>();
-    expect(countRow?.n).toBe(2);
-
-    // Immediate retry within 30s cooldown -> 429.
-    const cooldownRes = await postAlertNow(ownerSession.cookieHeader);
-    expect(cooldownRes.status).toBe(429);
+    expect(countRow?.n).toBe(1);
   });
 });
