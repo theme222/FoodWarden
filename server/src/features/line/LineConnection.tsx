@@ -1,4 +1,11 @@
-import { Check, MessageCircle, RotateCcw, Send, Unplug } from "lucide-react";
+import {
+  BellRing,
+  Check,
+  MessageCircle,
+  RotateCcw,
+  Send,
+  Unplug,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { StatusAlert } from "@/components/status-alert";
@@ -84,10 +91,21 @@ function LineConnectionHeading({ view }: { view: LineView }) {
 }
 
 function LinkedLineActions({ view }: { view: LineView }) {
-  const { th, manage, busy, action } = view;
+  const { th, fridgeId, manage, busy, action } = view;
   if (!manage) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {fridgeId && (
+        <Button
+          type="button"
+          variant="primary"
+          disabled={busy}
+          onClick={() => void action("alert-now")}
+        >
+          <BellRing size={16} aria-hidden="true" />
+          {th ? "ส่งแจ้งเตือนค่าจริงตอนนี้" : "Send live alert now"}
+        </Button>
+      )}
       <Button
         type="button"
         variant="secondary"

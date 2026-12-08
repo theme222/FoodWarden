@@ -146,7 +146,7 @@ export function DeviceUptime({
   language: Language;
 }) {
   const th = language === "th";
-  const [range, setRange] = useState<"24h" | "72h">("24h");
+  const [range, setRange] = useState<"6h" | "24h" | "72h">("24h");
   const [endS, setEndS] = useState<number | null>(null);
   const [pinnedEntry, setPinnedEntry] = useState<PinnedEntry>(null);
   const [hoverSlot, setHoverSlot] = useState<ActiveSlot>(null);
@@ -220,7 +220,9 @@ export function DeviceUptime({
   const formatDate = DATE_FORMATTERS[language];
   const percent = (value: number) => PERCENT_FORMATTERS[language].format(value);
 
-  const bucketS = report?.bucketS ?? (range === "72h" ? 3_600 : 1_200);
+  const bucketS =
+    report?.bucketS ??
+    (range === "72h" ? 3_600 : range === "24h" ? 1_200 : 300);
   const windowS = 72 * bucketS;
   const canGoPrev = Boolean(
     report && report.earliestS != null && report.startS > report.earliestS,
@@ -272,6 +274,7 @@ export function DeviceUptime({
         <SegmentedControl
           ariaLabel={th ? "ช่วงเวลา" : "Time range"}
           options={[
+            { value: "6h", label: th ? "6 ชม." : "6h" },
             { value: "24h", label: th ? "24 ชม." : "24h" },
             { value: "72h", label: th ? "72 ชม." : "72h" },
           ]}
@@ -658,13 +661,17 @@ export function DeviceUptime({
                     <span className="shrink-0">
                       {endS !== null
                         ? formatTime.format(report.startS * 1000)
-                        : range === "24h"
+                        : range === "6h"
                           ? th
-                            ? "24 ชม. ที่แล้ว"
-                            : "24h ago"
-                          : th
-                            ? "72 ชม. ที่แล้ว"
-                            : "72h ago"}
+                            ? "6 ชม. ที่แล้ว"
+                            : "6h ago"
+                          : range === "24h"
+                            ? th
+                              ? "24 ชม. ที่แล้ว"
+                              : "24h ago"
+                            : th
+                              ? "72 ชม. ที่แล้ว"
+                              : "72h ago"}
                     </span>
                     <span
                       className="hidden h-px min-w-4 flex-1 bg-border sm:block"

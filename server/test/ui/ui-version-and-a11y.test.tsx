@@ -557,4 +557,10 @@ test("DeviceUptime supports < > historical navigation, Last active shortcut, and
   // Clicking "Now" returns to live view.
   fireEvent.click(screen.getByRole("button", { name: "Now" }));
   await screen.findByRole("button", { name: "Last active" });
+
+  // Selecting "6h" requests ?range=6h.
+  fireEvent.click(screen.getByRole("button", { name: "6h" }));
+  await waitFor(() =>
+    expect(requestedUrls.some((u) => u.includes("range=6h"))).toBe(true),
+  );
 });

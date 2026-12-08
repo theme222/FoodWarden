@@ -49,9 +49,9 @@ monitoringRoutes.get("/fridges/:fridgeId/uptime", async (c) => {
   const auth = await requireFridgeRole(c, "any");
   if (auth instanceof Response) return auth;
   const range = c.req.query("range") ?? "24h";
-  if (range !== "24h" && range !== "72h")
+  if (range !== "6h" && range !== "24h" && range !== "72h")
     return c.json(
-      { error: "INVALID_RANGE", message: "Choose 24h or 72h." },
+      { error: "INVALID_RANGE", message: "Choose 6h, 24h, or 72h." },
       400,
     );
   const rawEnd = c.req.query("end");

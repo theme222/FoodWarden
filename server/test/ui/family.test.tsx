@@ -101,6 +101,62 @@ test("LINE pairing shows direct-chat instructions, updates connection status and
   await user.click(screen.getByRole("button", { name: "Cancel" }));
   await user.click(screen.getByRole("button", { name: "Send test" }));
   expect(mutations).toContain("POST /api/me/line/test");
+  expect(
+    screen.queryByRole("button", { name: "Send live alert now" }),
+  ).toBeNull();
+});
+
+test("Family LINE sends live alert from real telemetry and handles normal 409 cleanly", async () => {
+  const calls: string[] = [];
+  let alertStatus = 202;
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (method !== "GET") calls.push(method + " " + url);
+      if (url.endsWith("/alert-now")) {
+        return alertStatus === 202
+          ? json({ queued: false, status: "accepted" }, 202)
+          : json({ error: "CONFLICT", message: "No active alert" }, 409);
+      }
+      return json({
+        linked: true,
+        kind: "group",
+        ready: true,
+        friend_url: "https://line.me/R/ti/p/%40foodwarden",
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+
+  render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <ConfirmationProvider language="en">
+        <MemoryRouter>
+          <LineConnection
+            language="en"
+            fridgeId="kitchen"
+            fridgeName="Kitchen"
+          />
+        </MemoryRouter>
+      </ConfirmationProvider>
+    </SWRConfig>,
+  );
+
+  const user = userEvent.setup({ document });
+  const btn = await screen.findByRole("button", {
+    name: "Send live alert now",
+  });
+  await user.click(btn);
+  expect(calls).toContain("POST /api/fridges/kitchen/line/alert-now");
+
+  alertStatus = 409;
+  await user.click(btn);
+  expect(
+    await screen.findByText(
+      "Current temperature and air quality are normal — no active alert to send.",
+    ),
+  ).toBeTruthy();
 });
 const food: Food = {
   id: "milk",
