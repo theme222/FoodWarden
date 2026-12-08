@@ -1107,11 +1107,11 @@ for (const prefix of ["/api/me/line", "/api/fridges/{fridgeId}/line"]) {
 route(
   "/api/fridges/{fridgeId}/line/alert-now",
   post,
-  "Send a live Family LINE alert from latest telemetry",
+  "Send a live Family LINE summary and active alerts",
   "LINE",
   {
     description:
-      "Fridge owner only. Reads the latest telemetry sample without writing fake data and pushes a real sensor alert if temperature > 8°C or VOC >= 250. Enforces a 30-second cooldown.",
+      "Fridge owner only. Reads real latest telemetry, door status, and FEFO inventory with expiry dates without writing fake data, and pushes a live summary plus any active temperature (> 8°C) or VOC (>= 250) alert. Enforces a 30-second cooldown.",
     responses: {
       "202": response(
         "Live alert request processed",
@@ -1120,7 +1120,7 @@ route(
           status: { type: "string", enum: ["queued", "accepted", "failed"] },
         }),
       ),
-      "409": response("Connect LINE first or no active alert", ref("Error")),
+      "409": response("Connect LINE first", ref("Error")),
       "429": response("Wait 30 seconds before another alert", ref("Error")),
       "503": response("LINE not configured", ref("Error")),
     },
