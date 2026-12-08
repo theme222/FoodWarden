@@ -608,12 +608,12 @@ route(
       {
         in: "query",
         name: "range",
-        schema: { type: "string", enum: ["24h", "72h"], default: "24h" },
+        schema: { type: "string", enum: ["6h", "24h", "72h"], default: "24h" },
       },
     ],
     responses: {
       "200": response(
-        "24 buckets per node. Durations are seconds.",
+        "72 buckets per node. Durations are seconds.",
         object({
           startS: timestamp,
           endS: timestamp,
@@ -1012,6 +1012,28 @@ for (const prefix of ["/api/me/line", "/api/fridges/{fridgeId}/line"]) {
     },
   });
 }
+route(
+  "/api/fridges/{fridgeId}/line/alert-now",
+  post,
+  "Send a live Family LINE alert from latest telemetry",
+  "LINE",
+  {
+    description:
+      "Fridge owner only. Reads the latest telemetry sample without writing fake data and pushes a real sensor alert if temperature > 8°C or VOC >= 250. Enforces a 30-second cooldown.",
+    responses: {
+      "202": response(
+        "Live alert request processed",
+        object({
+          queued: { type: "boolean" },
+          status: { type: "string", enum: ["queued", "accepted", "failed"] },
+        }),
+      ),
+      "409": response("Connect LINE first or no active alert", ref("Error")),
+      "429": response("Wait 30 seconds before another alert", ref("Error")),
+      "503": response("LINE not configured", ref("Error")),
+    },
+  },
+);
 route(
   "/api/me/line",
   patch,

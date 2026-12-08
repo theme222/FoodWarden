@@ -57,7 +57,7 @@ export function useLineConnection({
     return () => clearInterval(timer);
   }, [isCodeActive]);
 
-  async function action(kind: "pair" | "test" | "disconnect") {
+  async function action(kind: "pair" | "test" | "alert-now" | "disconnect") {
     if (busy) return;
     if (
       kind === "disconnect" &&
@@ -93,9 +93,23 @@ export function useLineConnection({
             : "queued";
         if (result === "failed") {
           setError(
-            th
-              ? "ส่งทดสอบไม่สำเร็จ ตรวจการเชื่อมต่อ LINE แล้วลองใหม่"
-              : "Test failed. Check your LINE connection and try again.",
+            kind === "alert-now"
+              ? th
+                ? "ส่งแจ้งเตือนไม่สำเร็จ ตรวจการเชื่อมต่อ LINE แล้วลองใหม่"
+                : "Could not send live alert. Check your LINE connection and try again."
+              : th
+                ? "ส่งทดสอบไม่สำเร็จ ตรวจการเชื่อมต่อ LINE แล้วลองใหม่"
+                : "Test failed. Check your LINE connection and try again.",
+          );
+        } else if (kind === "alert-now") {
+          toast.success(
+            result === "accepted"
+              ? th
+                ? "ส่งแจ้งเตือนค่าจริงไปที่ LINE แล้ว โปรดตรวจแชท"
+                : "Live alert sent to LINE. Check your chat."
+              : th
+                ? "กำลังส่งแจ้งเตือนค่าจริงไปที่ LINE"
+                : "Sending live alert to LINE.",
           );
         } else {
           toast.success(
@@ -112,15 +126,27 @@ export function useLineConnection({
       }
       await status.mutate();
     } catch (err) {
-      setError(
-        err instanceof ApiRequestError && err.status === 429
-          ? th
-            ? "ทำรายการถี่เกินไป กรุณารอสักครู่แล้วลองใหม่"
-            : "Too many requests. Wait before trying again."
-          : th
-            ? "ทำรายการไม่สำเร็จ กรุณาลองใหม่"
-            : "This action failed. Please try again.",
-      );
+      if (
+        kind === "alert-now" &&
+        err instanceof ApiRequestError &&
+        err.status === 409
+      ) {
+        setError(
+          th
+            ? "ตอนนี้ค่าอุณหภูมิและกลิ่นในตู้เย็นปกติ ยังไม่มีเหตุแจ้งเตือน"
+            : "Current temperature and air quality are normal — no active alert to send.",
+        );
+      } else {
+        setError(
+          err instanceof ApiRequestError && err.status === 429
+            ? th
+              ? "ทำรายการถี่เกินไป กรุณารอสักครู่แล้วลองใหม่"
+              : "Too many requests. Wait before trying again."
+            : th
+              ? "ทำรายการไม่สำเร็จ กรุณาลองใหม่"
+              : "This action failed. Please try again.",
+        );
+      }
     } finally {
       setBusy(false);
     }

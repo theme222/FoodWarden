@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { getAuthenticatedUser, type AuthenticatedUser } from "../lib/auth";
 import { getMemberRole, isValidFridgeId } from "../lib/fridges";
 import { recordAudit } from "../lib/audit";
-import { enqueueFridgeLineTest } from "../lib/line";
+import { enqueueFridgeLineTest, enqueueFridgeLiveAlert } from "../lib/line";
 import { logError } from "../lib/logger";
 import {
   createPairingCode,
@@ -287,6 +287,22 @@ lineRoutes.post("/fridges/:fridgeId/line/test", async (c) => {
   if (!lineReady(c.env))
     throw new LinePairingError("LINE is not configured.", 503);
   const status = await enqueueFridgeLineTest(
+    c.env,
+    id,
+    Math.floor(Date.now() / 1000),
+  );
+  return c.json({ queued: status === "queued", status }, 202);
+});
+lineRoutes.post("/fridges/:fridgeId/line/alert-now", async (c) => {
+  const id = c.req.param("fridgeId");
+  if (!(await membership(c.env, c.get("user"), id, true)))
+    return c.json<ApiErrorEnvelope>(
+      { error: "FORBIDDEN", message: "Insufficient fridge permissions." },
+      403,
+    );
+  if (!lineReady(c.env))
+    throw new LinePairingError("LINE is not configured.", 503);
+  const status = await enqueueFridgeLiveAlert(
     c.env,
     id,
     Math.floor(Date.now() / 1000),

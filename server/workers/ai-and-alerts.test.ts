@@ -1482,4 +1482,98 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
     await flush(prodFridgeId, t0 + 35);
     expect(pushed.length).toBe(22);
   });
+
+  it("sends a live Family LINE alert from real latest telemetry without modifying telemetry_samples", async () => {
+    const testEnv = getTestEnv();
+    const { DB } = testEnv;
+    const fridgeId = `live-${crypto.randomUUID()}`;
+    const ownerEmail = `live-owner-${crypto.randomUUID()}@example.com`;
+    const memberEmail = `live-member-${crypto.randomUUID()}@example.com`;
+    const t0 = Math.floor(Date.now() / 1000);
+
+    await seedFridge(DB, {
+      fridgeId,
+      token: `tok-${crypto.randomUUID()}`,
+      ownerEmail,
+      lineTargetId: "C_live_group_1",
+    });
+    await DB.prepare(
+      "INSERT INTO fridge_members (fridge_id, email, role, added_at_s) VALUES (?, ?, 'member', ?)",
+    )
+      .bind(fridgeId, memberEmail, t0)
+      .run();
+
+    const ownerSession = await createSignedSessionForEmail(
+      testEnv,
+      "http://localhost/",
+      { email: ownerEmail, emailVerified: true },
+    );
+    const memberSession = await createSignedSessionForEmail(
+      testEnv,
+      "http://localhost/",
+      { email: memberEmail, emailVerified: true },
+    );
+
+    const postAlertNow = (sessionCookie: string) =>
+      exports.default.fetch(
+        `http://localhost/api/fridges/${fridgeId}/line/alert-now`,
+        {
+          method: "POST",
+          headers: {
+            Origin: "http://localhost",
+            Cookie: sessionCookie.split(";")[0] ?? sessionCookie,
+          },
+        },
+      );
+
+    // Non-owner cannot trigger live alerts.
+    const forbidden = await postAlertNow(memberSession.cookieHeader);
+    expect(forbidden.status).toBe(403);
+
+    // Normal telemetry -> 409, no push.
+    await DB.prepare(
+      "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 4.2, 90, 20)",
+    )
+      .bind(fridgeId, t0 - 60)
+      .run();
+    const normalRes = await postAlertNow(ownerSession.cookieHeader);
+    expect(normalRes.status).toBe(409);
+
+    // Real high-temperature telemetry -> 202, pushes real sensorLineMessage, does not add rows.
+    await DB.prepare(
+      "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 23.1, 110, 20)",
+    )
+      .bind(fridgeId, t0)
+      .run();
+    const pushed: Array<{ to: string; text: string }> = [];
+    mockLinePush((req) => {
+      const payload = JSON.parse(req.bodyText) as {
+        to: string;
+        messages: Array<{ text: string }>;
+      };
+      pushed.push({
+        to: payload.to,
+        text: payload.messages[0]?.text ?? "",
+      });
+      return new Response("{}", { status: 200 });
+    });
+
+    const liveRes = await postAlertNow(ownerSession.cookieHeader);
+    expect(liveRes.status).toBe(202);
+    expect(await liveRes.json()).toEqual({ queued: false, status: "accepted" });
+    expect(pushed.length).toBe(1);
+    expect(pushed[0]?.to).toBe("C_live_group_1");
+    expect(pushed[0]?.text).toContain("23.1°C");
+
+    const countRow = await DB.prepare(
+      "SELECT COUNT(*) AS n FROM telemetry_samples WHERE fridge_id = ?",
+    )
+      .bind(fridgeId)
+      .first<{ n: number }>();
+    expect(countRow?.n).toBe(2);
+
+    // Immediate retry within 30s cooldown -> 429.
+    const cooldownRes = await postAlertNow(ownerSession.cookieHeader);
+    expect(cooldownRes.status).toBe(429);
+  });
 });

@@ -107,5 +107,10 @@ describe("uptime history", () => {
       nowS + 99_999,
     );
     expect(clampedFuture.endS).toBe(nowS);
+
+    const sixHour = await queryUptime(fakeDb, "fridge-1", "6h", nowS);
+    expect(sixHour.bucketS).toBe(300);
+    expect(sixHour.endS - sixHour.startS).toBe(21_600);
+    expect(sixHour.nodes.find((n) => n.id === "C0")?.buckets).toHaveLength(72);
   });
 });

@@ -115,11 +115,11 @@ type BoundsRow = { earliest_s: number | null; latest_s: number | null };
 export async function queryUptime(
   db: D1Database,
   fridgeId: string,
-  range: "24h" | "72h",
+  range: "6h" | "24h" | "72h",
   nowS: number,
   requestedEndS?: number,
 ) {
-  const bucketS = range === "72h" ? 3_600 : 1_200;
+  const bucketS = range === "72h" ? 3_600 : range === "24h" ? 1_200 : 300;
   const windowS = 72 * bucketS;
   const endS =
     requestedEndS !== undefined
@@ -142,7 +142,11 @@ export async function queryUptime(
         .prepare(
           "SELECT * FROM fridge_status_history WHERE fridge_id=? AND received_s>=? AND received_s<? ORDER BY received_s, gateway_seen_s",
         )
-        .bind(fridgeId, startS + day * 86400, startS + (day + 1) * 86400),
+        .bind(
+          fridgeId,
+          startS + day * 86400,
+          Math.min(endS, startS + (day + 1) * 86400),
+        ),
     ),
   ]);
   const boundRow = bounds?.results[0];

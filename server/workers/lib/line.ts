@@ -686,3 +686,88 @@ export async function enqueueFridgeLineTest(
     .first<{ failed: number }>();
   return latest?.failed ? "failed" : "queued";
 }
+
+export async function enqueueFridgeLiveAlert(
+  env: AppBindings,
+  fridgeId: string,
+  nowS: number,
+): Promise<LineTestState> {
+  const config = await getFridgeAlertConfig(env.DB, fridgeId);
+  if (!config)
+    throw new LinePairingError("Connect this fridge to LINE first.", 409);
+  const latest = await env.DB.prepare(
+    `SELECT node_id, timestamp_s, temp_celsius, voc_index, light_ldr
+     FROM telemetry_samples
+     WHERE fridge_id = ?
+     ORDER BY timestamp_s DESC
+     LIMIT 1`,
+  )
+    .bind(fridgeId)
+    .first<TelemetrySample>();
+  const warm = latest?.temp_celsius != null && latest.temp_celsius > 8;
+  const spoil = latest?.voc_index != null && latest.voc_index >= 250;
+  if (!latest || (!warm && !spoil))
+    throw new LinePairingError(
+      "No active temperature or air-quality alert right now.",
+      409,
+    );
+  if (
+    !(await tryAcquireAlertCooldown(
+      env.DB,
+      fridgeId,
+      "line_live_alert_request",
+      nowS,
+      30,
+    ))
+  )
+    throw new LinePairingError(
+      "Please wait 30 seconds before sending another live alert.",
+      429,
+    );
+  const messages: LineTextMessage[] = [];
+  if (warm) {
+    messages.push({
+      type: "text",
+      text: sensorLineMessage(
+        env,
+        fridgeId,
+        config.name,
+        latest.timestamp_s,
+        "temperature",
+        latest.temp_celsius!,
+        latest.node_id,
+      ),
+    });
+  }
+  if (spoil) {
+    messages.push({
+      type: "text",
+      text: sensorLineMessage(
+        env,
+        fridgeId,
+        config.name,
+        latest.timestamp_s,
+        "voc",
+        latest.voc_index!,
+        latest.node_id,
+      ),
+    });
+  }
+  const accepted = await queueLineAlert(
+    env,
+    fridgeId,
+    "line_live_alert",
+    config.line_target_id,
+    messages,
+    nowS,
+    0,
+    [crypto.randomUUID()],
+  );
+  if (accepted) return "accepted";
+  const outboxRow = await env.DB.prepare(
+    "SELECT failed FROM line_outbox WHERE fridge_id=? AND alert_type='line_live_alert' ORDER BY created_s DESC LIMIT 1",
+  )
+    .bind(fridgeId)
+    .first<{ failed: number }>();
+  return outboxRow?.failed ? "failed" : "queued";
+}
