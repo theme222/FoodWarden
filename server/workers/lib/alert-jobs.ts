@@ -4,7 +4,7 @@ import {
   personalDoorAlerts,
   personalTelemetryAlerts,
 } from "./personal-notifications";
-import { sustainedAlertSamples } from "./telemetry-alerts";
+import { isDemoFridge, sustainedAlertSamples } from "./telemetry-alerts";
 import type { DoorEvent } from "./door-events";
 import type { TelemetrySample } from "./telemetry";
 
@@ -31,6 +31,7 @@ async function deliverJob(env: AppBindings, job: Job, nowS: number) {
     job.fridge_id,
     [JSON.parse(job.payload) as TelemetrySample],
     job.created_s,
+    isDemoFridge(env, job.fridge_id) ? 0 : undefined,
   );
   if (!samples.length) return [];
   return Promise.allSettled([

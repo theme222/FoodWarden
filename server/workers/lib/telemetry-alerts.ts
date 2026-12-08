@@ -1,11 +1,22 @@
+import type { AppBindings } from "../types";
 import type { TelemetrySample } from "./telemetry";
 
 const WINDOW_S = 900;
 const MAX_SAMPLE_GAP_S = 360;
+export const DEMO_ALERT_COOLDOWN_S = 5;
+
+export function isDemoFridge(
+  env: Pick<AppBindings, "DEMO_FRIDGE_ID">,
+  fridgeId: string,
+): boolean {
+  const target = env.DEMO_FRIDGE_ID?.trim();
+  return Boolean(target && target === fridgeId);
+}
 
 function sustained(
   rows: TelemetrySample[],
   threshold: (sample: TelemetrySample) => boolean,
+  windowS: number,
 ) {
   const newest = rows[0];
   if (!newest || !threshold(newest)) return false;
@@ -13,7 +24,7 @@ function sustained(
   for (const row of rows.slice(1)) {
     if (previousS - row.timestamp_s > MAX_SAMPLE_GAP_S || !threshold(row))
       return false;
-    if (newest.timestamp_s - row.timestamp_s >= WINDOW_S) return true;
+    if (newest.timestamp_s - row.timestamp_s >= windowS) return true;
     previousS = row.timestamp_s;
   }
   return false;
@@ -24,6 +35,7 @@ export async function sustainedAlertSamples(
   fridgeId: string,
   accepted: TelemetrySample[],
   nowS: number,
+  windowS = WINDOW_S,
 ): Promise<TelemetrySample[]> {
   const latestByNode = new Map<string, TelemetrySample>();
   for (const sample of accepted) {
@@ -43,6 +55,17 @@ export async function sustainedAlertSamples(
   );
   const results: TelemetrySample[] = [];
   for (const candidate of candidates) {
+    if (windowS === 0) {
+      const temp = (candidate.temp_celsius ?? -Infinity) > 8;
+      const voc = (candidate.voc_index ?? -Infinity) >= 250;
+      if (temp || voc)
+        results.push({
+          ...candidate,
+          temp_celsius: temp ? candidate.temp_celsius : null,
+          voc_index: voc ? candidate.voc_index : null,
+        });
+      continue;
+    }
     const { results: rows } = await db
       .prepare(
         `SELECT node_id, timestamp_s, temp_celsius, voc_index, light_ldr FROM telemetry_samples
@@ -52,13 +75,21 @@ export async function sustainedAlertSamples(
       .bind(
         fridgeId,
         candidate.node_id,
-        candidate.timestamp_s - WINDOW_S - MAX_SAMPLE_GAP_S,
+        candidate.timestamp_s - windowS - MAX_SAMPLE_GAP_S,
         nowS,
       )
       .all<TelemetrySample>();
     if (rows[0]?.timestamp_s !== candidate.timestamp_s) continue;
-    const temp = sustained(rows, (row) => (row.temp_celsius ?? -Infinity) > 8);
-    const voc = sustained(rows, (row) => (row.voc_index ?? -Infinity) >= 250);
+    const temp = sustained(
+      rows,
+      (row) => (row.temp_celsius ?? -Infinity) > 8,
+      windowS,
+    );
+    const voc = sustained(
+      rows,
+      (row) => (row.voc_index ?? -Infinity) >= 250,
+      windowS,
+    );
     if (temp || voc)
       results.push({
         ...candidate,
