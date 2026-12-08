@@ -13,6 +13,8 @@ import {
   type LineTestState,
 } from "./line-messages";
 import {
+  DEMO_ALERT_COOLDOWN_S,
+  isDemoFridge,
   previousDayDoorFaults,
   previousDaySensorAlerts,
 } from "./telemetry-alerts";
@@ -155,6 +157,9 @@ export async function maybeSendDoorSafetyAlerts(
   const config = await getFridgeAlertConfig(env.DB, fridgeId);
   if (!config) return 0;
 
+  const cooldownS = isDemoFridge(env, fridgeId)
+    ? DEMO_ALERT_COOLDOWN_S
+    : DOOR_ALERT_COOLDOWN_S;
   const seenStatuses = new Set<DoorEventStatus>();
   let sentCount = 0;
 
@@ -183,7 +188,7 @@ export async function maybeSendDoorSafetyAlerts(
         },
       ],
       nowS,
-      DOOR_ALERT_COOLDOWN_S,
+      cooldownS,
       criticalEvents
         .filter((e) => e.status === event.status)
         .map((e) => JSON.stringify([e.node_id, e.timestamp_s, e.status])),
@@ -239,6 +244,9 @@ export async function maybeSendTelemetryAlerts(
   const config = await getFridgeAlertConfig(env.DB, fridgeId);
   if (!config) return 0;
 
+  const cooldownS = isDemoFridge(env, fridgeId)
+    ? DEMO_ALERT_COOLDOWN_S
+    : TELEMETRY_ALERT_COOLDOWN_S;
   let sentCount = 0;
   for (const alert of pending) {
     const warm = alert.alertType === "temp_high";
@@ -264,7 +272,7 @@ export async function maybeSendTelemetryAlerts(
       config.line_target_id,
       [{ type: "text", text }],
       nowS,
-      TELEMETRY_ALERT_COOLDOWN_S,
+      cooldownS,
       samples
         .filter((sample) =>
           alert.alertType === "voc_high"

@@ -5,6 +5,7 @@ export interface AppBindings {
   FRIDGE_ROOM: DurableObjectNamespace;
   APP_ENV: string;
   MAINTENANCE_MODE?: string;
+  DEMO_FRIDGE_ID?: string;
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
   GOOGLE_CLIENT_ID?: string;

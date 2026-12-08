@@ -29,7 +29,9 @@ import {
   runDailyCronTasks,
   tryAcquireAlertCooldown,
 } from "./lib/line";
+import { dispatchPersonalOutbox } from "./lib/personal-notifications";
 import { processAlertJobs } from "./lib/alert-jobs";
+import { isDemoFridge } from "./lib/telemetry-alerts";
 import {
   doorLineMessage,
   doorNotices,
@@ -1323,5 +1325,115 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
         "2027-02-20",
       ),
     ).toBe("นมสด · หมดอายุแล้ว");
+  });
+
+  it("enables instant sensor alerts and 5s cooldowns only for DEMO_FRIDGE_ID", async () => {
+    const testEnv = getTestEnv();
+    const { DB } = testEnv;
+    expect(isDemoFridge(testEnv, "presentation-eae571d3")).toBe(true);
+
+    const demoFridgeId = `demo-${crypto.randomUUID()}`;
+    const prodFridgeId = `prod-${crypto.randomUUID()}`;
+    const ownerEmail = `demo-owner-${crypto.randomUUID()}@example.com`;
+    const demoEnv: AppBindings = { ...testEnv, DEMO_FRIDGE_ID: demoFridgeId };
+
+    expect(isDemoFridge(demoEnv, demoFridgeId)).toBe(true);
+    expect(isDemoFridge(demoEnv, prodFridgeId)).toBe(false);
+
+    const { userId } = await createSignedSessionForEmail(
+      testEnv,
+      "http://localhost/",
+      { email: ownerEmail, emailVerified: true },
+    );
+    const t0 = Math.floor(Date.now() / 1000);
+    await DB.prepare(
+      "INSERT INTO user_line_profiles (user_id, line_user_id, updated_at_s) VALUES (?, ?, ?)",
+    )
+      .bind(userId, `U_demo_${crypto.randomUUID()}`, t0)
+      .run();
+
+    await seedFridge(DB, {
+      fridgeId: demoFridgeId,
+      token: `tok-${crypto.randomUUID()}`,
+      ownerEmail,
+      lineTargetId: "C_demo_group_1",
+    });
+    await seedFridge(DB, {
+      fridgeId: prodFridgeId,
+      token: `tok-${crypto.randomUUID()}`,
+      ownerEmail,
+      lineTargetId: "C_prod_group_1",
+    });
+
+    const pushed: Array<{ to: string; text: string }> = [];
+    mockLinePush((req) => {
+      const payload = JSON.parse(req.bodyText) as {
+        to: string;
+        messages: Array<{ text: string }>;
+      };
+      pushed.push({
+        to: payload.to,
+        text: payload.messages[0]?.text ?? "",
+      });
+      return new Response("{}", { status: 200 });
+    }, 10);
+
+    const flush = async (fridgeId: string, nowS: number) => {
+      await processAlertJobs(demoEnv, nowS, fridgeId);
+      await dispatchLineOutbox(demoEnv, nowS, undefined, fridgeId);
+      await dispatchPersonalOutbox(demoEnv, nowS, undefined, fridgeId);
+    };
+
+    // Single high-temp + high-VOC sample: prod must not alert (needs 900s sustained), demo alerts immediately.
+    await DB.batch([
+      DB.prepare(
+        "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 11.5, 320, 40)",
+      ).bind(prodFridgeId, t0),
+      DB.prepare(
+        "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 11.5, 320, 40)",
+      ).bind(demoFridgeId, t0),
+    ]);
+
+    await flush(prodFridgeId, t0);
+    expect(pushed.length).toBe(0);
+
+    await flush(demoFridgeId, t0);
+    expect(pushed.length).toBe(4);
+    expect(pushed.filter((p) => p.to === "C_demo_group_1").length).toBe(2);
+
+    // Door obstruction at t0: both demo and prod alert (2 pushes each: family + personal).
+    await DB.batch([
+      DB.prepare(
+        "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
+      ).bind(demoFridgeId, t0),
+      DB.prepare(
+        "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
+      ).bind(prodFridgeId, t0),
+    ]);
+    await flush(demoFridgeId, t0);
+    await flush(prodFridgeId, t0);
+    expect(pushed.length).toBe(8);
+
+    // Within 5s cooldown (t0 + 2): demo alert is suppressed.
+    await DB.prepare(
+      "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
+    )
+      .bind(demoFridgeId, t0 + 2)
+      .run();
+    await flush(demoFridgeId, t0 + 2);
+    expect(pushed.length).toBe(8);
+
+    // After 5s cooldown (t0 + 6): demo alerts again, while prod stays in 300s cooldown.
+    await DB.batch([
+      DB.prepare(
+        "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
+      ).bind(demoFridgeId, t0 + 6),
+      DB.prepare(
+        "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
+      ).bind(prodFridgeId, t0 + 6),
+    ]);
+    await flush(demoFridgeId, t0 + 6);
+    await flush(prodFridgeId, t0 + 6);
+    expect(pushed.length).toBe(10);
   });
 });

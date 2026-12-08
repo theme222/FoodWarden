@@ -11,6 +11,8 @@ import {
   type LineTestState,
 } from "./line-messages";
 import {
+  DEMO_ALERT_COOLDOWN_S,
+  isDemoFridge,
   previousDayDoorFaults,
   previousDaySensorAlerts,
 } from "./telemetry-alerts";
@@ -258,7 +260,11 @@ async function queueInstant(
   const statements: D1PreparedStatement[] = [];
   for (const profile of profiles.results) {
     const id = crypto.randomUUID();
-    const cooldown = kind === "obstruct" ? 300 : 1800;
+    const cooldown = isDemoFridge(env, fridgeId)
+      ? DEMO_ALERT_COOLDOWN_S
+      : kind === "obstruct"
+        ? 300
+        : 1800;
     const messageText = formatMessage(profile.name);
     statements.push(
       env.DB.prepare(
