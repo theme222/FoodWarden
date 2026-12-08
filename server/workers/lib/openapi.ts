@@ -148,8 +148,12 @@ const schemas: Record<string, Schema> = {
         description: "Client-generated UUID v4 for idempotent retries.",
       },
       name: { type: "string", minLength: 1, maxLength: 100 },
+      name_th: { type: "string", minLength: 1, maxLength: 100 },
+      name_en: { type: "string", minLength: 1, maxLength: 100 },
       estimated_expiry_date: date,
       category: ref("Category"),
+      storage_recommendation_th: { type: "string", maxLength: 300 },
+      storage_recommendation_en: { type: "string", maxLength: 300 },
       jpeg_base64: {
         type: "string",
         description:
@@ -224,7 +228,9 @@ function route(
   if (
     options.responses &&
     !("200" in options.responses) &&
-    ("201" in options.responses || "101" in options.responses)
+    ("201" in options.responses ||
+      "202" in options.responses ||
+      "101" in options.responses)
   )
     delete operation.responses?.["200"];
   paths[path] = { ...paths[path], [method]: operation };
@@ -298,17 +304,11 @@ route("/api/fridges", post, "Create a fridge", "Fridges", {
     ),
   },
 });
-route(
-  "/api/fridges/{fridgeId}",
-  patch,
-  "Update fridge name or LINE target",
-  "Fridges",
-  {
-    description:
-      "Owner only. Supply at least one editable field. Empty string or null clears the LINE target.",
-    requestBody: body(settingsPatch),
-  },
-);
+route("/api/fridges/{fridgeId}", patch, "Update fridge name", "Fridges", {
+  description:
+    "Owner only. Updates the fridge name. LINE recipients must be managed via verified pairing or the dedicated disconnect endpoint; passing line_target_id returns 400.",
+  requestBody: body(settingsPatch),
+});
 route(
   "/api/fridges/{fridgeId}",
   del,
@@ -474,6 +474,19 @@ route(
           unit_count: { type: "integer" },
         }),
       ),
+      "400": response("Invalid JPEG payload", ref("Error")),
+      "422": response(
+        "Unidentifiable food or confidence below 0.60",
+        ref("Error"),
+      ),
+      "429": response(
+        "AI request quota reached; Retry-After: 60.",
+        ref("Error"),
+      ),
+      "503": response(
+        "Gemini API key not configured or AI unavailable",
+        ref("Error"),
+      ),
     },
   },
 );
@@ -579,7 +592,18 @@ route(
     responses: {
       "200": response(
         "Trend samples in chronological order, or paginated raw samples when mode=page",
-        object({ samples: array(ref("TelemetrySample")) }),
+        {
+          anyOf: [
+            object({ samples: array(ref("TelemetrySample")) }),
+            object({
+              samples: array(ref("TelemetrySample")),
+              total: { type: "integer", minimum: 0 },
+              page: { type: "integer", minimum: 1 },
+              pageSize: { type: "integer", minimum: 1, maximum: 100 },
+              totalPages: { type: "integer", minimum: 1 },
+            }),
+          ],
+        },
       ),
     },
   },
@@ -610,6 +634,13 @@ route(
         name: "range",
         schema: { type: "string", enum: ["6h", "24h", "72h"], default: "24h" },
       },
+      {
+        in: "query",
+        name: "end",
+        schema: { type: "integer", minimum: 1 },
+        description:
+          "Historical window end timestamp (Unix seconds, clamped to current server time). Omit for live window.",
+      },
     ],
     responses: {
       "200": response(
@@ -618,6 +649,8 @@ route(
           startS: timestamp,
           endS: timestamp,
           bucketS: { type: "integer" },
+          earliestS: { type: ["integer", "null"], minimum: 0 },
+          latestActiveS: { type: ["integer", "null"], minimum: 0 },
           nodes: array(
             object({
               id: text,
@@ -734,7 +767,7 @@ route(
   "Monitoring",
   {
     description:
-      "WebSocket upgrade, not a normal REST request. Use a browser WebSocket with the signed-in session. Server emits connected, telemetry, status, door_events, inventory_changed, member_revoked and fridge_deleted. Send text ping to receive pong. Closes with 4003 on revocation or 4004 on fridge deletion. OpenAPI describes only the handshake.",
+      "WebSocket upgrade, not a normal REST request. Use a browser WebSocket with the signed-in session. Server emits connected, telemetry, status, door_events, inventory_changed, line_settings_changed, member_revoked and fridge_deleted. Send text ping to receive pong. Closes with 4003 on revocation or 4004 on fridge deletion. OpenAPI describes only the handshake.",
     responses: {
       "101": response("Switching Protocols; WebSocket events follow"),
       "400": response("Missing WebSocket Upgrade header", ref("Error")),
@@ -859,6 +892,15 @@ route(
 );
 route("/api/telemetry", post, "Upload a telemetry batch", "Gateway", {
   security: gateway,
+  parameters: [
+    {
+      in: "query",
+      name: "bypass_cooldown",
+      schema: { type: "string", enum: ["1"] },
+      description:
+        "Development only with an authenticated fridge owner session. Clears scoped alert cooldowns for testing.",
+    },
+  ],
   requestBody: body(
     object({
       samples: {
@@ -915,6 +957,15 @@ route(
 );
 route("/api/door_events", post, "Upload door safety events", "Gateway", {
   security: gateway,
+  parameters: [
+    {
+      in: "query",
+      name: "bypass_cooldown",
+      schema: { type: "string", enum: ["1"] },
+      description:
+        "Development only with an authenticated fridge owner session. Clears scoped alert cooldowns for testing.",
+    },
+  ],
   requestBody: body(
     object({
       events: {
@@ -967,15 +1018,56 @@ route("/api/line/webhook", post, "Receive signed LINE webhook events", "LINE", {
     "503": response("LINE not configured", ref("Error")),
   },
 });
+route(
+  "/api/me/line",
+  get,
+  "Read personal LINE connection and preferences",
+  "LINE",
+  {
+    description:
+      "Current account only. Returns connection status, public add-friend URL, and private notification preferences.",
+    responses: {
+      "200": response(
+        "Personal LINE connection status",
+        object({
+          linked: { type: "boolean" },
+          ready: { type: "boolean" },
+          friend_url: { type: ["string", "null"] },
+          morning_enabled: { type: "boolean" },
+          morning_time: text,
+          inst_obstruct: { type: "boolean" },
+          inst_warm: { type: "boolean" },
+          inst_spoil: { type: "boolean" },
+        }),
+      ),
+    },
+  },
+);
+route(
+  "/api/fridges/{fridgeId}/line",
+  get,
+  "Read Family LINE connection status",
+  "LINE",
+  {
+    description:
+      "Members and owners. Returns connection status, recipient kind, and public add-friend URL, never recipient IDs.",
+    responses: {
+      "200": response(
+        "Family LINE connection status",
+        object({
+          linked: { type: "boolean" },
+          kind: { type: "string", enum: ["user", "group"] },
+          ready: { type: "boolean" },
+          friend_url: { type: ["string", "null"] },
+        }),
+      ),
+    },
+  },
+);
 for (const prefix of ["/api/me/line", "/api/fridges/{fridgeId}/line"]) {
   const owner = prefix.includes("fridges")
     ? "Fridge owner only. "
     : "Current account only. ";
-  route(prefix, get, "Read LINE connection status", "LINE", {
-    description:
-      "Returns connection status and the public add-friend URL, never recipient IDs or secrets.",
-    responses: { "200": response("Connection status", { type: "object" }) },
-  });
   route(prefix, del, "Disconnect LINE", "LINE", {
     description: owner + "Revokes pending codes and queued delivery attempts.",
     responses: { "200": response("Disconnected", ok) },
@@ -1066,9 +1158,25 @@ route(
   "Favorites",
   {
     responses: {
-      "200": response("Favorites with current stock counts", {
-        type: "object",
-      }),
+      "200": response(
+        "Favorites with current stock counts",
+        object({
+          items: array(
+            object({
+              item_key: text,
+              name_th: text,
+              name_en: text,
+              category: ref("Category"),
+              count: { type: "integer", minimum: 0 },
+            }),
+          ),
+          categories: array(ref("Category")),
+          category_counts: {
+            type: "object",
+            additionalProperties: { type: "integer", minimum: 0 },
+          },
+        }),
+      ),
     },
   },
 );
