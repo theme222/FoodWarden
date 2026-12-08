@@ -46,6 +46,6 @@
     "APP_ENV": "production",
     "BETTER_AUTH_URL": "https://foodwarden.newisnooby.workers.dev",
     "MAINTENANCE_MODE": "0",
-    "DEMO_FRIDGE_ID": "",
+    "DEMO_FRIDGE_ID": "presentation-eae571d3",
   },
 }

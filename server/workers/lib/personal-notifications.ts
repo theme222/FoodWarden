@@ -13,6 +13,7 @@ import {
 import {
   DEMO_ALERT_COOLDOWN_S,
   isDemoFridge,
+  isDemoTelemetryNode,
   previousDayDoorFaults,
   previousDaySensorAlerts,
 } from "./telemetry-alerts";
@@ -241,6 +242,7 @@ async function queueInstant(
   formatMessage: (name: string) => string,
   eventKeys: string[],
   nowS: number,
+  cooldownOverride?: number,
 ): Promise<void> {
   const field =
     kind === "obstruct"
@@ -260,11 +262,7 @@ async function queueInstant(
   const statements: D1PreparedStatement[] = [];
   for (const profile of profiles.results) {
     const id = crypto.randomUUID();
-    const cooldown = isDemoFridge(env, fridgeId)
-      ? DEMO_ALERT_COOLDOWN_S
-      : kind === "obstruct"
-        ? 300
-        : 1800;
+    const cooldown = cooldownOverride ?? (kind === "obstruct" ? 300 : 1800);
     const messageText = formatMessage(profile.name);
     statements.push(
       env.DB.prepare(
@@ -331,6 +329,7 @@ export async function personalDoorAlerts(
       JSON.stringify([event.node_id, event.timestamp_s, event.status]),
     ),
     nowS,
+    isDemoFridge(env, fridgeId) ? DEMO_ALERT_COOLDOWN_S : undefined,
   );
   if (dispatch) await dispatchPersonalOutbox(env, nowS);
 }
@@ -370,6 +369,9 @@ export async function personalTelemetryAlerts(
         ),
       warm.map((e) => JSON.stringify([e.node_id, e.timestamp_s])),
       nowS,
+      isDemoFridge(env, fridgeId) && isDemoTelemetryNode(hottest.node_id)
+        ? DEMO_ALERT_COOLDOWN_S
+        : undefined,
     );
   }
   if (spoil.length) {
@@ -392,6 +394,9 @@ export async function personalTelemetryAlerts(
         ),
       spoil.map((e) => JSON.stringify([e.node_id, e.timestamp_s])),
       nowS,
+      isDemoFridge(env, fridgeId) && isDemoTelemetryNode(highestVoc.node_id)
+        ? DEMO_ALERT_COOLDOWN_S
+        : undefined,
     );
   }
   if (dispatch && (warm.length || spoil.length))

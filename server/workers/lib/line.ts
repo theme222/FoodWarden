@@ -15,6 +15,7 @@ import {
 import {
   DEMO_ALERT_COOLDOWN_S,
   isDemoFridge,
+  isDemoTelemetryNode,
   previousDayDoorFaults,
   previousDaySensorAlerts,
 } from "./telemetry-alerts";
@@ -244,9 +245,6 @@ export async function maybeSendTelemetryAlerts(
   const config = await getFridgeAlertConfig(env.DB, fridgeId);
   if (!config) return 0;
 
-  const cooldownS = isDemoFridge(env, fridgeId)
-    ? DEMO_ALERT_COOLDOWN_S
-    : TELEMETRY_ALERT_COOLDOWN_S;
   let sentCount = 0;
   for (const alert of pending) {
     const warm = alert.alertType === "temp_high";
@@ -255,6 +253,10 @@ export async function maybeSendTelemetryAlerts(
       warm ? sample.temp_celsius === value : sample.voc_index === value,
     );
     if (!reading || value === null) continue;
+    const cooldownS =
+      isDemoFridge(env, fridgeId) && isDemoTelemetryNode(reading.node_id)
+        ? DEMO_ALERT_COOLDOWN_S
+        : TELEMETRY_ALERT_COOLDOWN_S;
     const text = sensorLineMessage(
       env,
       fridgeId,

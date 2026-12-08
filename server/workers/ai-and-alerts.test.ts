@@ -31,7 +31,7 @@ import {
 } from "./lib/line";
 import { dispatchPersonalOutbox } from "./lib/personal-notifications";
 import { processAlertJobs } from "./lib/alert-jobs";
-import { isDemoFridge } from "./lib/telemetry-alerts";
+import { isDemoFridge, isDemoTelemetryNode } from "./lib/telemetry-alerts";
 import {
   doorLineMessage,
   doorNotices,
@@ -1327,10 +1327,12 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
     ).toBe("นมสด · หมดอายุแล้ว");
   });
 
-  it("enables instant sensor alerts and 5s cooldowns only for DEMO_FRIDGE_ID", async () => {
+  it("applies 30s cooldown to demo door and DEMO-* simulator alerts while keeping real F0 sensor on 900s/1800s production rules", async () => {
     const testEnv = getTestEnv();
     const { DB } = testEnv;
-    expect(isDemoFridge(testEnv, "presentation-eae571d3")).toBe(false);
+    expect(isDemoFridge(testEnv, "presentation-eae571d3")).toBe(true);
+    expect(isDemoTelemetryNode("DEMO-F0")).toBe(true);
+    expect(isDemoTelemetryNode("F0")).toBe(false);
 
     const demoFridgeId = `demo-${crypto.randomUUID()}`;
     const prodFridgeId = `prod-${crypto.randomUUID()}`;
@@ -1376,7 +1378,7 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
         text: payload.messages[0]?.text ?? "",
       });
       return new Response("{}", { status: 200 });
-    }, 10);
+    }, 22);
 
     const flush = async (fridgeId: string, nowS: number) => {
       await processAlertJobs(demoEnv, nowS, fridgeId);
@@ -1384,24 +1386,68 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
       await dispatchPersonalOutbox(demoEnv, nowS, undefined, fridgeId);
     };
 
-    // Single high-temp + high-VOC sample: prod must not alert (needs 900s sustained), demo alerts immediately.
-    await DB.batch([
-      DB.prepare(
-        "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 11.5, 320, 40)",
-      ).bind(prodFridgeId, t0),
-      DB.prepare(
-        "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, 'F0', ?, 11.5, 320, 40)",
-      ).bind(demoFridgeId, t0),
-    ]);
+    const insertTelemetry = (
+      fridgeId: string,
+      nodeId: string,
+      timestamps: number[],
+    ) =>
+      DB.batch(
+        timestamps.map((ts) =>
+          DB.prepare(
+            "INSERT INTO telemetry_samples (fridge_id, node_id, timestamp_s, temp_celsius, voc_index, light_ldr) VALUES (?, ?, ?, 11.5, 320, 40)",
+          ).bind(fridgeId, nodeId, ts),
+        ),
+      );
 
-    await flush(prodFridgeId, t0);
+    // 1. Real F0 sensor: single sample must NOT alert (900s sustained window still enforced).
+    await insertTelemetry(demoFridgeId, "F0", [t0 - 920, t0 - 620, t0 - 320]);
+    await flush(demoFridgeId, t0);
     expect(pushed.length).toBe(0);
 
+    // Completing 900s sustained window for F0 fires once (4 pushes: 2 family + 2 personal).
+    await insertTelemetry(demoFridgeId, "F0", [t0 - 20]);
     await flush(demoFridgeId, t0);
     expect(pushed.length).toBe(4);
-    expect(pushed.filter((p) => p.to === "C_demo_group_1").length).toBe(2);
 
-    // Door obstruction at t0: both demo and prod alert (2 pushes each: family + personal).
+    // Another F0 reading 35s later must be suppressed (real F0 keeps 1800s cooldown).
+    await insertTelemetry(demoFridgeId, "F0", [t0 - 15]);
+    await flush(demoFridgeId, t0 + 35);
+    expect(pushed.length).toBe(4);
+
+    // 2. Simulator DEMO-F0 on demo fridge: triggers at t0 + 35 (30s cooldown elapsed),
+    // suppressed at t0 + 50 (within 30s), and triggers again at t0 + 70.
+    await insertTelemetry(demoFridgeId, "DEMO-F0", [
+      t0 - 920,
+      t0 - 620,
+      t0 - 320,
+      t0 - 20,
+    ]);
+    await flush(demoFridgeId, t0 + 35);
+    expect(pushed.length).toBe(8);
+
+    await insertTelemetry(demoFridgeId, "DEMO-F0", [t0 - 15]);
+    await flush(demoFridgeId, t0 + 50);
+    expect(pushed.length).toBe(8);
+
+    await insertTelemetry(demoFridgeId, "DEMO-F0", [t0 - 10]);
+    await flush(demoFridgeId, t0 + 70);
+    expect(pushed.length).toBe(12);
+
+    // Prod fridge even with DEMO-F0 stays on 1800s cooldown.
+    await insertTelemetry(prodFridgeId, "DEMO-F0", [
+      t0 - 920,
+      t0 - 620,
+      t0 - 320,
+      t0 - 20,
+    ]);
+    await flush(prodFridgeId, t0);
+    expect(pushed.length).toBe(16);
+
+    await insertTelemetry(prodFridgeId, "DEMO-F0", [t0 - 10]);
+    await flush(prodFridgeId, t0 + 70);
+    expect(pushed.length).toBe(16);
+
+    // 3. Door obstruction: demo fridge uses 30s cooldown, prod fridge stays on 300s.
     await DB.batch([
       DB.prepare(
         "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
@@ -1412,28 +1458,28 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
     ]);
     await flush(demoFridgeId, t0);
     await flush(prodFridgeId, t0);
-    expect(pushed.length).toBe(8);
+    expect(pushed.length).toBe(20);
 
-    // Within 5s cooldown (t0 + 2): demo alert is suppressed.
+    // Within 30s cooldown (t0 + 10): demo alert is suppressed.
     await DB.prepare(
       "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
     )
-      .bind(demoFridgeId, t0 + 2)
+      .bind(demoFridgeId, t0 + 10)
       .run();
-    await flush(demoFridgeId, t0 + 2);
-    expect(pushed.length).toBe(8);
+    await flush(demoFridgeId, t0 + 10);
+    expect(pushed.length).toBe(20);
 
-    // After 5s cooldown (t0 + 6): demo alerts again, while prod stays in 300s cooldown.
+    // After 30s cooldown (t0 + 35): demo alerts again, while prod stays in 300s cooldown.
     await DB.batch([
       DB.prepare(
         "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
-      ).bind(demoFridgeId, t0 + 6),
+      ).bind(demoFridgeId, t0 + 35),
       DB.prepare(
         "INSERT INTO door_events (fridge_id, node_id, timestamp_s, status) VALUES (?, 'D0', ?, 'OBSTRUCTION_ERROR')",
-      ).bind(prodFridgeId, t0 + 6),
+      ).bind(prodFridgeId, t0 + 35),
     ]);
-    await flush(demoFridgeId, t0 + 6);
-    await flush(prodFridgeId, t0 + 6);
-    expect(pushed.length).toBe(10);
+    await flush(demoFridgeId, t0 + 35);
+    await flush(prodFridgeId, t0 + 35);
+    expect(pushed.length).toBe(22);
   });
 });
