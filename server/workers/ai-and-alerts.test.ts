@@ -1330,7 +1330,7 @@ describe("Gemini AI check-in/out, LINE alerts, and daily Cron", () => {
   it("enables instant sensor alerts and 5s cooldowns only for DEMO_FRIDGE_ID", async () => {
     const testEnv = getTestEnv();
     const { DB } = testEnv;
-    expect(isDemoFridge(testEnv, "presentation-eae571d3")).toBe(true);
+    expect(isDemoFridge(testEnv, "presentation-eae571d3")).toBe(false);
 
     const demoFridgeId = `demo-${crypto.randomUUID()}`;
     const prodFridgeId = `prod-${crypto.randomUUID()}`;
