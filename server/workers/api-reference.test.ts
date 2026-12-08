@@ -133,6 +133,46 @@ describe("authenticated Scalar reference and OpenAPI document", () => {
     expect(
       document.paths?.["/api/fridges/{fridgeId}/ws"]?.get?.responses,
     ).toHaveProperty("101");
+
+    const uptimeOp = document.paths?.["/api/fridges/{fridgeId}/uptime"]?.get;
+    const uptimeParams = (uptimeOp?.parameters ??
+      []) as OpenAPIV3_1.ParameterObject[];
+    expect(uptimeParams.find((p) => p.name === "range")?.schema).toMatchObject({
+      enum: ["6h", "24h", "72h"],
+    });
+    expect(uptimeParams.some((p) => p.name === "end")).toBe(true);
+    const uptimeSchema = (
+      uptimeOp?.responses?.["200"] as OpenAPIV3_1.ResponseObject
+    )?.content?.["application/json"]?.schema as OpenAPIV3_1.SchemaObject;
+    expect(uptimeSchema.properties).toHaveProperty("earliestS");
+    expect(uptimeSchema.properties).toHaveProperty("latestActiveS");
+
+    for (const path of [
+      "/api/fridges/{fridgeId}/line/alert-now",
+      "/api/fridges/{fridgeId}/line/test",
+    ]) {
+      const responses = document.paths?.[path]?.post?.responses ?? {};
+      expect(responses).toHaveProperty("202");
+      expect(responses).not.toHaveProperty("200");
+    }
+
+    for (const path of [
+      "/api/me/line",
+      "/api/fridges/{fridgeId}/line",
+      "/api/fridges/{fridgeId}/favorites",
+    ]) {
+      const schema = (
+        document.paths?.[path]?.get?.responses?.[
+          "200"
+        ] as OpenAPIV3_1.ResponseObject
+      )?.content?.["application/json"]?.schema as OpenAPIV3_1.SchemaObject;
+      expect(schema.properties).toBeDefined();
+    }
+
+    expect(
+      document.paths?.["/api/fridges/{fridgeId}"]?.patch?.description,
+    ).not.toContain("Empty string or null clears the LINE target");
+
     expect(JSON.stringify(document)).not.toContain(cookie);
   });
 
